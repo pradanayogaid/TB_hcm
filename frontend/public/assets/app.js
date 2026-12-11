@@ -852,7 +852,7 @@ function orgStructure() {
   }).join('');
   return header('Struktur Organisasi', 'Hierarki departemen dan anggota tim (simulasi).',
     `<button class="btn" data-action="goto:approval-hierarchy">${icon('git-branch')}Hierarki Persetujuan</button>`)
-    + `<div class="statline"><div class="mini">Departemen<b>${state.departments.length}</b><small>unit organisasi</small></div><div class="mini">Divisi<b>4</b><small>Engineering, Operations, Finance, People</small></div><div class="mini">Total Karyawan<b>${state.employees.length}</b><small>aktif</small></div><div class="mini">Rasio Span<b>1 : ${(state.employees.length / state.departments.length).toFixed(1)}</b><small>rata-rata per departemen</small></div></div>`
+    + `<div class="statline"><div class="mini">Departemen<b>${state.departments.length}</b><small>unit organisasi</small></div><div class="mini">Divisi<b>${divisionNames().length}</b><small>${esc(divisionNames().join(', '))}</small></div><div class="mini">Total Karyawan<b>${state.employees.length}</b><small>aktif</small></div><div class="mini">Rasio Span<b>1 : ${(state.employees.length / state.departments.length).toFixed(1)}</b><small>rata-rata per departemen</small></div></div>`
     + director
     + panel('Departemen & Anggota', 'Kepala departemen dan anggota yang terdaftar.', `<div class="org-grid">${cards}</div>`)
     + `<p class="footnote">Struktur ini adalah representasi sederhana. Pada implementasi produksi, hierarki mengikuti data jabatan dan aturan approval.</p>`;
@@ -1044,14 +1044,16 @@ Object.assign(LIST_BUILDERS, {
   }),
   'departments': () => ({
     title: 'Departemen & Divisi', sub: 'Struktur departemen, divisi, dan kepala unit.',
-    cols: ['Departemen', 'Divisi', 'Kepala', 'Jumlah Karyawan', 'Lokasi', 'Status'],
-    rows: state.departments.map(d => [`<b>${esc(d.name)}</b>`, esc(d.division), esc(d.head), NUM(d.count), esc(d.location), badge(d.status)]),
-    stats: [{ label: 'Departemen', value: state.departments.length, sub: 'unit' }, { label: 'Divisi', value: 4, sub: 'kelompok' }, { label: 'Karyawan', value: state.employees.length, sub: 'aktif' }]
+    cols: ['Departemen', 'Divisi', 'Kepala', 'Jumlah Karyawan', 'Lokasi', 'Status', 'Aksi'],
+    rows: state.departments.map(d => [`<b>${esc(d.name)}</b>`, esc(d.division), esc(d.head), NUM(d.count), esc(d.location), badge(d.status), editBtn('department', d._id)]),
+    add: canManageEmployees() ? { kind: 'department', label: 'Tambah Departemen' } : null,
+    stats: [{ label: 'Departemen', value: state.departments.length, sub: 'unit' }, { label: 'Divisi', value: divisionNames().length, sub: 'kelompok' }, { label: 'Karyawan', value: state.employees.length, sub: 'aktif' }]
   }),
   'positions': () => ({
     title: 'Jabatan & Level', sub: 'Daftar jabatan, level, dan jumlah pemegang posisi.',
-    cols: ['Jabatan', 'Level', 'Departemen', 'Jumlah Posisi', 'Status'],
-    rows: state.positions.map(p => [`<b>${esc(p.title)}</b>`, badge(p.level, 'gray'), esc(p.dept), NUM(p.count), badge(p.status)]),
+    cols: ['Jabatan', 'Level', 'Departemen', 'Jumlah Posisi', 'Status', 'Aksi'],
+    rows: state.positions.map(p => [`<b>${esc(p.title)}</b>`, badge(p.level, 'gray'), esc(p.dept), NUM(p.count), badge(p.status), editBtn('position', p._id)]),
+    add: canManageEmployees() ? { kind: 'position', label: 'Tambah Jabatan' } : null,
     note: 'Level jabatan menjadi dasar hierarki persetujuan dan struktur organisasi.'
   }),
   'job-descriptions': () => ({
@@ -1411,6 +1413,10 @@ function openForm(kind, prefill) {
   let title, body, label, handler;
   if (kind === 'employee') {
     return employeeForm();
+  } else if (kind === 'department') {
+    return departmentForm();
+  } else if (kind === 'position') {
+    return positionForm();
   } else if (kind === 'leave') {
     title = 'Ajukan Cuti / Izin'; label = 'Kirim Pengajuan';
     body = `<div class="formgrid">
@@ -1688,6 +1694,8 @@ function act(a) {
   if (cmd === 'apply') return openForm('applicant', { vacancy: x });
   if (cmd === 'detail') return openDetail(x, y);
   if (cmd === 'edit-employee') return employeeForm(x);
+  if (cmd === 'edit-department') return departmentForm(x);
+  if (cmd === 'edit-position') return positionForm(x);
   if (cmd === 'approve') return decide(x, y, 'Disetujui');
   if (cmd === 'reject') return decide(x, y, 'Ditolak');
   if (cmd === 'stage') return setStage(x, y);
@@ -1852,7 +1860,7 @@ async function employeeForm(code) {
     const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v]));
     try {
       await window.api(old ? '/api/employees/' + old._id : '/api/employees', { method: old ? 'PUT' : 'POST', body: data });
-      await syncEmployees();
+      await Promise.all([syncEmployees(), syncOrganization()]);
       done('Data ' + data.name + ' tersimpan.');
     } catch (err) {
       toast(err.message);
@@ -1862,13 +1870,73 @@ async function employeeForm(code) {
   });
 }
 
+/* --------------------------------------------------------------- organisasi (API) */
+const divisionNames = () => state.divisions || [...new Set(state.departments.map(d => d.division))];
+const editBtn = (type, id) => canManageEmployees() && id ? `<button class="link" data-action="edit-${type}:${id}">Ubah</button>` : '—';
+
+async function syncOrganization() {
+  const o = await window.api('/api/organization');
+  state.divisions = o.divisions.map(d => d.name);
+  state.departments = o.departments.map(d => ({
+    _id: d.id, name: d.name, division: d.division.name, head: d.head?.name || '—', head_id: d.head_id,
+    count: d.employees_count, location: d.location || '—', status: d.status
+  }));
+  state.positions = o.positions.map(p => ({
+    _id: p.id, title: p.title, level: p.level, dept: p.department.name, department_id: p.department_id,
+    count: p.employees_count, status: p.status
+  }));
+}
+
+const selectHtml = (name, list, selected, attrs) =>
+  `<select class="select" name="${name}" ${attrs || ''}>${list.map(([v, label]) => `<option value="${esc(v)}" ${String(v) === String(selected ?? '') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+const STATUS_UNIT = [['Aktif', 'Aktif'], ['Nonaktif', 'Nonaktif']];
+
+function orgForm(title, url, old, body) {
+  let saving = false;
+  formModal(title, `<div class="formgrid">${body}</div>`, 'Simpan', async form => {
+    if (saving) return;
+    saving = true;
+    const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v]));
+    try {
+      await window.api(old ? url + '/' + old._id : url, { method: old ? 'PUT' : 'POST', body: data });
+      await Promise.all([syncEmployees(), syncOrganization()]);
+      done('Data tersimpan.');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      saving = false;
+    }
+  });
+}
+
+function departmentForm(id) {
+  const old = id && state.departments.find(d => String(d._id) === String(id));
+  const r = old || {};
+  orgForm(old ? 'Ubah Departemen' : 'Tambah Departemen', '/api/departments', old,
+    fld('Nama Departemen', txt('name', r.name, 'text', 'required'))
+    + fld('Divisi', txt('division', r.division, 'text', 'required list="divisionList"') + `<datalist id="divisionList">${options(divisionNames())}</datalist>`)
+    + fld('Kepala', selectHtml('head_id', [['', 'Belum ada'], ...state.employees.map(e => [e._id, e.name])], r.head_id))
+    + fld('Lokasi', txt('location', r.location === '—' ? '' : r.location))
+    + fld('Status', selectHtml('status', STATUS_UNIT, r.status)));
+}
+
+function positionForm(id) {
+  const old = id && state.positions.find(p => String(p._id) === String(id));
+  const r = old || {};
+  orgForm(old ? 'Ubah Jabatan' : 'Tambah Jabatan', '/api/positions', old,
+    fld('Nama Jabatan', txt('title', r.title, 'text', 'required'))
+    + fld('Level', txt('level', r.level, 'text', 'required maxlength="30" list="levelList"') + `<datalist id="levelList">${options([...new Set(state.positions.map(p => p.level))])}</datalist>`)
+    + fld('Departemen', selectHtml('department_id', [['', 'Pilih departemen'], ...state.departments.map(d => [d._id, d.name])], r.department_id, 'required'))
+    + fld('Status', selectHtml('status', STATUS_UNIT, r.status)));
+}
+
 function init() {
   try { if (localStorage.getItem(THEME_KEY) === 'dark') document.documentElement.classList.add('dark'); } catch (e) { /* ignore */ }
   $$('[data-icon]').forEach(el => { el.innerHTML = iconSvg(el.dataset.icon); });
   updateThemeBtn();
   nav();
   render();
-  syncEmployees().then(render).catch(err => toast('Data karyawan masih demo: ' + err.message));
+  Promise.all([syncEmployees(), syncOrganization()]).then(render).catch(err => toast('Data karyawan masih demo: ' + err.message));
 
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-action]');

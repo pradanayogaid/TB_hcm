@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\OrganizationController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
@@ -13,11 +14,16 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:admin,hrd,manajemen')->group(function () {
         Route::get('/employees', [EmployeeController::class, 'index']);
         Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
+        Route::get('/organization', [OrganizationController::class, 'index']);
     });
 
     Route::middleware('role:admin,hrd')->group(function () {
         Route::get('/positions', [EmployeeController::class, 'positions']);
         Route::post('/employees', [EmployeeController::class, 'store']);
         Route::put('/employees/{employee}', [EmployeeController::class, 'update']);
+        Route::post('/departments', [OrganizationController::class, 'saveDepartment']);
+        Route::put('/departments/{department}', [OrganizationController::class, 'saveDepartment']);
+        Route::post('/positions', [OrganizationController::class, 'savePosition']);
+        Route::put('/positions/{position}', [OrganizationController::class, 'savePosition']);
     });
 });
