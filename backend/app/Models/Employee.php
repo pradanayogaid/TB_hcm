@@ -18,7 +18,7 @@ class Employee extends Model
     protected function casts(): array
     {
         return [
-            'birth_date' => 'date', 'join_date' => 'date', 'contract_end' => 'date',
+            'birth_date' => 'date:Y-m-d', 'join_date' => 'date:Y-m-d', 'contract_end' => 'date:Y-m-d',
             'npwp' => 'encrypted', 'bpjs_number' => 'encrypted', 'bank_account' => 'encrypted',
         ];
     }

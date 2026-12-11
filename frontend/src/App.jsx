@@ -31,6 +31,9 @@ async function logout() {
 
 function Shell({ user }) {
   useEffect(() => {
+    // dipakai app.js (script biasa, tidak bisa import)
+    window.api = api;
+    window.userRole = user.role;
     const script = document.createElement('script');
     script.src = '/assets/app.js';
     script.async = false;

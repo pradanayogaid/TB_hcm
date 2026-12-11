@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Employee;
+use App\Models\Position;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class EmployeeController extends Controller
+{
+    private const RELATIONS = ['position.department.division', 'manager:id,name'];
+
+    public function index(Request $request)
+    {
+        $employees = Employee::with(self::RELATIONS)->orderBy('code')->get();
+
+        // gaji & rekening hanya untuk admin/HRD
+        if ($this->canManage($request)) {
+            $employees->each->makeVisible(['base_salary', 'bank_account']);
+        }
+
+        return $employees;
+    }
+
+    public function show(Request $request, Employee $employee)
+    {
+        return $this->detail($request, $employee);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $this->validated($request);
+
+        $employee = DB::transaction(function () use ($data) {
+            $last = Employee::pluck('code')->map(fn ($c) => (int) substr($c, 4))->max() ?? 0;
+
+            return Employee::create($data + ['code' => sprintf('EMP-%03d', $last + 1)]);
+        });
+
+        return response()->json($this->detail($request, $employee), 201);
+    }
+
+    public function update(Request $request, Employee $employee)
+    {
+        $employee->update($this->validated($request, $employee));
+
+        return $this->detail($request, $employee);
+    }
+
+    public function positions()
+    {
+        return Position::with('department.division')->where('status', 'Aktif')->orderBy('title')->get();
+    }
+
+    private function canManage(Request $request): bool
+    {
+        return in_array($request->user()->role, ['admin', 'hrd'], true);
+    }
+
+    private function detail(Request $request, Employee $employee): Employee
+    {
+        $employee->load(self::RELATIONS);
+
+        if ($this->canManage($request)) {
+            $employee->makeVisible(['base_salary', 'npwp', 'bpjs_number', 'bank_account']);
+        }
+
+        return $employee;
+    }
+
+    private function validated(Request $request, ?Employee $employee = null): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('employees')->ignore($employee)],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'gender' => ['nullable', Rule::in(['Laki-laki', 'Perempuan'])],
+            'birth_date' => ['nullable', 'date', 'before:today'],
+            'join_date' => ['required', 'date'],
+            'employment_type' => ['required', Rule::in(['Tetap', 'Kontrak', 'Magang'])],
+            'contract_end' => ['nullable', 'required_unless:employment_type,Tetap', 'date', 'after:join_date'],
+            'status' => ['required', Rule::in(['Aktif', 'Cuti Panjang', 'Nonaktif'])],
+            'work_location' => ['nullable', 'string', 'max:255'],
+            'position_id' => ['required', 'integer', 'exists:positions,id'],
+            'manager_id' => ['nullable', 'integer', 'exists:employees,id'],
+            'base_salary' => ['required', 'integer', 'min:0'],
+            'npwp' => ['nullable', 'string', 'max:50'],
+            'bpjs_number' => ['nullable', 'string', 'max:50'],
+            'bank_account' => ['nullable', 'string', 'max:100'],
+        ], [
+            'email.unique' => 'Email sudah dipakai karyawan lain.',
+            'contract_end.required_unless' => 'Tanggal akhir kontrak wajib untuk Kontrak/Magang.',
+            'contract_end.after' => 'Akhir kontrak harus setelah tanggal bergabung.',
+            'birth_date.before' => 'Tanggal lahir tidak valid.',
+        ]);
+
+        if ($data['employment_type'] === 'Tetap') {
+            $data['contract_end'] = null;
+        }
+
+        if ($employee) {
+            $this->preventManagerLoop($employee, $data['manager_id'] ?? null);
+        }
+
+        return $data;
+    }
+
+    // atasan tidak boleh diri sendiri atau bawahannya (langsung/tidak langsung)
+    private function preventManagerLoop(Employee $employee, ?int $managerId): void
+    {
+        $seen = [];
+
+        while ($managerId && ! in_array($managerId, $seen)) {
+            if ($managerId === $employee->id) {
+                throw ValidationException::withMessages([
+                    'manager_id' => 'Atasan tidak boleh diri sendiri atau bawahannya.',
+                ]);
+            }
+            $seen[] = $managerId;
+            $managerId = Employee::whereKey($managerId)->value('manager_id');
+        }
+    }
+}
