@@ -406,7 +406,7 @@ try {
 }
 const persist = () => {
   try {
-    const { employees, ...rest } = state;
+    const { employees, auditLogs, ...rest } = state;
     localStorage.setItem(KEY, JSON.stringify(rest));
   } catch (e) { /* ignore */ }
 };
@@ -495,6 +495,9 @@ const GROUPS = [
     ['careers-portal', 'Public Recruitment Portal', 'globe']
   ] }
 ];
+if (['admin', 'hrd'].includes(window.userRole)) {
+  GROUPS.find(g => g.id === 'settings').items.push(['audit-log', 'Audit Log', 'history']);
+}
 const meta = {};
 GROUPS.forEach(g => g.items.forEach(it => { meta[it[0]] = { title: it[1], group: g.label, icon: it[2], gid: g.id }; }));
 
@@ -677,6 +680,9 @@ function go(id) {
   render();
   if (window.innerWidth < 900) $('#sidebar').classList.remove('open');
   window.scrollTo({ top: 0, behavior: 'instant' });
+  if (id === 'audit-log') {
+    window.api('/api/audit-logs').then(rows => { state.auditLogs = rows; render(); }).catch(err => toast(err.message));
+  }
 }
 
 /* --------------------------------------------------------------- render */
@@ -992,6 +998,15 @@ function listView(id) {
 }
 
 Object.assign(LIST_BUILDERS, {
+  'audit-log': () => ({
+    title: 'Audit Log', sub: '200 perubahan data terakhir.',
+    cols: ['Waktu', 'Pengguna', 'Aksi', 'Data', 'Perubahan'],
+    rows: (state.auditLogs || []).map(l => [
+      esc(new Date(l.created_at).toLocaleString('id-ID')), esc(l.user?.name || '—'), esc(l.action),
+      `<b>${esc(l.label)}</b><br><span class="muted">${esc(l.subject_type)}</span>`,
+      Object.entries(l.changes).map(([k, v]) => `${esc(k)}: ${esc(v.lama ?? '—')} → ${esc(v.baru ?? '—')}`).join('<br>')
+    ])
+  }),
   'employee-directory': () => ({
     title: 'Direktori Karyawan', sub: 'Profil, kontrak, dokumen, dan riwayat kerja karyawan dalam satu direktori.',
     cols: ['Karyawan', 'Departemen', 'Jabatan', 'Tipe', 'Bergabung', 'Status', 'Aksi'],

@@ -20,6 +20,8 @@ class EmployeeController extends Controller
         // gaji & rekening hanya untuk admin/HRD
         if ($this->canManage($request)) {
             $employees->each->makeVisible(['base_salary', 'bank_account']);
+        } else {
+            $employees->each->makeHidden(['phone', 'birth_date']);
         }
 
         return $employees;
@@ -66,6 +68,8 @@ class EmployeeController extends Controller
 
         if ($this->canManage($request)) {
             $employee->makeVisible(['base_salary', 'npwp', 'bpjs_number', 'bank_account']);
+        } else {
+            $employee->makeHidden(['phone', 'birth_date']);
         }
 
         return $employee;

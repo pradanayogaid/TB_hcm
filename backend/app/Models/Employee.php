@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class Employee extends Model
 {
+    use Auditable;
+
     protected $fillable = [
         'code', 'user_id', 'position_id', 'manager_id', 'name', 'email', 'phone', 'gender',
         'birth_date', 'join_date', 'employment_type', 'contract_end', 'work_location',
