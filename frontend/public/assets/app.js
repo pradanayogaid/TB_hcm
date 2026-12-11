@@ -406,7 +406,7 @@ try {
 }
 const persist = () => {
   try {
-    const { employees, auditLogs, ...rest } = state;
+    const { employees, auditLogs, accounts, ...rest } = state;
     localStorage.setItem(KEY, JSON.stringify(rest));
   } catch (e) { /* ignore */ }
 };
@@ -497,6 +497,9 @@ const GROUPS = [
 ];
 if (['admin', 'hrd'].includes(window.userRole)) {
   GROUPS.find(g => g.id === 'settings').items.push(['audit-log', 'Audit Log', 'history']);
+}
+if (window.userRole === 'admin') {
+  GROUPS.find(g => g.id === 'settings').items.push(['accounts', 'Akun & Hak Akses', 'users']);
 }
 const meta = {};
 GROUPS.forEach(g => g.items.forEach(it => { meta[it[0]] = { title: it[1], group: g.label, icon: it[2], gid: g.id }; }));
@@ -680,6 +683,7 @@ function go(id) {
   render();
   if (window.innerWidth < 900) $('#sidebar').classList.remove('open');
   window.scrollTo({ top: 0, behavior: 'instant' });
+  if (id === 'accounts') syncAccounts().then(render).catch(err => toast(err.message));
   if (id === 'audit-log') {
     window.api('/api/audit-logs').then(rows => { state.auditLogs = rows; render(); }).catch(err => toast(err.message));
   }
@@ -998,6 +1002,18 @@ function listView(id) {
 }
 
 Object.assign(LIST_BUILDERS, {
+  accounts: () => {
+    const a = state.accounts || { users: [], unlinked: [] };
+    const btn = (cmd, id, label) => `<button class="link" data-action="${cmd}-account:${id}">${label}</button>`;
+    return {
+      title: 'Akun & Hak Akses', sub: 'Akun login dan role pengguna.',
+      cols: ['Nama', 'Email', 'Role', 'Aksi'],
+      rows: [
+        ...a.users.map(u => [`<b>${esc(u.name)}</b>`, esc(u.email), badge(u.role, 'gray'), btn('edit', u.id, 'Ubah') + ' · ' + btn('disable', u.id, 'Nonaktifkan')]),
+        ...a.unlinked.map(e => [`<b>${esc(e.name)}</b>`, esc(e.email), badge('Belum punya akun', 'orange'), btn('add', e.id, 'Buat akun')])
+      ]
+    };
+  },
   'audit-log': () => ({
     title: 'Audit Log', sub: '200 perubahan data terakhir.',
     cols: ['Waktu', 'Pengguna', 'Aksi', 'Data', 'Perubahan'],
@@ -1713,6 +1729,9 @@ function act(a) {
   if (cmd === 'edit-position') return positionForm(x);
   if (cmd === 'edit-jobdesc') return jobdescForm(x);
   if (cmd === 'edit-approval') return approvalForm(x);
+  if (cmd === 'add-account') return accountForm(x, true);
+  if (cmd === 'edit-account') return accountForm(x);
+  if (cmd === 'disable-account') return disableAccount(x);
   if (cmd === 'approve') return decide(x, y, 'Disetujui');
   if (cmd === 'reject') return decide(x, y, 'Ditolak');
   if (cmd === 'stage') return setStage(x, y);
@@ -1973,6 +1992,51 @@ function approvalForm(id) {
     + fld('Penyetuju 2', selectHtml('level2', list, val(old.l2)))
     + fld('Penyetuju 3', selectHtml('level3', list, val(old.l3)))
     + fld('Status', selectHtml('status', STATUS_UNIT, old.status)));
+}
+
+/* --------------------------------------------------------------- akun */
+async function syncAccounts() {
+  state.accounts = await window.api('/api/accounts');
+}
+
+function accountSubmit(title, body, label, path, method, makeData, message) {
+  let saving = false;
+  formModal(title, body, label, async form => {
+    if (saving) return;
+    saving = true;
+    try {
+      await window.api(path, { method, body: makeData(form) });
+      await Promise.all([syncAccounts(), syncEmployees()]);
+      done(message);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      saving = false;
+    }
+  });
+}
+
+function accountForm(id, isNew) {
+  const list = isNew ? state.accounts?.unlinked : state.accounts?.users;
+  const row = list?.find(x => String(x.id) === String(id));
+  if (!row) return;
+  const roles = ['karyawan', 'hrd', 'finance', 'manajemen', 'admin'].map(v => [v, v]);
+  accountSubmit((isNew ? 'Buat Akun — ' : 'Ubah Akun — ') + esc(row.name),
+    `<div class="formgrid">
+      ${fld('Email login', txt('email_view', row.email, 'text', 'disabled'))}
+      ${fld('Role', selectHtml('role', roles, row.role || 'karyawan'))}
+      ${fld(isNew ? 'Password awal (min. 8)' : 'Password baru (kosongkan jika tetap)', txt('password', '', 'password', 'minlength="8" autocomplete="new-password"' + (isNew ? ' required' : '')), true)}
+    </div>`,
+    'Simpan', isNew ? '/api/accounts' : '/api/accounts/' + row.id, isNew ? 'POST' : 'PUT',
+    f => ({ role: f.role, password: f.password || null, ...(isNew && { employee_id: row.id }) }),
+    'Akun tersimpan.');
+}
+
+function disableAccount(id) {
+  const u = state.accounts?.users.find(x => String(x.id) === String(id));
+  if (!u) return;
+  accountSubmit('Nonaktifkan Akun', `<p>${esc(u.name)} tidak bisa login sampai diberi password baru.</p>`,
+    'Nonaktifkan', '/api/accounts/' + u.id + '/disable', 'POST', () => ({}), 'Akun dinonaktifkan.');
 }
 
 function init() {

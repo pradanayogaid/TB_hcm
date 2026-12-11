@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\OrganizationController;
@@ -16,6 +17,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/employees', [EmployeeController::class, 'index']);
         Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
         Route::get('/organization', [OrganizationController::class, 'index']);
+    });
+
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/accounts', [AccountController::class, 'index']);
+        Route::post('/accounts', [AccountController::class, 'store']);
+        Route::put('/accounts/{user}', [AccountController::class, 'update']);
+        Route::post('/accounts/{user}/disable', [AccountController::class, 'disable']);
     });
 
     Route::middleware('role:admin,hrd')->group(function () {

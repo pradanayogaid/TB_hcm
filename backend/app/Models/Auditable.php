@@ -19,12 +19,12 @@ trait Auditable
 
         $changes = [];
         foreach ($attributes as $key => $new) {
-            if (in_array($key, ['id', 'created_at', 'updated_at'])) {
+            if (in_array($key, ['id', 'created_at', 'updated_at', 'remember_token'])) {
                 continue;
             }
 
             // nomor sensitif tidak pernah disalin ke log
-            $secret = in_array($key, ['npwp', 'bpjs_number', 'bank_account']);
+            $secret = in_array($key, ['npwp', 'bpjs_number', 'bank_account', 'password']);
             $old = $action === 'ubah' ? $this->getRawOriginal($key) : null;
 
             if ($action === 'tambah' && $new === null) {

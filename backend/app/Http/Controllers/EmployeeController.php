@@ -48,6 +48,9 @@ class EmployeeController extends Controller
     public function update(Request $request, Employee $employee)
     {
         $employee->update($this->validated($request, $employee));
+        // email login ikut data karyawan
+        $employee->user?->forceFill(['name' => $employee->name, 'email' => $employee->email])->save();
+        $employee->unsetRelation('user');
 
         return $this->detail($request, $employee);
     }
@@ -79,7 +82,7 @@ class EmployeeController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('employees')->ignore($employee)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('employees')->ignore($employee), Rule::unique('users')->ignore($employee?->user_id)],
             'phone' => ['nullable', 'string', 'max:30'],
             'gender' => ['nullable', Rule::in(['Laki-laki', 'Perempuan'])],
             'birth_date' => ['nullable', 'date', 'before:today'],
