@@ -1058,13 +1058,13 @@ Object.assign(LIST_BUILDERS, {
   }),
   'job-descriptions': () => ({
     title: 'Job Description', sub: 'Ringkasan tugas dan kualifikasi setiap jabatan.',
-    cols: ['Jabatan', 'Departemen', 'Ringkasan Tugas', 'Kualifikasi', 'Status'],
-    rows: state.jobdesc.map(j => [`<b>${esc(j.title)}</b>`, esc(j.dept), esc(j.summary), esc(j.qualification), badge(j.status)])
+    cols: ['Jabatan', 'Departemen', 'Ringkasan Tugas', 'Kualifikasi', 'Status', 'Aksi'],
+    rows: state.jobdesc.map(j => [`<b>${esc(j.title)}</b>`, esc(j.dept), esc(j.summary || '—'), esc(j.qualification || '—'), badge(j.status), editBtn('jobdesc', j._id)])
   }),
   'approval-hierarchy': () => ({
     title: 'Hierarki Persetujuan', sub: 'Alur persetujuan pengajuan lintas modul HRIS.',
-    cols: ['Jenis Pengajuan', 'Penyetuju 1', 'Penyetuju 2', 'Penyetuju 3', 'Status'],
-    rows: state.approvals.map(a => [`<b>${esc(a.type)}</b>`, esc(a.l1), esc(a.l2), esc(a.l3), badge(a.status)]),
+    cols: ['Jenis Pengajuan', 'Penyetuju 1', 'Penyetuju 2', 'Penyetuju 3', 'Status', 'Aksi'],
+    rows: state.approvals.map(a => [`<b>${esc(a.type)}</b>`, esc(a.l1), esc(a.l2), esc(a.l3), badge(a.status), editBtn('approval', a._id)]),
     note: 'Pada implementasi produksi, alur approval mengikuti akun pengguna, izin akses, dan audit log.'
   })
 });
@@ -1696,6 +1696,8 @@ function act(a) {
   if (cmd === 'edit-employee') return employeeForm(x);
   if (cmd === 'edit-department') return departmentForm(x);
   if (cmd === 'edit-position') return positionForm(x);
+  if (cmd === 'edit-jobdesc') return jobdescForm(x);
+  if (cmd === 'edit-approval') return approvalForm(x);
   if (cmd === 'approve') return decide(x, y, 'Disetujui');
   if (cmd === 'reject') return decide(x, y, 'Ditolak');
   if (cmd === 'stage') return setStage(x, y);
@@ -1885,6 +1887,13 @@ async function syncOrganization() {
     _id: p.id, title: p.title, level: p.level, dept: p.department.name, department_id: p.department_id,
     count: p.employees_count, status: p.status
   }));
+  state.jobdesc = o.positions.map(p => ({
+    _id: p.id, title: p.title, dept: p.department.name, summary: p.job_summary || '',
+    qualification: p.qualification || '', status: p.status
+  }));
+  state.approvals = o.approvals.map(a => ({
+    _id: a.id, type: a.type, l1: a.level1, l2: a.level2 || '—', l3: a.level3 || '—', status: a.status
+  }));
 }
 
 const selectHtml = (name, list, selected, attrs) =>
@@ -1898,7 +1907,7 @@ function orgForm(title, url, old, body) {
     saving = true;
     const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v]));
     try {
-      await window.api(old ? url + '/' + old._id : url, { method: old ? 'PUT' : 'POST', body: data });
+      await window.api(typeof url === 'function' ? url(old._id) : old ? url + '/' + old._id : url, { method: old ? 'PUT' : 'POST', body: data });
       await Promise.all([syncEmployees(), syncOrganization()]);
       done('Data tersimpan.');
     } catch (err) {
@@ -1928,6 +1937,27 @@ function positionForm(id) {
     + fld('Level', txt('level', r.level, 'text', 'required maxlength="30" list="levelList"') + `<datalist id="levelList">${options([...new Set(state.positions.map(p => p.level))])}</datalist>`)
     + fld('Departemen', selectHtml('department_id', [['', 'Pilih departemen'], ...state.departments.map(d => [d._id, d.name])], r.department_id, 'required'))
     + fld('Status', selectHtml('status', STATUS_UNIT, r.status)));
+}
+
+function jobdescForm(id) {
+  const old = state.jobdesc.find(j => String(j._id) === String(id));
+  if (!old) return;
+  const area = (name, value) => `<textarea class="input" name="${name}" rows="4" maxlength="2000">${esc(value)}</textarea>`;
+  orgForm('Job Description — ' + esc(old.title), i => '/api/positions/' + i + '/jobdesc', old,
+    fld('Ringkasan Tugas', area('job_summary', old.summary), true)
+    + fld('Kualifikasi', area('qualification', old.qualification), true));
+}
+
+function approvalForm(id) {
+  const old = state.approvals.find(a => String(a._id) === String(id));
+  if (!old) return;
+  const list = [['', '—'], ...['Atasan Langsung', 'Project Manager', 'User Departemen', 'HRD', 'Finance', 'Manajemen', 'Direktur'].map(v => [v, v])];
+  const val = v => v === '—' ? '' : v;
+  orgForm('Alur Persetujuan — ' + esc(old.type), '/api/approval-flows', old,
+    fld('Penyetuju 1', selectHtml('level1', list, old.l1, 'required'))
+    + fld('Penyetuju 2', selectHtml('level2', list, val(old.l2)))
+    + fld('Penyetuju 3', selectHtml('level3', list, val(old.l3)))
+    + fld('Status', selectHtml('status', STATUS_UNIT, old.status)));
 }
 
 function init() {

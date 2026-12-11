@@ -25,5 +25,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/departments/{department}', [OrganizationController::class, 'saveDepartment']);
         Route::post('/positions', [OrganizationController::class, 'savePosition']);
         Route::put('/positions/{position}', [OrganizationController::class, 'savePosition']);
+        Route::put('/positions/{position}/jobdesc', [OrganizationController::class, 'saveJobDescription']);
+        Route::put('/approval-flows/{flow}', [OrganizationController::class, 'saveApprovalFlow']);
     });
 });

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ApprovalFlow;
 use App\Models\Department;
 use App\Models\Division;
 use App\Models\Position;
@@ -19,6 +20,7 @@ class OrganizationController extends Controller
             'divisions' => Division::orderBy('name')->get(),
             'departments' => Department::with('division', 'head:id,name')->withCount($active)->orderBy('name')->get(),
             'positions' => Position::with('department:id,name')->withCount($active)->orderBy('title')->get(),
+            'approvals' => ApprovalFlow::orderBy('id')->get(),
         ];
     }
 
@@ -57,5 +59,29 @@ class OrganizationController extends Controller
         $position->fill($data)->save();
 
         return $position;
+    }
+
+    public function saveJobDescription(Request $request, Position $position)
+    {
+        $position->update($request->validate([
+            'job_summary' => ['nullable', 'string', 'max:2000'],
+            'qualification' => ['nullable', 'string', 'max:2000'],
+        ]));
+
+        return $position;
+    }
+
+    public function saveApprovalFlow(Request $request, ApprovalFlow $flow)
+    {
+        $approver = Rule::in(['Atasan Langsung', 'Project Manager', 'User Departemen', 'HRD', 'Finance', 'Manajemen', 'Direktur']);
+
+        $flow->update($request->validate([
+            'level1' => ['required', $approver],
+            'level2' => ['nullable', $approver],
+            'level3' => ['nullable', Rule::prohibitedIf(! $request->filled('level2') && $request->filled('level3')), $approver],
+            'status' => ['required', Rule::in(['Aktif', 'Nonaktif'])],
+        ], ['level3.prohibited' => 'Isi Penyetuju 2 sebelum Penyetuju 3.']));
+
+        return $flow;
     }
 }
