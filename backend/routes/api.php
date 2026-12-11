@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeRecordController;
@@ -13,6 +14,11 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
+
+    Route::get('/attendance', [AttendanceController::class, 'index']);
+    Route::post('/attendance/clock', [AttendanceController::class, 'clock']);
+    Route::post('/corrections', [AttendanceController::class, 'storeCorrection']);
+    Route::put('/corrections/{correction}', [AttendanceController::class, 'decide']);
 
     Route::middleware('role:admin,hrd,manajemen')->group(function () {
         Route::get('/employees', [EmployeeController::class, 'index']);
@@ -39,6 +45,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/processes/{process}', [EmployeeRecordController::class, 'updateProcess']);
         Route::put('/processes/{process}/date', [EmployeeRecordController::class, 'rescheduleProcess']);
         Route::delete('/processes/{process}', [EmployeeRecordController::class, 'cancelProcess']);
+        Route::post('/shifts', [AttendanceController::class, 'saveShift']);
+        Route::put('/shifts/{shift}', [AttendanceController::class, 'saveShift']);
+        Route::post('/locations', [AttendanceController::class, 'saveLocation']);
+        Route::put('/locations/{location}', [AttendanceController::class, 'saveLocation']);
+        Route::post('/shift-assign', [AttendanceController::class, 'assignShift']);
         Route::get('/audit-logs', fn () => AuditLog::with('user:id,name')->latest('id')->limit(200)->get());
         Route::get('/positions', [EmployeeController::class, 'positions']);
         Route::post('/employees', [EmployeeController::class, 'store']);

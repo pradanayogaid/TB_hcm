@@ -684,6 +684,7 @@ function go(id) {
   if (window.innerWidth < 900) $('#sidebar').classList.remove('open');
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (id.startsWith('employee-')) syncRecords().then(render).catch(err => toast(err.message));
+  if (id.startsWith('attendance-')) syncAttendance().then(render).catch(err => toast(err.message));
   if (id === 'accounts') syncAccounts().then(render).catch(err => toast(err.message));
   if (id === 'audit-log') {
     window.api('/api/audit-logs').then(rows => { state.auditLogs = rows; render(); }).catch(err => toast(err.message));
@@ -1721,6 +1722,7 @@ function act(a) {
   if (!a) return;
   const p = a.split(':');
   const cmd = p[0], x = p[1], y = p[2];
+  if (cmd.startsWith('att-')) return attAct(cmd.slice(4), x);
   if (cmd.startsWith('rec-')) return recordAct(cmd.slice(4), x);
   if (cmd === 'goto') return go(x);
   if (cmd === 'add') return openForm(x, y ? { emp: y } : {});
@@ -2196,5 +2198,126 @@ function recordAct(kind, id) {
     return recordForm('Checklist: ' + esc(p.employee.name), p.checklist.map((c, i) =>
       `<label><input type="checkbox" name="c${i}" ${c.done ? 'checked' : ''}> ${esc(c.item)}</label>`).join(''),
     '/api/processes/' + id, 'PUT', form => ({ done: Object.keys(form).map(k => Number(k.slice(1))) }));
+  }
+}
+
+/* ------------------------------------------------------------- absensi (API) */
+let att = { attendances: [], corrections: [], shifts: [], locations: [], today: '', month: '', me: null };
+
+async function syncAttendance(month) {
+  att = await window.api('/api/attendance' + (month || att.month ? '?month=' + (month || att.month) : ''));
+}
+
+const attBtn = (action, label, cls) => `<button class="${cls || 'link'}" data-action="att-${action}">${label}</button>`;
+const attAdd = (action, label) => canManageEmployees() ? attBtn(action, label, 'btn primary') : '';
+const attRow = a => [who(a), day(a.date), a.clock_in || '—', a.clock_out || '—', a.late_minutes ? a.late_minutes + ' mnt' : '—', esc(a.location_name || 'Koreksi')];
+const attCols = ['Karyawan', 'Tanggal', 'Masuk', 'Pulang', 'Terlambat', 'Lokasi'];
+
+attendanceToday = function () {
+  return header('Absensi Hari Ini', 'Absen memakai lokasi perangkat dan harus di dalam radius lokasi kerja.',
+    att.me ? attBtn('clock', 'Absen Masuk / Pulang', 'btn primary') : '')
+    + panel('Kehadiran ' + day(att.today), 'Data dari server (WIB).', table(attCols, att.attendances.filter(a => a.date.slice(0, 10) === att.today).map(attRow)));
+};
+LIST_BUILDERS['attendance-schedule'] = () => ({
+  title: 'Jadwal & Shift', sub: 'Shift kerja. Karyawan tanpa pilihan memakai shift pertama.',
+  cols: ['Shift', 'Masuk', 'Pulang', 'Toleransi', 'Aksi'],
+  rows: att.shifts.map(s => [esc(s.name), s.start_time.slice(0, 5), s.end_time.slice(0, 5), s.tolerance + ' mnt', canManageEmployees() ? attBtn('shift:' + s.id, 'Ubah') : '—']),
+  actions: attAdd('assign', 'Atur Shift Karyawan') + attAdd('shift', 'Tambah Shift')
+});
+LIST_BUILDERS['attendance-location'] = () => ({
+  title: 'Lokasi Kerja', sub: 'Titik koordinat dan radius absensi.',
+  cols: ['Lokasi', 'Koordinat', 'Radius', 'Status', 'Aksi'],
+  rows: att.locations.map(l => [esc(l.name), l.latitude + ', ' + l.longitude, l.radius + ' m', badge(l.status), canManageEmployees() ? attBtn('location:' + l.id, 'Ubah') : '—']),
+  actions: attAdd('location', 'Tambah Lokasi')
+});
+LIST_BUILDERS['attendance-correction'] = () => ({
+  title: 'Koreksi Absensi', sub: 'Diputuskan atasan langsung atau HRD.',
+  cols: ['Karyawan', 'Tanggal', 'Masuk', 'Pulang', 'Alasan', 'Status', 'Aksi'],
+  rows: att.corrections.map(c => [who(c), day(c.date), c.clock_in, c.clock_out || '—', esc(c.reason), badge(c.status),
+    c.status === 'Menunggu' && c.employee_id !== att.me && (canManageEmployees() || c.employee.manager_id === att.me)
+      ? attBtn('approve:' + c.id, 'Setujui') + ' · ' + attBtn('reject:' + c.id, 'Tolak') : '—']),
+  actions: att.me ? attBtn('correction', 'Ajukan Koreksi', 'btn primary') : ''
+});
+LIST_BUILDERS['attendance-recap'] = () => {
+  const sum = {};
+  att.attendances.forEach(a => {
+    const s = sum[a.employee_id] || (sum[a.employee_id] = { a, days: 0, late: 0, minutes: 0, open: 0 });
+    s.days++; s.minutes += a.late_minutes; if (a.late_minutes) s.late++; if (!a.clock_out) s.open++;
+  });
+  return {
+    title: 'Rekap Absensi', sub: 'Periode ' + esc(att.month),
+    cols: ['Karyawan', 'Hadir', 'Kali Terlambat', 'Total Menit', 'Belum Absen Pulang'],
+    rows: Object.values(sum).map(s => [who(s.a), s.days, s.late, s.minutes, s.open]),
+    actions: attBtn('month', 'Pilih Bulan', 'btn')
+  };
+};
+
+function attForm(title, body, url, method, extra) {
+  let saving = false;
+  formModal(title, `<div class="formgrid">${body}</div>`, 'Simpan', async form => {
+    if (saving) return;
+    saving = true;
+    try {
+      await window.api(url, { method, body: { ...form, ...extra } });
+      await syncAttendance();
+      done('Data tersimpan.');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      saving = false;
+    }
+  });
+}
+
+function getPosition(ok) {
+  if (!window.isSecureContext || !navigator.geolocation) return toast('GPS butuh HTTPS atau http://localhost.');
+  navigator.geolocation.getCurrentPosition(p => ok(p.coords), () => toast('Lokasi tidak bisa dibaca. Izinkan akses lokasi.'), { enableHighAccuracy: true, timeout: 15000 });
+}
+
+function attAct(kind, id) {
+  const input = (label, name, type, value) => `<label>${label}<br><input class="input" name="${name}" type="${type}" value="${esc(value ?? '')}" ${name === 'clock_out' ? '' : 'required'} ${type === 'number' ? 'step="any"' : ''}></label>`;
+  if (kind === 'clock') {
+    return getPosition(async c => {
+      try {
+        const res = await window.api('/api/attendance/clock', { method: 'POST', body: { latitude: c.latitude, longitude: c.longitude } });
+        await syncAttendance(att.today.slice(0, 7));
+        render();
+        toast(res.message);
+      } catch (err) { toast(err.message); }
+    });
+  }
+  if (kind === 'shift') {
+    const s = att.shifts.find(x => String(x.id) === id) || {};
+    return attForm('Shift', input('Nama', 'name', 'text', s.name) + input('Jam Masuk', 'start_time', 'time', s.start_time?.slice(0, 5))
+      + input('Jam Pulang', 'end_time', 'time', s.end_time?.slice(0, 5)) + input('Toleransi (menit)', 'tolerance', 'number', s.tolerance ?? 15),
+    '/api/shifts' + (id ? '/' + id : ''), id ? 'PUT' : 'POST');
+  }
+  if (kind === 'assign') {
+    return attForm('Atur Shift', '<label>Karyawan<br>' + selectHtml('employee_id', state.employees.map(e => [e._id, e.id + ' - ' + e.name])) + '</label><label>Shift<br>'
+      + selectHtml('shift_id', att.shifts.map(s => [s.id, s.name])) + '</label>', '/api/shift-assign', 'POST');
+  }
+  if (kind === 'location') {
+    const l = att.locations.find(x => String(x.id) === id) || {};
+    attForm('Lokasi Kerja', input('Nama', 'name', 'text', l.name) + input('Latitude', 'latitude', 'number', l.latitude)
+      + input('Longitude', 'longitude', 'number', l.longitude) + input('Radius (meter)', 'radius', 'number', l.radius ?? 100)
+      + '<label>Status<br>' + selectHtml('status', STATUS_UNIT, l.status) + '</label>', '/api/locations' + (id ? '/' + id : ''), id ? 'PUT' : 'POST');
+    // lokasi baru: isi otomatis dengan posisi perangkat
+    if (!id && window.isSecureContext) getPosition(c => {
+      const f = $('#appForm');
+      if (f) { f.elements.latitude.value = c.latitude.toFixed(7); f.elements.longitude.value = c.longitude.toFixed(7); }
+    });
+    return;
+  }
+  if (kind === 'correction') {
+    return attForm('Ajukan Koreksi', input('Tanggal', 'date', 'date') + input('Jam Masuk', 'clock_in', 'time') + input('Jam Pulang', 'clock_out', 'time') + input('Alasan', 'reason', 'text'), '/api/corrections', 'POST');
+  }
+  if (kind === 'approve' || kind === 'reject') {
+    const status = kind === 'approve' ? 'Disetujui' : 'Ditolak';
+    return attForm('Koreksi Absensi', `<p>Tandai pengajuan sebagai ${status}?</p>`, '/api/corrections/' + id, 'PUT', { status });
+  }
+  if (kind === 'month') {
+    formModal('Pilih Bulan', '<input class="input" type="month" name="month" required>', 'Tampilkan', async f => {
+      try { await syncAttendance(f.month); closeModal(); render(); } catch (err) { toast(err.message); }
+    });
   }
 }
