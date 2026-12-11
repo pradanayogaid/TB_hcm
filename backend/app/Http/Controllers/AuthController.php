@@ -16,7 +16,7 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::guard('web')->attempt($credentials)) {
+        if (! Auth::guard('web')->attemptWhen($credentials, fn ($user) => ! Employee::where("user_id", $user->id)->where("status", "Nonaktif")->exists())) {
             throw ValidationException::withMessages(['email' => 'Email atau password salah.']);
         }
 

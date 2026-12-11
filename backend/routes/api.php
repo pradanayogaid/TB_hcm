@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\EmployeeRecordController;
 use App\Http\Controllers\OrganizationController;
 use App\Models\AuditLog;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +28,17 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::middleware('role:admin,hrd')->group(function () {
+        Route::get('/records', [EmployeeRecordController::class, 'index']);
+        Route::post('/documents', [EmployeeRecordController::class, 'storeDocument']);
+        Route::get('/documents/{document}/download', [EmployeeRecordController::class, 'download']);
+        Route::put('/documents/{document}', [EmployeeRecordController::class, 'documentStatus']);
+        Route::delete('/documents/{document}', [EmployeeRecordController::class, 'destroyDocument']);
+        Route::post('/contracts', [EmployeeRecordController::class, 'storeContract']);
+        Route::post('/histories', [EmployeeRecordController::class, 'storeHistory']);
+        Route::post('/processes', [EmployeeRecordController::class, 'storeProcess']);
+        Route::put('/processes/{process}', [EmployeeRecordController::class, 'updateProcess']);
+        Route::put('/processes/{process}/date', [EmployeeRecordController::class, 'rescheduleProcess']);
+        Route::delete('/processes/{process}', [EmployeeRecordController::class, 'cancelProcess']);
         Route::get('/audit-logs', fn () => AuditLog::with('user:id,name')->latest('id')->limit(200)->get());
         Route::get('/positions', [EmployeeController::class, 'positions']);
         Route::post('/employees', [EmployeeController::class, 'store']);

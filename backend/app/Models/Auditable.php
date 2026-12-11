@@ -9,6 +9,7 @@ trait Auditable
     {
         static::created(fn ($model) => $model->writeAudit('tambah', $model->getAttributes()));
         static::updated(fn ($model) => $model->writeAudit('ubah', $model->getChanges()));
+        static::deleted(fn ($model) => $model->writeAudit('hapus', $model->getAttributes()));
     }
 
     private function writeAudit(string $action, array $attributes): void

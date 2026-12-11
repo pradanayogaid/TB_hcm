@@ -683,6 +683,7 @@ function go(id) {
   render();
   if (window.innerWidth < 900) $('#sidebar').classList.remove('open');
   window.scrollTo({ top: 0, behavior: 'instant' });
+  if (id.startsWith('employee-')) syncRecords().then(render).catch(err => toast(err.message));
   if (id === 'accounts') syncAccounts().then(render).catch(err => toast(err.message));
   if (id === 'audit-log') {
     window.api('/api/audit-logs').then(rows => { state.auditLogs = rows; render(); }).catch(err => toast(err.message));
@@ -1720,6 +1721,7 @@ function act(a) {
   if (!a) return;
   const p = a.split(':');
   const cmd = p[0], x = p[1], y = p[2];
+  if (cmd.startsWith('rec-')) return recordAct(cmd.slice(4), x);
   if (cmd === 'goto') return go(x);
   if (cmd === 'add') return openForm(x, y ? { emp: y } : {});
   if (cmd === 'apply') return openForm('applicant', { vacancy: x });
@@ -2084,3 +2086,115 @@ document.addEventListener('DOMContentLoaded', init);
 
 
 
+
+/* ------------------------------------- dokumen, kontrak, riwayat, on/offboarding (API) */
+let records = { documents: [], contracts: [], histories: [], processes: [] };
+
+async function syncRecords() {
+  if (!canManageEmployees()) return;
+  await syncEmployees();
+  records = await window.api('/api/records');
+}
+
+const recBtn = (action, label) => `<button class="link" data-action="rec-${action}">${label}</button>`;
+const addBtn = (action, label) => canManageEmployees() ? `<button class="btn primary" data-action="rec-${action}">${label}</button>` : '';
+const who = r => `<b>${esc(r.employee.name)}</b><div class="muted">${esc(r.employee.code)}</div>`;
+const day = v => v ? fmtDate(v.slice(0, 10)) : '—';
+
+LIST_BUILDERS['employee-documents'] = () => ({
+  title: 'Dokumen Karyawan', sub: 'Dokumen karyawan dan status verifikasi.',
+  cols: ['Karyawan', 'Dokumen', 'Nomor', 'Diunggah', 'Status', 'Aksi'],
+  rows: records.documents.map(d => [who(d), esc(d.type), esc(d.number || '—'), day(d.created_at), badge(d.status),
+    `<a class="link" href="/api/documents/${d.id}/download">Unduh</a> ${recBtn('status:' + d.id, 'Status')} ${recBtn('delete:' + d.id, 'Hapus')}`]),
+  actions: addBtn('document', 'Unggah Dokumen'),
+  note: 'File PDF/JPG/PNG maksimal 2 MB, hanya untuk admin dan HRD.'
+});
+LIST_BUILDERS['employee-contracts'] = () => ({
+  title: 'Kontrak Kerja', sub: 'Riwayat kontrak setiap karyawan.',
+  cols: ['Karyawan', 'Nomor', 'Tipe', 'Mulai', 'Berakhir', 'Sisa Hari'],
+  rows: records.contracts.map(c => [who(c), esc(c.number), badge(c.employment_type), day(c.start_date), day(c.end_date),
+    c.end_date ? daysLeft(c.end_date.slice(0, 10)) + ' hari' : '—']),
+  actions: addBtn('contract', 'Tambah Kontrak')
+});
+LIST_BUILDERS['employee-history'] = () => ({
+  title: 'Riwayat Kerja', sub: 'Penempatan, promosi, mutasi, dan kontrak.',
+  cols: ['Karyawan', 'Tanggal', 'Jabatan', 'Departemen', 'Jenis', 'Catatan'],
+  rows: records.histories.map(h => [who(h), day(h.date), esc(h.position_name), esc(h.department_name), badge(h.type, 'gray'), esc(h.note || '—')]),
+  actions: addBtn('history', 'Tambah Riwayat')
+});
+['onboarding', 'offboarding'].forEach(type => {
+  LIST_BUILDERS['employee-' + type] = () => ({
+    title: type === 'onboarding' ? 'Penerimaan Karyawan' : 'Pengakhiran Kerja',
+    sub: type === 'onboarding' ? 'Checklist karyawan baru (tambahkan dulu di Data Karyawan).' : 'Setelah checklist selesai, karyawan dan akunnya dinonaktifkan.',
+    cols: ['Karyawan', 'Posisi', 'Tanggal', 'Alasan', 'Checklist', 'Status', 'Aksi'],
+    rows: records.processes.filter(p => p.type === type).map(p => [who(p), esc(p.employee.position.title), day(p.date), esc(p.reason || '—'),
+      p.checklist.filter(c => c.done).length + '/' + p.checklist.length, badge(p.status),
+      p.status === 'Selesai' ? '—' : [recBtn('check:' + p.id, 'Checklist'), recBtn('date:' + p.id, 'Ubah Tanggal'), recBtn('cancel:' + p.id, 'Batalkan')].join(' · ')]),
+    actions: addBtn(type, 'Mulai Proses')
+  });
+});
+
+function recordForm(title, body, url, method, makeBody) {
+  let saving = false;
+  formModal(title, `<div class="formgrid">${body}</div>`, 'Simpan', async form => {
+    if (saving) return;
+    saving = true;
+    try {
+      await window.api(url, { method, body: makeBody ? makeBody(form) : form });
+      await syncRecords();
+      done('Data tersimpan.');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      saving = false;
+    }
+  });
+}
+
+function recordAct(kind, id) {
+  const field = (label, html) => `<label>${label}<br>${html}</label>`;
+  const input = (name, type, extra) => `<input class="input" name="${name}" type="${type || 'text'}" ${extra || ''}>`;
+  const options = list => list.map(v => [v, v]);
+  const employee = field('Karyawan', selectHtml('employee_id', state.employees.map(e => [e._id, e.id + ' - ' + e.name]), '', 'required'));
+
+  if (kind === 'document') {
+    return recordForm('Unggah Dokumen', employee + field('Jenis Dokumen', input('type', 'text', 'required'))
+      + field('Nomor', input('number')) + field('File', input('file', 'file', 'required accept=".pdf,.jpg,.jpeg,.png"')),
+    '/api/documents', 'POST', () => new FormData($('#appForm')));
+  }
+  if (kind === 'status') {
+    return recordForm('Status Dokumen', field('Status', selectHtml('status', options(['Menunggu', 'Terverifikasi', 'Perlu Perbarui']))), '/api/documents/' + id, 'PUT');
+  }
+  if (kind === 'delete') {
+    return recordForm('Hapus Dokumen', '<p>File akan dihapus permanen. Lanjutkan?</p>', '/api/documents/' + id, 'DELETE', () => undefined);
+  }
+  if (kind === 'contract') {
+    return recordForm('Tambah Kontrak', employee + field('Nomor Kontrak', input('number', 'text', 'required'))
+      + field('Tipe', selectHtml('employment_type', options(['Kontrak', 'Magang', 'Tetap'])))
+      + field('Mulai', input('start_date', 'date', 'required')) + field('Berakhir (kosongkan jika Tetap)', input('end_date', 'date')),
+    '/api/contracts', 'POST');
+  }
+  if (kind === 'history') {
+    return recordForm('Tambah Riwayat', employee + field('Tanggal', input('date', 'date', 'required'))
+      + field('Jenis', selectHtml('type', options(['Penempatan', 'Promosi', 'Rotasi', 'Mutasi']))) + field('Catatan', input('note')),
+    '/api/histories', 'POST');
+  }
+  if (kind === 'onboarding' || kind === 'offboarding') {
+    const exit = kind === 'offboarding';
+    return recordForm('Mulai Proses', employee + field(exit ? 'Tanggal Keluar' : 'Tanggal Masuk', input('date', 'date', 'required'))
+      + (exit ? field('Alasan', input('reason', 'text', 'required')) : ''),
+    '/api/processes', 'POST', form => ({ ...form, type: kind }));
+  }
+  if (kind === 'date') {
+    return recordForm('Ubah Tanggal', field('Tanggal', input('date', 'date', 'required')), '/api/processes/' + id + '/date', 'PUT');
+  }
+  if (kind === 'cancel') {
+    return recordForm('Batalkan Proses', '<p>Proses dan checklist-nya akan dihapus. Tekan Simpan untuk membatalkan.</p>', '/api/processes/' + id, 'DELETE', () => undefined);
+  }
+  if (kind === 'check') {
+    const p = records.processes.find(x => String(x.id) === id);
+    return recordForm('Checklist: ' + esc(p.employee.name), p.checklist.map((c, i) =>
+      `<label><input type="checkbox" name="c${i}" ${c.done ? 'checked' : ''}> ${esc(c.item)}</label>`).join(''),
+    '/api/processes/' + id, 'PUT', form => ({ done: Object.keys(form).map(k => Number(k.slice(1))) }));
+  }
+}

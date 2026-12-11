@@ -5,10 +5,10 @@ export async function api(path, { method = 'GET', body } = {}) {
     credentials: 'same-origin',
     headers: {
       Accept: 'application/json',
-      'Content-Type': 'application/json',
+      ...(!(body instanceof FormData) && { 'Content-Type': 'application/json' }),
       ...(token && { 'X-XSRF-TOKEN': decodeURIComponent(token) }),
     },
-    body: body && JSON.stringify(body),
+    body: body instanceof FormData ? body : body && JSON.stringify(body),
   });
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.message || `Gagal (HTTP ${res.status})`);

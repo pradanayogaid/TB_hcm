@@ -47,7 +47,16 @@ class EmployeeController extends Controller
 
     public function update(Request $request, Employee $employee)
     {
+        $oldPosition = $employee->position;
         $employee->update($this->validated($request, $employee));
+        if ($employee->wasChanged('position_id')) {
+            $new = $employee->load('position.department')->position;
+            \App\Models\EmployeeHistory::create([
+                'employee_id' => $employee->id, 'date' => now()->toDateString(), 'type' => 'Mutasi',
+                'position_name' => $new->title, 'department_name' => $new->department->name,
+                'note' => 'Dari jabatan '.$oldPosition->title,
+            ]);
+        }
         // email login ikut data karyawan
         $employee->user?->forceFill(['name' => $employee->name, 'email' => $employee->email])->save();
         $employee->unsetRelation('user');
