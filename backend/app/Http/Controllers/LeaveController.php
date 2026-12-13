@@ -7,6 +7,7 @@ use App\Models\Holiday;
 use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
+use App\Services\ApprovalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -19,7 +20,7 @@ class LeaveController extends Controller
     private const DEFAULT_QUOTA = 12;    // kuota cuti tahunan; Magang = 0
     private const MIN_NOTICE_DAYS = 3;   // cuti yang memotong saldo: diajukan minimal H-3 (hari kalender)
 
-    public function index(Request $request)
+    public function index(Request $request, ApprovalService $approvals)
     {
         $year = (int) ($request->validate(['year' => ['nullable', 'integer', 'between:2020,2100']])['year'] ?? now(self::TZ)->year);
         $user = $request->user();
@@ -28,10 +29,18 @@ class LeaveController extends Controller
         // karyawan hanya melihat diri sendiri dan bawahan langsung
         $ids = $all ? null : Employee::where('id', $me?->id)->orWhere('manager_id', $me?->id ?? 0)->pluck('id');
 
-        $requests = LeaveRequest::with('employee:id,code,name,manager_id', 'type:id,name')
+        $requests = LeaveRequest::with('employee:id,code,name,manager_id', 'type:id,name', 'steps.decider:id,name')
             ->when(! $all, fn ($q) => $q->whereIn('employee_id', $ids))
             ->whereDate('start_date', '<=', "$year-12-31")->whereDate('end_date', '>=', "$year-01-01")
             ->orderByDesc('id')->get();
+
+        // tandai langkah yang sedang menunggu dan apakah pengguna ini boleh memutuskannya
+        $requests->each(function ($r) use ($approvals, $user, $me) {
+            $pending = $r->steps->where('status', 'Menunggu')->sortBy('level')->values();
+            $r->setAttribute('pending_label', $pending->first()?->label);
+            $r->setAttribute('can_decide', $r->status === 'Menunggu' && $r->employee_id !== $me?->id
+                && $approvals->actionable($pending, $user, $me?->id, $r->employee) !== null);
+        });
 
         $sums = LeaveRequest::join('leave_types', 'leave_types.id', '=', 'leave_requests.leave_type_id')
             ->where('leave_types.deducts_balance', true)
@@ -65,7 +74,7 @@ class LeaveController extends Controller
         ];
     }
 
-    public function store(Request $request)
+    public function store(Request $request, ApprovalService $approvals)
     {
         $data = $request->validate([
             'employee_id' => ['nullable', 'exists:employees,id'],
@@ -102,7 +111,7 @@ class LeaveController extends Controller
             abort_if($start->lt($today->copy()->subDays(14)), 422, 'Tanggal terlalu lampau (maksimal 14 hari ke belakang).');
         }
 
-        $leave = DB::transaction(function () use ($employee, $type, $data, $start, $days) {
+        $leave = DB::transaction(function () use ($employee, $type, $data, $start, $days, $approvals) {
             // kunci baris karyawan agar dua pengajuan bersamaan tidak lolos bersama
             Employee::whereKey($employee->id)->lockForUpdate()->first();
 
@@ -115,7 +124,7 @@ class LeaveController extends Controller
                 abort_if($days > $remaining, 422, "Saldo cuti tidak cukup (sisa {$remaining} hari).");
             }
 
-            return LeaveRequest::create([
+            $leave = LeaveRequest::create([
                 'number' => $this->nextNumber($start->year),
                 'employee_id' => $employee->id,
                 'leave_type_id' => $type->id,
@@ -123,14 +132,17 @@ class LeaveController extends Controller
                 'end_date' => $data['end_date'],
                 'days' => $days,
                 'reason' => $data['reason'],
-                'current_level' => $employee->manager_id ? 1 : 2,
+                'current_level' => 1,
             ]);
+            $approvals->start($leave, $employee, ApprovalService::LEAVE);
+
+            return $leave;
         });
 
-        return response()->json($leave->load('employee:id,code,name,manager_id', 'type:id,name'), 201);
+        return response()->json($leave->load('employee:id,code,name,manager_id', 'type:id,name', 'steps'), 201);
     }
 
-    public function decide(Request $request, LeaveRequest $leave)
+    public function decide(Request $request, LeaveRequest $leave, ApprovalService $approvals)
     {
         $data = $request->validate([
             'status' => ['required', Rule::in(['Disetujui', 'Ditolak'])],
@@ -138,43 +150,27 @@ class LeaveController extends Controller
         ]);
         $user = $request->user();
         $meId = Employee::where('user_id', $user->id)->value('id');
-        $isHr = in_array($user->role, ['admin', 'hrd'], true);
 
-        DB::transaction(function () use ($leave, $data, $user, $meId, $isHr) {
+        DB::transaction(function () use ($leave, $data, $user, $meId, $approvals) {
             $leave = LeaveRequest::whereKey($leave->id)->lockForUpdate()->firstOrFail();
             $employee = $leave->employee;
 
             abort_if($employee->id === $meId, 403, 'Tidak bisa memutuskan pengajuan sendiri.');
             abort_if($leave->status !== 'Menunggu', 422, 'Pengajuan sudah diputuskan.');
-            $isManager = $meId && $employee->manager_id === $meId;
-            abort_unless($isHr || ($isManager && $leave->current_level === 1), 403, 'Bukan giliran Anda untuk memutuskan.');
 
-            $now = now(self::TZ);
-            $leave->decision_note = $data['note'] ?? null;
+            $result = $approvals->decide($leave, $employee, $user, $meId, $data['status'] === 'Disetujui', $data['note'] ?? null, ApprovalService::LEAVE);
 
-            if ($data['status'] === 'Ditolak') {
+            $leave->decision_note = $data['note'] ?? $leave->decision_note;
+            if ($result === 'rejected') {
                 $leave->status = 'Ditolak';
-            } elseif (! $isHr) {
-                // atasan menyetujui: lanjut ke HRD
-                $leave->current_level = 2;
-            } else {
-                // HRD/admin menyetujui = keputusan akhir
+            } elseif ($result === 'approved') {
+                // langkah terakhir selesai: cek saldo lalu finalkan (gagal = seluruh keputusan dibatalkan)
                 if ($leave->type->deducts_balance) {
                     $quota = $this->quotaFor($employee, $leave->start_date->year);
                     $used = $this->sumDays($employee->id, $leave->start_date->year, 'Disetujui');
                     abort_if($leave->days > $quota - $used, 422, 'Saldo cuti tidak cukup untuk disetujui.');
                 }
                 $leave->status = 'Disetujui';
-            }
-
-            if ($isHr) {
-                $leave->l1_by ??= $user->id;
-                $leave->l1_at ??= $now;
-                $leave->l2_by = $user->id;
-                $leave->l2_at = $now;
-            } else {
-                $leave->l1_by = $user->id;
-                $leave->l1_at = $now;
             }
             $leave->save();
         });
@@ -189,6 +185,7 @@ class LeaveController extends Controller
         abort_unless(in_array($user->role, ['admin', 'hrd'], true) || $leave->employee_id === $meId, 403, 'Bukan pengajuan Anda.');
         abort_if($leave->status !== 'Menunggu', 422, 'Hanya pengajuan yang menunggu yang bisa dibatalkan.');
         $leave->update(['status' => 'Dibatalkan']);
+        $leave->steps()->where('status', 'Menunggu')->update(['status' => 'Dibatalkan']);
 
         return response()->noContent();
     }

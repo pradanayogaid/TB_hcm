@@ -7,6 +7,7 @@ tk() { php artisan tinker --execute="$1" 2>/dev/null | tail -1; }
 
 # bersihkan sisa tes sebelumnya
 tk 'App\Models\LeaveRequest::where("reason","Tes otomatis")->delete();' >/dev/null
+tk 'App\Models\ApprovalStep::where("approvable_type",App\Models\LeaveRequest::class)->whereNotIn("approvable_id",App\Models\LeaveRequest::pluck("id"))->delete();' >/dev/null
 
 mgr=$(tk 'echo App\Models\Employee::find(App\Models\Employee::where("code","EMP-001")->value("manager_id"))->email;')
 START=$(date -d "next monday + 3 weeks" +%F); END=$(date -d "$START + 1 day" +%F)
@@ -40,3 +41,22 @@ echo "== 9. HRD setujui lagi (422 sudah diputuskan)"; req -X PUT -d '{"status":"
 echo "== 10. Status akhir: harus Disetujui"; show
 new_user andi.pratama@tekber.co.id
 echo "== 11. Karyawan biasa tambah jenis cuti (403)"; req -d '{"name":"X","paid":true,"deducts_balance":false,"calendar_days":false,"status":"Aktif"}' "$B/api/leave-types"
+
+echo "tunggu 65 detik (batas login)..."; sleep 65
+# ---- mesin approval generik: alur 3 level ----
+echo "== 12. Ubah alur Cuti & Izin jadi 3 level (Atasan, HRD, Finance) lewat tinker"
+tk 'App\Models\ApprovalFlow::where("type","Cuti & Izin")->update(["level3"=>"Finance"]);' >/dev/null
+START2=$(date -d "next monday + 5 weeks" +%F); END2=$(date -d "$START2 + 1 day" +%F)
+new_user andi.pratama@tekber.co.id
+req -d "$(body 1 $START2 $END2)" "$B/api/leaves" >/dev/null
+ID=$(tk 'echo App\Models\LeaveRequest::where("reason","Tes otomatis")->latest("id")->value("id");')
+echo "   langkah: $(tk 'echo App\Models\ApprovalStep::where("approvable_id",'"$ID"')->where("approvable_type",App\Models\LeaveRequest::class)->orderBy("level")->get(["level","label","status"])->toJson();')"
+new_user "$mgr"; echo "== 13. Atasan setujui (204)"; req -X PUT -d '{"status":"Disetujui"}' "$B/api/leaves/$ID/decision"
+new_user rina.wijaya@tekber.co.id; echo "== 14. HRD setujui, tapi masih menunggu Finance (204)"; req -X PUT -d '{"status":"Disetujui"}' "$B/api/leaves/$ID/decision"
+echo "   status harus Menunggu, level 3:"; show
+echo "== 15. HRD coba setujui lagi, bukan giliran HRD (403)"; req -X PUT -d '{"status":"Disetujui"}' "$B/api/leaves/$ID/decision"
+# kembalikan alur & bersihkan
+tk 'App\Models\ApprovalFlow::where("type","Cuti & Izin")->update(["level3"=>null]);' >/dev/null
+tk 'App\Models\LeaveRequest::where("reason","Tes otomatis")->get()->each->delete();' >/dev/null
+tk 'App\Models\ApprovalStep::where("approvable_type",App\Models\LeaveRequest::class)->whereNotIn("approvable_id",App\Models\LeaveRequest::pluck("id"))->delete();' >/dev/null
+echo "== selesai: alur dikembalikan jadi 2 level, data uji dihapus"

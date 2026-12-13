@@ -22,5 +22,6 @@ class LeaveRequest extends Model
     }
 
     public function employee() { return $this->belongsTo(Employee::class); }
+    public function steps() { return $this->morphMany(ApprovalStep::class, 'approvable')->orderBy('level'); }
     public function type() { return $this->belongsTo(LeaveType::class, 'leave_type_id'); }
 }
