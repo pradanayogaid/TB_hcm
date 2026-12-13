@@ -62,3 +62,4 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/approval-flows/{flow}', [OrganizationController::class, 'saveApprovalFlow']);
     });
 });
+require __DIR__.'/api_leave.php';
