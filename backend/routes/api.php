@@ -64,3 +64,4 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 require __DIR__.'/api_leave.php';
 require __DIR__.'/api_timesheet.php';
+require __DIR__.'/api_salary.php';
