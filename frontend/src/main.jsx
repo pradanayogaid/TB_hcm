@@ -1,5 +1,14 @@
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import './index.css';
 import App from './App.jsx';
 
-createRoot(document.getElementById('root')).render(<App />);
+// tema tersimpan (kunci yang sama dengan mesin HCM)
+try {
+  if (localStorage.getItem('tekber_hcm_theme') === 'dark') document.documentElement.classList.add('dark');
+} catch { /* abaikan */ }
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

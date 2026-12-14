@@ -1,0 +1,133 @@
+{
+ "announcements": [
+  {
+   "id": "ANN-001",
+   "title": "Perubahan Jam Kerja Desember 2026",
+   "category": "Kebijakan",
+   "date": "2026-12-05",
+   "author": "Rina Wijaya",
+   "status": "Publikasi",
+   "content": "Selama periode Desember 2026, jam kerja operasional disesuaikan menjadi 08.00–17.00 WIB dengan toleransi keterlambatan 15 menit. Karyawan site mengikuti jadwal shift yang ditetapkan masing-masing project manager."
+  },
+  {
+   "id": "ANN-002",
+   "title": "Jadwal Pembayaran Gaji Desember",
+   "category": "Payroll",
+   "date": "2026-12-01",
+   "author": "Lina Marlina",
+   "status": "Publikasi",
+   "content": "Gaji periode Desember 2026 dijadwalkan dibayarkan pada 25 Desember 2026 melalui transfer bank. Slip gaji dapat diunduh melalui Employee Self Service setelah status pembayaran dikonfirmasi Finance."
+  },
+  {
+   "id": "ANN-003",
+   "title": "Program Pemeriksaan Kesehatan",
+   "category": "Kesehatan",
+   "date": "2026-11-28",
+   "author": "Putri Amelia",
+   "status": "Draft",
+   "content": "Pemeriksaan kesehatan berkala akan dilaksanakan pada Januari 2027. Jadwal per departemen akan diumumkan lebih lanjut melalui HRD."
+  },
+  {
+   "id": "ANN-004",
+   "title": "Pengingat Pengisian Timesheet",
+   "category": "Operasional",
+   "date": "2026-11-25",
+   "author": "Rina Wijaya",
+   "status": "Publikasi",
+   "content": "Seluruh karyawan diingatkan mengisi timesheet harian paling lambat pukul 18.00 WIB. Timesheet yang tidak diisi akan memengaruhi perhitungan lembur dan realisasi proyek."
+  }
+ ],
+ "policies": [
+  {
+   "name": "Kebijakan Cuti & Izin",
+   "category": "Leave",
+   "owner": "HRD",
+   "updated": "2026-11-15",
+   "status": "Aktif"
+  },
+  {
+   "name": "Kode Etik Karyawan",
+   "category": "Umum",
+   "owner": "HRD",
+   "updated": "2026-10-01",
+   "status": "Aktif"
+  },
+  {
+   "name": "Kebijakan Lembur",
+   "category": "Timesheet",
+   "owner": "HRD",
+   "updated": "2026-09-20",
+   "status": "Aktif"
+  },
+  {
+   "name": "Kebijakan Penggajian & BPJS",
+   "category": "Payroll",
+   "owner": "Finance",
+   "updated": "2026-08-11",
+   "status": "Review"
+  }
+ ],
+ "warnings": [
+  {
+   "no": "SP-2026-008",
+   "emp": "EMP-006",
+   "type": "SP 1",
+   "date": "2026-11-18",
+   "reason": "Keterlambatan berulang",
+   "valid": "2027-02-18",
+   "status": "Aktif"
+  },
+  {
+   "no": "SP-2026-007",
+   "emp": "EMP-008",
+   "type": "SP 1",
+   "date": "2026-10-09",
+   "reason": "Timesheet tidak diisi",
+   "valid": "2027-01-09",
+   "status": "Aktif"
+  },
+  {
+   "no": "SP-2026-006",
+   "emp": "EMP-002",
+   "type": "Teguran Lisan",
+   "date": "2026-08-14",
+   "reason": "Kelengkapan dokumen",
+   "valid": "2026-11-14",
+   "status": "Selesai"
+  }
+ ],
+ "discipline": [
+  {
+   "emp": "EMP-006",
+   "event": "Terlambat 4x dalam 1 bulan",
+   "category": "Kedisiplinan",
+   "date": "2026-11-18",
+   "action": "SP 1",
+   "status": "Aktif"
+  },
+  {
+   "emp": "EMP-008",
+   "event": "Tidak mengisi timesheet",
+   "category": "Administrasi",
+   "date": "2026-10-09",
+   "action": "SP 1",
+   "status": "Aktif"
+  },
+  {
+   "emp": "EMP-002",
+   "event": "Dokumen tidak lengkap",
+   "category": "Administrasi",
+   "date": "2026-08-14",
+   "action": "Teguran Lisan",
+   "status": "Selesai"
+  },
+  {
+   "emp": "EMP-010",
+   "event": "Apresiasi target produksi",
+   "category": "Penghargaan",
+   "date": "2026-11-01",
+   "action": "Bonus",
+   "status": "Selesai"
+  }
+ ]
+}
