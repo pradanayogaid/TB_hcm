@@ -72,7 +72,7 @@ class TimesheetController extends Controller
                 'pk' => $r->id, 'status' => $r->status, 'note' => $r->decision_note,
                 'pendingLabel' => $r->status === 'Menunggu' ? $pending->first()?->label : null,
                 'canDecide' => $r->status === 'Menunggu' && $r->employee_id !== $me?->id
-                    && $approvals->actionable($pending, $user, $me?->id, $r->employee) !== null,
+                    && $approvals->actionable($pending, $user, $me?->id, $r->employee, $r) !== null,
             ];
         };
 

@@ -18,9 +18,12 @@ class PayrollService
     {
         return DB::transaction(function () use ($period) {
             $p = PayrollPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();
-            abort_if($p->items()->where('payment_status', 'Dibayar')->exists(), 422,
-                'Periode sudah punya pembayaran terkonfirmasi, tidak bisa dihitung ulang.');
 
+            abort_unless(
+                $p->status === 'Draft',
+                422,
+                'Snapshot payroll sudah dibuat. Periode tidak dapat dihitung ulang.'
+            );
             $components = SalaryComponent::where('status', 'Aktif')->orderBy('sort_order')->orderBy('id')->get();
             $adjustments = DB::table('salary_adjustments')->where('payroll_period_id', $p->id)
                 ->where('status', 'Disetujui')->orderBy('id')->get()->groupBy('employee_id');
@@ -40,26 +43,53 @@ class PayrollService
                 $lines = [];
 
                 foreach ($components as $c) {
+                    if (!in_array($c->type, ['Earning', 'Deduction'], true)) {
+                        abort(422, 'Tipe komponen gaji tidak valid: '.$c->name);
+                    }
+
+                    if ($c->calc === 'Manual') {
+                        continue;
+                    }
+
                     $amount = match ($c->calc) {
                         'Gaji Pokok' => $base,
                         'Tetap' => (int) round((float) $c->value),
                         'Persen' => (int) round($base * (float) $c->value / 100),
-                        default => 0, // Manual: hanya lewat penyesuaian
+                        default => throw new \RuntimeException(
+                            'Metode perhitungan tidak dikenal pada komponen: '.$c->name
+                        ),
                     };
-                    if ($amount > 0) {
-                        $lines[] = ['name' => $c->name, 'type' => $c->type, 'amount' => $amount, 'source' => 'Komponen'];
-                    }
+
+                    abort_if($amount < 0, 422, 'Nilai komponen tidak boleh negatif: '.$c->name);
+
+                    $lines[] = [
+                        'name' => $c->name,
+                        'type' => $c->type,
+                        'amount' => $amount,
+                        'source' => 'Komponen',
+                    ];
                 }
+
+                abort_if(
+                    !collect($lines)->contains(fn ($line) => $line['name'] === 'Gaji Pokok'),
+                    422,
+                    'Komponen Gaji Pokok aktif tidak ditemukan.'
+                );
 
                 foreach ($adjustments->get($e->id, collect()) as $a) {
                     if ((int) $a->amount !== 0) {
-                        $lines[] = ['name' => $a->component, 'type' => $a->amount > 0 ? 'Earning' : 'Deduction',
-                            'amount' => abs((int) $a->amount), 'source' => 'Penyesuaian'];
+                        $lines[] = [
+                            'name' => $a->component,
+                            'type' => $a->amount > 0 ? 'Earning' : 'Deduction',
+                            'amount' => abs((int) $a->amount),
+                            'source' => 'Penyesuaian',
+                        ];
                     }
                 }
 
                 $gross = (int) collect($lines)->where('type', 'Earning')->sum('amount');
                 $deduction = (int) collect($lines)->where('type', 'Deduction')->sum('amount');
+                $employerContribution = (int) ($e->employer_contribution ?? 250000);
                 if ($deduction > $gross) {
                     $problems[] = $e->name;
                     continue;
@@ -67,6 +97,7 @@ class PayrollService
 
                 $item = $p->items()->create([
                     'employee_id' => $e->id, 'base' => $base, 'gross' => $gross, 'deduction' => $deduction,
+                    'employer_contribution' => $employerContribution,
                     'net' => $gross - $deduction, 'overtime_hours' => $overtime[$e->id] ?? 0,
                 ]);
                 $item->lines()->createMany($lines);

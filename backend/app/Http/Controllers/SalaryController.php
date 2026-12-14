@@ -110,7 +110,18 @@ class SalaryController extends Controller
     public function updatePeriod(Request $request, PayrollPeriod $period)
     {
         $data = $request->validate(['pay_date' => ['required', 'date_format:Y-m-d']]);
-        $period->update($data);
+
+        DB::transaction(function () use ($period, $data) {
+            $locked = PayrollPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();
+
+            abort_unless(
+                $locked->status === 'Draft',
+                422,
+                'Tanggal periode tidak dapat diubah setelah payroll dihitung atau masuk proses snapshot.'
+            );
+
+            $locked->update($data);
+        });
 
         return response()->noContent();
     }
@@ -124,17 +135,28 @@ class SalaryController extends Controller
     public function confirmPayments(Request $request, PayrollPeriod $period)
     {
         $data = $request->validate([
-            'employee_ids' => ['nullable', 'array'],
-            'employee_ids.*' => ['integer'],
+            'employee_ids' => ['required', 'array', 'size:1'],
+            'employee_ids.*' => ['required', 'integer', 'exists:employees,id'],
             'paid_on' => ['required', 'date_format:Y-m-d'],
-            'method' => ['required', Rule::in(['Transfer Bank', 'Tunai', 'Lainnya'])],
-            'reference' => ['nullable', 'string', 'max:100'],
+            'method' => ['nullable', Rule::in(['Transfer Bank', 'Tunai', 'Lainnya'])],
+            'reference' => ['required', 'string', 'max:100'],
             'proof_note' => ['nullable', 'string', 'max:200'],
         ]);
 
         $paid = DB::transaction(function () use ($request, $period, $data) {
             $p = PayrollPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();
-            abort_unless($p->status === 'Dihitung', 422, 'Periode belum dihitung atau sudah lunas.');
+            $batch = \App\Models\PayrollBatch::where('payroll_period_id', $p->id)
+                ->lockForUpdate()->first();
+
+            abort_unless(
+                $batch && $batch->status === 'Disetujui'
+                && $batch->posting_status === 'POSTED (MOCK)',
+                422,
+                'Pembayaran hanya dapat dicatat setelah batch disetujui dan POSTED (MOCK).'
+            );
+
+            abort_unless(in_array($p->status, ['Disetujui', 'Dibayar sebagian'], true),
+                422, 'Periode belum siap dibayar atau sudah lunas.');
 
             $items = $p->items()->where('payment_status', 'Belum Dibayar')
                 ->when(! empty($data['employee_ids']), fn ($q) => $q->whereIn('employee_id', $data['employee_ids']))->get();
@@ -143,14 +165,19 @@ class SalaryController extends Controller
             foreach ($items as $item) {
                 SalaryPayment::create([
                     'payroll_item_id' => $item->id, 'amount' => $item->net, 'paid_on' => $data['paid_on'],
-                    'method' => $data['method'], 'reference' => $data['reference'] ?? null,
+                    'method' => $data['method'] ?? 'Lainnya', 'reference' => $data['reference'] ?? null,
                     'proof_note' => $data['proof_note'] ?? null, 'confirmed_by' => $request->user()->id,
                 ]);
                 $item->update(['payment_status' => 'Dibayar']);
             }
-            if (! $p->items()->where('payment_status', 'Belum Dibayar')->exists()) {
-                $p->update(['status' => 'Dibayar']);
-            }
+            $unpaid = $p->items()->where('payment_status', 'Belum Dibayar')->exists();
+            $paidAny = $p->items()->where('payment_status', 'Dibayar')->exists();
+
+            $p->update([
+                'status' => $unpaid
+                    ? ($paidAny ? 'Dibayar sebagian' : 'Disetujui')
+                    : 'Dibayar',
+            ]);
 
             return $items->count();
         });

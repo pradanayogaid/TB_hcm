@@ -11,11 +11,11 @@ class Employee extends Model
     protected $fillable = [
         'code', 'user_id', 'position_id', 'manager_id', 'name', 'email', 'phone', 'gender',
         'birth_date', 'join_date', 'employment_type', 'contract_end', 'work_location',
-        'status', 'base_salary', 'npwp', 'bpjs_number', 'bank_account',
+        'status', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account',
     ];
 
     // tidak ikut keluar di response JSON kecuali dibuka dengan sengaja
-    protected $hidden = ['base_salary', 'npwp', 'bpjs_number', 'bank_account'];
+    protected $hidden = ['base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account'];
 
     protected function casts(): array
     {

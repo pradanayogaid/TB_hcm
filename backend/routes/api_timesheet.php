@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\HcmPendingSyncController;
 use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\TimesheetController;
 use Illuminate\Support\Facades\Route;
@@ -7,7 +8,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/timesheets', [TimesheetController::class, 'index']);
     Route::post('/timesheets', [TimesheetController::class, 'store']);
-    Route::get('/timesheets-hcm', [TimesheetController::class, 'hcm']);   // bentuk state HCM (hcm_ts_api.js)
+    Route::get('/timesheets-hcm', [TimesheetController::class, 'hcm']);
     Route::put('/timesheets/{timesheet}/decision', [TimesheetController::class, 'decide']);
     Route::put('/timesheets/{timesheet}/cancel', [TimesheetController::class, 'cancel']);
 
@@ -16,4 +17,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/overtimes/{overtime}/decision', [OvertimeController::class, 'decide']);
     Route::put('/overtimes/{overtime}/cancel', [OvertimeController::class, 'cancel']);
     Route::get('/overtime-recap', [OvertimeController::class, 'recap'])->middleware('role:admin,hrd,finance,manajemen');
+
+    // Import endpoint is protected by both Sanctum and role authorization.
+    Route::post('/hcm-sync/pending', [HcmPendingSyncController::class, 'store'])
+        ->middleware('role:admin,hrd');
 });

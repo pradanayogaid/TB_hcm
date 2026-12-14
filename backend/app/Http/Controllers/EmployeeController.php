@@ -19,7 +19,7 @@ class EmployeeController extends Controller
 
         // gaji & rekening hanya untuk admin/HRD
         if ($this->canManage($request)) {
-            $employees->each->makeVisible(['base_salary', 'bank_account']);
+            $employees->each->makeVisible(['base_salary', 'employer_contribution', 'bank_account']);
         } else {
             $employees->each->makeHidden(['phone', 'birth_date']);
         }
@@ -79,7 +79,7 @@ class EmployeeController extends Controller
         $employee->load(self::RELATIONS);
 
         if ($this->canManage($request)) {
-            $employee->makeVisible(['base_salary', 'npwp', 'bpjs_number', 'bank_account']);
+            $employee->makeVisible(['base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account']);
         } else {
             $employee->makeHidden(['phone', 'birth_date']);
         }
@@ -103,6 +103,7 @@ class EmployeeController extends Controller
             'position_id' => ['required', 'integer', 'exists:positions,id'],
             'manager_id' => ['nullable', 'integer', 'exists:employees,id'],
             'base_salary' => ['required', 'integer', 'min:0'],
+            'employer_contribution' => ['sometimes', 'integer', 'min:0'],
             'npwp' => ['nullable', 'string', 'max:50'],
             'bpjs_number' => ['nullable', 'string', 'max:50'],
             'bank_account' => ['nullable', 'string', 'max:100'],

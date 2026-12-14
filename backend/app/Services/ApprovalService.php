@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\ApprovalFlow;
 use App\Models\ApprovalStep;
 use App\Models\Employee;
+use App\Models\Project;
+use App\Models\Timesheet;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -24,6 +26,7 @@ class ApprovalService
         'Lembur' => ['Atasan Langsung', 'HRD', 'Finance'],
         'Timesheet' => ['Project Manager', 'HRD'],
         'Penggajian' => ['HRD', 'Finance', 'Manajemen'],
+        'Payroll Batch' => ['HRD', 'Finance', 'Manajemen'],
         'Rekrutmen' => ['HRD', 'User Departemen', 'Direktur'],
     ];
 
@@ -38,6 +41,11 @@ class ApprovalService
     // buat langkah persetujuan untuk pengajuan baru
     public function start(Model $subject, Employee $requester, string $type): void
     {
+        // Idempotent: jangan membuat level approval ganda untuk dokumen yang sama.
+        if ($this->query($subject)->exists()) {
+            return;
+        }
+
         $rows = [];
         foreach ($this->labels($type) as $i => $label) {
             // pemohon tanpa atasan langsung: langkah atasan dilewati
@@ -64,15 +72,29 @@ class ApprovalService
      * Hanya langkah paling awal yang boleh dikerjakan; HRD/admin boleh melompat
      * ke langkah HRD (langkah sebelumnya ditandai Dilewati).
      */
-    public function actionable(Collection $pending, User $user, ?int $meId, Employee $requester): ?ApprovalStep
-    {
-        $step = $pending->first(fn ($s) => $this->matches($s->label, $user, $meId, $requester));
-        if (! $step) {
+    public function actionable(
+        Collection $pending,
+        User $user,
+        ?int $meId,
+        Employee $requester,
+        ?Model $subject = null
+    ): ?ApprovalStep {
+        $first = $pending->first();
+        if (! $first) {
             return null;
         }
-        $isHr = in_array($user->role, ['admin', 'hrd'], true);
 
-        return ($step->is($pending->first()) || $isHr) ? $step : null;
+        // Normal flow: hanya approver pada level paling awal yang dapat bertindak.
+        if ($this->matches($first->label, $user, $meId, $requester, $subject)) {
+            return $first;
+        }
+
+        // Hak percepatan HRD hanya menuju level berlabel HRD, bukan label lain.
+        if (in_array($user->role, ['admin', 'hrd'], true)) {
+            return $pending->first(fn ($step) => $step->label === 'HRD');
+        }
+
+        return null;
     }
 
     /** Hasil: 'pending' (masih ada langkah), 'approved' (semua selesai), 'rejected'. */
@@ -86,7 +108,7 @@ class ApprovalService
         $pending = $this->pending($subject);
         abort_if($pending->isEmpty(), 422, 'Pengajuan sudah diputuskan.');
 
-        $step = $this->actionable($pending, $user, $meId, $requester);
+        $step = $this->actionable($pending, $user, $meId, $requester, $subject);
         abort_unless($step, 403, 'Bukan giliran Anda untuk memutuskan.');
 
         $now = now('Asia/Jakarta');
@@ -107,15 +129,44 @@ class ApprovalService
     }
 
     // siapa yang cocok dengan label penyetuju
-    private function matches(string $label, User $user, ?int $meId, Employee $requester): bool
-    {
+    private function matches(
+        string $label,
+        User $user,
+        ?int $meId,
+        Employee $requester,
+        ?Model $subject = null
+    ): bool {
         return match ($label) {
-            'Atasan Langsung' => $meId && $requester->manager_id === $meId,
+            'Atasan Langsung' => $meId !== null && (int) $requester->manager_id === $meId,
+            'Project Manager' => $this->isProjectManager($subject, $user),
+            'User Departemen' => $this->isDepartmentHead($requester, $user),
+            'HRD' => in_array($user->role, ['admin', 'hrd'], true),
             'Finance' => $user->role === 'finance',
             'Manajemen', 'Direktur' => $user->role === 'manajemen',
-            // HRD; Project Manager dan User Departemen sementara jatuh ke HRD (menunggu integrasi PROJECT)
-            default => in_array($user->role, ['admin', 'hrd'], true),
+            // Label yang tidak dikenal harus gagal tertutup, bukan otomatis menjadi HRD.
+            default => false,
         };
+    }
+
+    private function isProjectManager(?Model $subject, User $user): bool
+    {
+        if (! $subject instanceof Timesheet || ! $subject->project) {
+            return false;
+        }
+
+        $managerUserId = Project::where('code', $subject->project)
+            ->value('manager_id');
+
+        return $managerUserId !== null
+            && (int) Employee::whereKey($managerUserId)->value('user_id') === (int) $user->id;
+    }
+
+    private function isDepartmentHead(Employee $requester, User $user): bool
+    {
+        $requester->loadMissing('position.department.head');
+        $headUserId = $requester->position?->department?->head?->user_id;
+
+        return $headUserId !== null && (int) $headUserId === (int) $user->id;
     }
 
     // cermin ke kolom current_level pada pengajuan (jika ada), tanpa memicu audit

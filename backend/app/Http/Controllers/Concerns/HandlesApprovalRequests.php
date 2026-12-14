@@ -69,7 +69,7 @@ trait HandlesApprovalRequests
             $pending = $r->steps->where('status', 'Menunggu')->sortBy('level')->values();
             $r->setAttribute('pending_label', $pending->first()?->label);
             $r->setAttribute('can_decide', $r->status === 'Menunggu' && $r->employee_id !== $me?->id
-                && $approvals->actionable($pending, $request->user(), $me?->id, $r->employee) !== null);
+                && $approvals->actionable($pending, $request->user(), $me?->id, $r->employee, $r) !== null);
         });
     }
 

@@ -27,6 +27,7 @@ export async function bootLegacy(user) {
   await loadScript('/legacy/hcm_api.js');
   await loadScript('/legacy/hcm_leave_api.js');
   await loadScript('/legacy/hcm_ts_api.js');
+  await loadScript('/legacy/hcm_payroll_api.js');
   installReactPages(pages);
   window.init();
 }

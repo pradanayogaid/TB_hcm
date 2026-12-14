@@ -47,12 +47,21 @@ class SalaryAdjustmentController extends Controller
             'amount' => ['required', 'integer', 'not_in:0', 'between:-1000000000,1000000000'],   // negatif = potongan
             'reason' => ['required', 'string', 'max:300'],
         ]);
-        $employee = Employee::findOrFail($data['employee_id']);
-        abort_unless($employee->status === 'Aktif' && $employee->base_salary > 0, 422, 'Karyawan tidak aktif atau belum punya gaji pokok.');
-        $period = PayrollPeriod::findOrFail($data['payroll_period_id']);
-        $this->assertEditable($period);
 
-        $row = DB::transaction(function () use ($request, $approvals, $employee, $period, $data) {
+        $row = DB::transaction(function () use ($request, $approvals, $data) {
+            $period = PayrollPeriod::whereKey($data['payroll_period_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->assertEditable($period);
+
+            $employee = Employee::findOrFail($data['employee_id']);
+            abort_unless(
+                $employee->status === 'Aktif' && $employee->base_salary > 0,
+                422,
+                'Karyawan tidak aktif atau belum punya gaji pokok.'
+            );
+
             $row = SalaryAdjustment::create([
                 'code' => $this->nextCode($period->year),
                 'employee_id' => $employee->id,
@@ -63,25 +72,57 @@ class SalaryAdjustmentController extends Controller
                 'current_level' => 1,
                 'created_by' => $request->user()->id,
             ]);
+
             $approvals->start($row, $employee, self::FLOW);
 
             return $row;
         });
 
-        return response()->json($row->load('employee:id,code,name,manager_id', 'period:id,name,status', 'steps'), 201);
+        return response()->json(
+            $row->load('employee:id,code,name,manager_id', 'period:id,name,status', 'steps'),
+            201
+        );
     }
 
     public function decide(Request $request, SalaryAdjustment $adjustment, ApprovalService $approvals)
     {
-        $this->assertEditable($adjustment->period);
-        $this->decideRequest($request, $adjustment, $approvals, self::FLOW);
+        DB::transaction(function () use ($request, $adjustment, $approvals) {
+            $period = PayrollPeriod::whereKey($adjustment->payroll_period_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->assertEditable($period);
+
+            $lockedAdjustment = SalaryAdjustment::whereKey($adjustment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->decideRequest(
+                $request,
+                $lockedAdjustment,
+                $approvals,
+                self::FLOW
+            );
+        });
 
         return response()->noContent();
     }
 
     public function cancel(Request $request, SalaryAdjustment $adjustment)
     {
-        $this->cancelRequest($request, $adjustment);
+        DB::transaction(function () use ($request, $adjustment) {
+            $period = PayrollPeriod::whereKey($adjustment->payroll_period_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->assertEditable($period);
+
+            $lockedAdjustment = SalaryAdjustment::whereKey($adjustment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->cancelRequest($request, $lockedAdjustment);
+        });
 
         return response()->noContent();
     }
@@ -89,8 +130,11 @@ class SalaryAdjustmentController extends Controller
     // setelah ada pembayaran terkonfirmasi, hitungan periode terkunci
     private function assertEditable(PayrollPeriod $period): void
     {
-        abort_if($period->items()->where('payment_status', 'Dibayar')->exists(), 422,
-            'Periode sudah punya pembayaran terkonfirmasi, penyesuaian tidak bisa diubah.');
+        abort_unless(
+            $period->status === 'Draft',
+            422,
+            'Periode payroll sudah dihitung atau dikunci. Penyesuaian tidak bisa diubah.'
+        );
     }
 
     private function nextCode(int $year): string
