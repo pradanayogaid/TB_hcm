@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/leaves', [LeaveController::class, 'index']);
+    Route::get('/leaves-hcm', [LeaveController::class, 'hcm']);   // bentuk state HCM (hcm_leave_api.js)
     Route::post('/leaves', [LeaveController::class, 'store']);
     Route::put('/leaves/{leave}/decision', [LeaveController::class, 'decide']);
     Route::put('/leaves/{leave}/cancel', [LeaveController::class, 'cancel']);

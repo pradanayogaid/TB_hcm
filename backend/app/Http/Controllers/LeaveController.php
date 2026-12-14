@@ -18,7 +18,6 @@ class LeaveController extends Controller
 {
     private const TZ = 'Asia/Jakarta';
     private const DEFAULT_QUOTA = 12;    // kuota cuti tahunan; Magang = 0
-    private const MIN_NOTICE_DAYS = 3;   // cuti yang memotong saldo: diajukan minimal H-3 (hari kalender)
 
     public function index(Request $request, ApprovalService $approvals)
     {
@@ -74,15 +73,94 @@ class LeaveController extends Controller
         ];
     }
 
+    /**
+     * Data cuti dalam BENTUK state HCM (emp = kode karyawan, type = nama jenis, no = nomor dokumen).
+     * Dipakai lapisan tipis frontend `hcm_leave_api.js`. Pengajuan Dibatalkan tidak ikut.
+     */
+    public function hcm(Request $request, ApprovalService $approvals)
+    {
+        $year = (int) now(self::TZ)->year;
+        $user = $request->user();
+        $me = Employee::where('user_id', $user->id)->first();
+        $all = in_array($user->role, ['admin', 'hrd', 'manajemen'], true);
+        $ids = $all ? null : Employee::where('id', $me?->id)->orWhere('manager_id', $me?->id ?? 0)->pluck('id');
+
+        $leaves = LeaveRequest::with('employee:id,code,name,manager_id', 'type:id,name', 'steps')
+            ->when(! $all, fn ($q) => $q->whereIn('employee_id', $ids))
+            ->where('status', '!=', 'Dibatalkan')
+            ->whereDate('start_date', '<=', "$year-12-31")->whereDate('end_date', '>=', "$year-01-01")
+            ->orderByDesc('id')->get()
+            ->map(function ($r) use ($approvals, $user, $me) {
+                $pending = $r->steps->where('status', 'Menunggu')->sortBy('level')->values();
+
+                return [
+                    'no' => $r->number, 'pk' => $r->id, 'emp' => $r->employee->code, 'type' => $r->type->name,
+                    'start' => $r->start_date->toDateString(), 'end' => $r->end_date->toDateString(), 'days' => (int) $r->days,
+                    'reason' => $r->reason, 'requested' => $r->created_at->copy()->timezone(self::TZ)->toDateString(),
+                    'status' => $r->status, 'note' => $r->decision_note,
+                    'pendingLabel' => $r->status === 'Menunggu' ? $pending->first()?->label : null,
+                    'canDecide' => $r->status === 'Menunggu' && $r->employee_id !== $me?->id
+                        && $approvals->actionable($pending, $user, $me?->id, $r->employee) !== null,
+                ];
+            })->values();
+
+        $sums = LeaveRequest::join('leave_types', 'leave_types.id', '=', 'leave_requests.leave_type_id')
+            ->where('leave_types.deducts_balance', true)
+            ->whereIn('leave_requests.status', ['Disetujui', 'Menunggu'])
+            ->whereYear('leave_requests.start_date', $year)
+            ->selectRaw('leave_requests.employee_id, leave_requests.status, sum(leave_requests.days) as total')
+            ->groupBy('leave_requests.employee_id', 'leave_requests.status')->get()
+            ->groupBy('employee_id');
+        $quotas = LeaveBalance::where('year', $year)->pluck('quota', 'employee_id');
+
+        $balances = Employee::where('status', 'Aktif')->when(! $all, fn ($q) => $q->whereIn('id', $ids))
+            ->orderBy('code')->get(['id', 'code', 'employment_type'])
+            ->map(function ($e) use ($sums, $quotas) {
+                $rows = $sums->get($e->id, collect());
+
+                return ['emp' => $e->code, 'quota' => (int) ($quotas[$e->id] ?? $this->defaultQuota($e)),
+                    'used' => (int) $rows->firstWhere('status', 'Disetujui')?->total,
+                    'pending' => (int) $rows->firstWhere('status', 'Menunggu')?->total];
+            })->values();
+
+        $leaveTypes = LeaveType::orderBy('id')->get()->map(fn ($t) => [
+            'pk' => $t->id, 'name' => $t->name,
+            'duration' => $t->duration_note ?: ($t->max_days ? "Maks. {$t->max_days} hari" : '-'),
+            'paid' => $t->paid ? 'Berbayar' : 'Tidak berbayar', 'doc' => $t->doc_requirement ?: '-',
+            'status' => $t->status, 'deducts' => (bool) $t->deducts_balance,
+            'calendar' => (bool) $t->calendar_days, 'maxDays' => $t->max_days,
+        ])->values();
+
+        $holidays = Holiday::orderBy('date')->get()->map(fn ($h) => [
+            'pk' => $h->id, 'date' => $h->date->toDateString(), 'name' => $h->name, 'type' => $h->type, 'status' => $h->status,
+        ])->values();
+
+        return [
+            'year' => $year, 'today' => now(self::TZ)->toDateString(), 'me' => $me?->code,
+            'leaves' => $leaves, 'balances' => $balances, 'leaveTypes' => $leaveTypes, 'holidays' => $holidays,
+        ];
+    }
+
     public function store(Request $request, ApprovalService $approvals)
     {
         $data = $request->validate([
             'employee_id' => ['nullable', 'exists:employees,id'],
-            'leave_type_id' => ['required', 'exists:leave_types,id'],
+            'emp' => ['nullable', 'string', 'max:30'],              // kode karyawan gaya HCM (EMP-001)
+            'leave_type_id' => ['nullable', 'exists:leave_types,id', 'required_without:type'],
+            'type' => ['nullable', 'string', 'max:100', 'required_without:leave_type_id'],   // nama jenis gaya HCM
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'reason' => ['required', 'string', 'max:500'],
         ]);
+
+        if (empty($data['employee_id']) && ! empty($data['emp'])) {
+            $data['employee_id'] = Employee::where('code', $data['emp'])->value('id');
+            abort_unless($data['employee_id'], 422, 'Karyawan tidak ditemukan.');
+        }
+        if (empty($data['leave_type_id'])) {
+            $data['leave_type_id'] = LeaveType::where('name', $data['type'])->value('id');
+            abort_unless($data['leave_type_id'], 422, 'Jenis cuti tidak ditemukan.');
+        }
 
         $user = $request->user();
         $isHr = in_array($user->role, ['admin', 'hrd'], true);
@@ -100,16 +178,10 @@ class LeaveController extends Controller
 
         $start = Carbon::parse($data['start_date']);
         $end = Carbon::parse($data['end_date']);
-        $today = now(self::TZ)->startOfDay();
         $days = $this->countDays($start, $end, $type->calendar_days);
 
-        abort_if($days < 1, 422, 'Rentang tanggal tidak mengandung hari kerja.');
+        abort_if($days < 1, 422, 'Tidak ada hari kerja pada rentang ini.');
         abort_if($type->max_days && $days > $type->max_days, 422, "Maksimal {$type->max_days} hari untuk {$type->name}.");
-        if ($type->deducts_balance) {
-            abort_if($start->lt($today->copy()->addDays(self::MIN_NOTICE_DAYS)), 422, 'Cuti tahunan diajukan minimal '.self::MIN_NOTICE_DAYS.' hari sebelum tanggal cuti.');
-        } else {
-            abort_if($start->lt($today->copy()->subDays(14)), 422, 'Tanggal terlalu lampau (maksimal 14 hari ke belakang).');
-        }
 
         $leave = DB::transaction(function () use ($employee, $type, $data, $start, $days, $approvals) {
             // kunci baris karyawan agar dua pengajuan bersamaan tidak lolos bersama
@@ -121,7 +193,7 @@ class LeaveController extends Controller
 
             if ($type->deducts_balance) {
                 $remaining = $this->remaining($employee, $start->year, true);
-                abort_if($days > $remaining, 422, "Saldo cuti tidak cukup (sisa {$remaining} hari).");
+                abort_if($days > $remaining, 422, 'Saldo cuti tahunan tidak mencukupi.');
             }
 
             $leave = LeaveRequest::create([
@@ -266,7 +338,7 @@ class LeaveController extends Controller
     // hari kerja (Senin-Jumat, tanpa libur aktif) atau hari kalender
     private function countDays(Carbon $start, Carbon $end, bool $calendar): int
     {
-        $holidays = Holiday::where('status', 'Aktif')->whereIn('type', ['Libur Nasional', 'Cuti Bersama'])
+        $holidays = Holiday::where('status', 'Aktif')
             ->whereBetween('date', [$start->toDateString(), $end->toDateString()])->get()
             ->map(fn ($h) => $h->date->toDateString())->all();
 

@@ -13,3 +13,6 @@ frontend/hcm_tahap_a/
 *.sql
 *.bak
 *.bak-*
+backend/backup_pre_*/
+frontend/backup_pre_*/
+frontend/hcm_tahap_b/

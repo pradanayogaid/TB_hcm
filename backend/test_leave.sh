@@ -28,10 +28,24 @@ echo "== 1. Andi ajukan Cuti Tahunan 2 hari (201)"; req -d "$(body 1 $START $END
 ID=$(tk 'echo App\Models\LeaveRequest::where("reason","Tes otomatis")->latest("id")->value("id");')
 echo "   id pengajuan: $ID"
 echo "== 2. Ajukan tanggal sama lagi, bertabrakan (422)"; req -d "$(body 1 $START $END)" "$B/api/leaves"
-echo "== 3. Ajukan hari terlalu banyak (422)"; req -d "$(body 1 $(date -d "$START + 60 days" +%F) $(date -d "$START + 120 days" +%F))" "$B/api/leaves"
+echo "== 3. Ajukan hari terlalu banyak, saldo tidak cukup (422)"; req -d "$(body 1 $(date -d "$START + 60 days" +%F) $(date -d "$START + 120 days" +%F))" "$B/api/leaves"
 echo "== 4. Andi setujui punya sendiri (403)"; req -X PUT -d '{"status":"Disetujui"}' "$B/api/leaves/$ID/decision"
 echo "== 5. Andi lihat daftar cuti (200)"; req "$B/api/leaves"
 
+# ---- aturan HCM (tahap B): H-3 dan batas mundur 14 hari DIBUANG; semua libur Aktif mengurangi hari ----
+SAT=$(date -d "next saturday + 6 weeks" +%F); SUN=$(date -d "$SAT + 1 day" +%F)
+echo "== 5b. Hanya akhir pekan, 0 hari kerja (422 'Tidak ada hari kerja')"; req -d "$(body 1 $SAT $SUN)" "$B/api/leaves"
+SOON=$(date -d tomorrow +%F); while [ "$(date -d $SOON +%u)" -gt 5 ]; do SOON=$(date -d "$SOON + 1 day" +%F); done
+echo "== 5c. Cuti Tahunan mulai $SOON, kurang dari H-3 (201; aturan H-3 dibuang)"; req -d "$(body 1 $SOON $SOON)" "$B/api/leaves"
+echo "== 5d. Kirim pakai kode karyawan + nama jenis gaya HCM (422 bertabrakan dgn 5c = jalur emp/type terbaca)"; req -d "{\"emp\":\"EMP-001\",\"type\":\"Cuti Tahunan\",\"start_date\":\"$SOON\",\"end_date\":\"$SOON\",\"reason\":\"Tes otomatis\"}" "$B/api/leaves"
+HD=$(date -d "next monday + 9 weeks" +%F); HD2=$(date -d "$HD + 1 day" +%F)
+tk 'App\Models\Holiday::updateOrCreate(["date"=>"'"$HD"'"],["name"=>"Tes otomatis","type"=>"Khusus","status"=>"Aktif"]);' >/dev/null
+echo "== 5e. Izin Senin-Selasa dengan Senin libur Khusus Aktif: harus 1 hari (201)"; req -d "$(body 3 $HD $HD2)" "$B/api/leaves"
+ID2=$(tk 'echo App\Models\LeaveRequest::where("reason","Tes otomatis")->latest("id")->value("id");')
+echo "   hari tersimpan (harus 1): $(tk 'echo App\Models\LeaveRequest::find('"$ID2"')->days;')"
+tk 'App\Models\Holiday::where("name","Tes otomatis")->delete();' >/dev/null
+echo "== 5f. Bentuk state HCM /api/leaves-hcm (200; harus memuat leaves, balances, leaveTypes, holidays)"; req "$B/api/leaves-hcm"
+echo "   kunci: $(grep -o '"leaves"\|"balances"\|"leaveTypes"\|"holidays"' "$OUT" | sort -u | tr '\n' ' ')"
 new_user "$mgr"
 echo "== 6. Atasan setujui, lanjut ke HRD (204)"; req -X PUT -d '{"status":"Disetujui"}' "$B/api/leaves/$ID/decision"
 echo "== 7. Status sekarang: harus Menunggu, level 2"; show
