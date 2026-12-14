@@ -18,7 +18,7 @@ class Overtime extends Model
     // dipakai label audit log
     public function getNameAttribute(): string
     {
-        return $this->number;
+        return (string) ($this->attributes['number'] ?? '#'.$this->getKey());
     }
 
     public function employee() { return $this->belongsTo(Employee::class); }

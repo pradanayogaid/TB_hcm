@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\FollowsHcmRules;
 use App\Http\Controllers\Concerns\HandlesApprovalRequests;
 use App\Models\Employee;
 use App\Models\Overtime;
@@ -11,11 +12,11 @@ use Illuminate\Support\Facades\DB;
 
 class OvertimeController extends Controller
 {
-    use HandlesApprovalRequests;
+    use HandlesApprovalRequests, FollowsHcmRules;
 
     private const FLOW = 'Lembur';
-    // blueprint tidak menetapkan batas jam lembur; ini hanya batas kewajaran per pengajuan (sama dengan form frontend)
-    private const MAX_DAY_HOURS = 12;
+    // aturan HCM: jam lembur bilangan bulat 1-12 per pengajuan; HCM tidak membatasi jumlah pengajuan per tanggal
+    private const MAX_HOURS = 12;
 
     public function index(Request $request, ApprovalService $approvals)
     {
@@ -44,20 +45,22 @@ class OvertimeController extends Controller
     {
         $data = $request->validate([
             'employee_id' => ['nullable', 'exists:employees,id'],
+            'emp' => ['nullable', 'string', 'max:30'],                 // kode karyawan gaya HCM (EMP-001)
             'work_date' => ['required', 'date_format:Y-m-d'],
-            'hours' => ['required', 'numeric', 'between:0.5,'.self::MAX_DAY_HOURS, 'decimal:0,1'],
+            'hours' => ['required', 'integer', 'between:1,'.self::MAX_HOURS],
             'reason' => ['required', 'string', 'max:500'],
-        ]);
+        ], array_fill_keys(
+            ['hours.required', 'hours.integer', 'hours.between'],
+            'Jam lembur harus bilangan bulat 1 sampai '.self::MAX_HOURS.'.'
+        ));
         $me = $this->meOf($request);
-        $employee = $this->targetEmployee($request, (int) ($data['employee_id'] ?? 0), $me);
+        $employeeId = $this->employeeIdFromCode($data['emp'] ?? null, isset($data['employee_id']) ? (int) $data['employee_id'] : null);
+        $employee = $this->targetEmployee($request, (int) ($employeeId ?? 0), $me);
 
         $date = $this->day($data['work_date']);
 
         $row = DB::transaction(function () use ($employee, $data, $date, $approvals) {
             Employee::whereKey($employee->id)->lockForUpdate()->first();
-
-            $active = Overtime::where('employee_id', $employee->id)->whereIn('status', ['Menunggu', 'Disetujui']);
-            abort_if((clone $active)->whereDate('work_date', $data['work_date'])->exists(), 422, 'Sudah ada pengajuan lembur pada tanggal itu.');
 
             $row = Overtime::create([
                 'number' => $this->nextNumber(Overtime::class, 'OT-'.$date->year.'-'),
@@ -77,6 +80,7 @@ class OvertimeController extends Controller
 
     public function decide(Request $request, Overtime $overtime, ApprovalService $approvals)
     {
+        abort_if($this->periodLocked($overtime->work_date->toDateString()), 422, 'Periode payroll terkunci.');
         $this->decideRequest($request, $overtime, $approvals, self::FLOW);
 
         return response()->noContent();
@@ -95,7 +99,8 @@ class OvertimeController extends Controller
         $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? null;
         [$from, $to] = $this->monthRange($month);
 
-        $rows = Overtime::join('employees', 'employees.id', '=', 'overtimes.employee_id')
+        // query builder (bukan model Overtime): kolom `name` di sini milik tabel employees, bukan aksesor getNameAttribute()
+        $rows = DB::table('overtimes')->join('employees', 'employees.id', '=', 'overtimes.employee_id')
             ->where('overtimes.status', 'Disetujui')->whereBetween('overtimes.work_date', [$from, $to])
             ->groupBy('employees.id', 'employees.code', 'employees.name')->orderBy('employees.code')
             ->selectRaw('employees.id as employee_id, employees.code, employees.name, sum(overtimes.hours) as hours, count(*) as total')
