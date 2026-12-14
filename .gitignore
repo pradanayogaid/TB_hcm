@@ -3,3 +3,13 @@ dist/
 vendor/
 .env
 point.md
+
+frontend/backup_pre_*/
+frontend/hcm_react/
+frontend/hcm_static/
+frontend/hcm_step1/
+frontend/hcm_tahap_a/
+*.zip
+*.sql
+*.bak
+*.bak-*
