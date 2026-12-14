@@ -34,6 +34,7 @@ class SalaryController extends Controller
             : [];
 
         return [
+            'role' => $request->user()->role,
             'components' => SalaryComponent::orderBy('sort_order')->orderBy('id')->get(),
             'periods' => $periods,
             'selected' => $selected?->id,

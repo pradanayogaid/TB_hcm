@@ -10,6 +10,11 @@ class SalaryAdjustment extends Model
 
     protected $guarded = ['id'];
 
+    protected function casts(): array
+    {
+        return ['amount' => 'integer'];
+    }
+
     // label audit log
     public function getNameAttribute(): string
     {
@@ -18,4 +23,5 @@ class SalaryAdjustment extends Model
 
     public function employee() { return $this->belongsTo(Employee::class); }
     public function period() { return $this->belongsTo(PayrollPeriod::class, 'payroll_period_id'); }
+    public function steps() { return $this->morphMany(ApprovalStep::class, 'approvable')->orderBy('level'); }
 }

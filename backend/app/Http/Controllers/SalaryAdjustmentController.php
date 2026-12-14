@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Controllers\Concerns\HandlesApprovalRequests;
+use App\Models\Employee;
+use App\Models\PayrollPeriod;
+use App\Models\SalaryAdjustment;
+use App\Services\ApprovalService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Penyesuaian gaji (tunjangan, bonus, potongan, uang lembur, BPJS/PPh 21/THR manual) dengan persetujuan alur 'Penggajian'. */
+class SalaryAdjustmentController extends Controller
+{
+    use HandlesApprovalRequests;
+
+    private const FLOW = 'Penggajian';
+
+    // admin, hrd, finance, manajemen (rute dijaga middleware role)
+    public function index(Request $request, ApprovalService $approvals)
+    {
+        $periodId = $request->validate(['period' => ['nullable', 'integer']])['period'] ?? null;
+        $me = $this->meOf($request);
+
+        $rows = SalaryAdjustment::with('employee:id,code,name,manager_id', 'period:id,name,year,month,status,calculated_at', 'steps.decider:id,name')
+            ->when($periodId, fn ($q) => $q->where('payroll_period_id', $periodId))
+            ->orderByDesc('id')->limit(300)->get();
+        $this->markDecidable($rows, $approvals, $request, $me);
+        // disetujui tetapi belum masuk hitungan (periode belum dihitung atau dihitung sebelum disetujui)
+        $rows->each(fn ($r) => $r->setAttribute('needs_calc', $r->status === 'Disetujui' && $r->period?->status !== 'Dibayar'
+            && (! $r->period?->calculated_at || $r->updated_at->gt($r->period->calculated_at))));
+
+        return [
+            'role' => $request->user()->role,
+            'employees' => $this->employeeChoices($request),
+            'requests' => $rows,
+        ];
+    }
+
+    public function store(Request $request, ApprovalService $approvals)
+    {
+        $data = $request->validate([
+            'employee_id' => ['required', 'exists:employees,id'],
+            'payroll_period_id' => ['required', 'exists:payroll_periods,id'],
+            'component' => ['required', 'string', 'max:100'],
+            'amount' => ['required', 'integer', 'not_in:0', 'between:-1000000000,1000000000'],   // negatif = potongan
+            'reason' => ['required', 'string', 'max:300'],
+        ]);
+        $employee = Employee::findOrFail($data['employee_id']);
+        abort_unless($employee->status === 'Aktif' && $employee->base_salary > 0, 422, 'Karyawan tidak aktif atau belum punya gaji pokok.');
+        $period = PayrollPeriod::findOrFail($data['payroll_period_id']);
+        $this->assertEditable($period);
+
+        $row = DB::transaction(function () use ($request, $approvals, $employee, $period, $data) {
+            $row = SalaryAdjustment::create([
+                'code' => $this->nextCode($period->year),
+                'employee_id' => $employee->id,
+                'payroll_period_id' => $period->id,
+                'component' => $data['component'],
+                'amount' => $data['amount'],
+                'reason' => $data['reason'],
+                'current_level' => 1,
+                'created_by' => $request->user()->id,
+            ]);
+            $approvals->start($row, $employee, self::FLOW);
+
+            return $row;
+        });
+
+        return response()->json($row->load('employee:id,code,name,manager_id', 'period:id,name,status', 'steps'), 201);
+    }
+
+    public function decide(Request $request, SalaryAdjustment $adjustment, ApprovalService $approvals)
+    {
+        $this->assertEditable($adjustment->period);
+        $this->decideRequest($request, $adjustment, $approvals, self::FLOW);
+
+        return response()->noContent();
+    }
+
+    public function cancel(Request $request, SalaryAdjustment $adjustment)
+    {
+        $this->cancelRequest($request, $adjustment);
+
+        return response()->noContent();
+    }
+
+    // setelah ada pembayaran terkonfirmasi, hitungan periode terkunci
+    private function assertEditable(PayrollPeriod $period): void
+    {
+        abort_if($period->items()->where('payment_status', 'Dibayar')->exists(), 422,
+            'Periode sudah punya pembayaran terkonfirmasi, penyesuaian tidak bisa diubah.');
+    }
+
+    private function nextCode(int $year): string
+    {
+        $prefix = 'ADJ-'.$year.'-';
+        $last = SalaryAdjustment::where('code', 'like', $prefix.'%')->orderByDesc('code')->value('code');
+
+        return $prefix.str_pad(($last ? (int) substr($last, strlen($prefix)) : 0) + 1, 3, '0', STR_PAD_LEFT);
+    }
+}
