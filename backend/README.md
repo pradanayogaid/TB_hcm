@@ -1,58 +1,97 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Backend TekBer HCM
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Backend menggunakan Laravel 13 dan menyediakan API untuk aplikasi frontend HCM.
 
-## About Laravel
+## Persyaratan
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- PHP 8.3 atau lebih baru.
+- Composer.
+- PostgreSQL untuk deployment production.
+- Ekstensi PHP yang diperlukan Laravel dan driver PostgreSQL (`pdo_pgsql`) jika memakai PostgreSQL.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Instalasi
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Dari root repository:
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+cd backend
+composer install
+cp .env.example .env
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Atur `.env` sesuai lingkungan server. Untuk PostgreSQL:
 
-## Contributing
+```dotenv
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://domain-anda.example
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=nama_database
+DB_USERNAME=nama_user
+DB_PASSWORD=password_database
+```
 
-## Code of Conduct
+Sesuaikan konfigurasi session, domain, dan Sanctum dengan domain frontend.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Buat key aplikasi:
 
-## Security Vulnerabilities
+```bash
+php artisan key:generate
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Database
 
-## License
+Pastikan database dan akun PostgreSQL sudah dibuat serta dapat diakses aplikasi.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Untuk database baru yang kosong:
+
+```bash
+php artisan migrate
+```
+
+Sebelum deployment ke database yang sudah berisi data:
+
+1. Buat backup database.
+2. Periksa migration yang belum dijalankan.
+3. Tinjau dampak migration.
+4. Jalankan migrasi melalui prosedur deployment yang disetujui.
+
+Jangan menggunakan `migrate:fresh` pada database berisi data.
+
+Seeder bersifat opsional. Periksa isi seeder sebelum menjalankannya:
+
+```bash
+php artisan db:seed
+```
+
+## Development
+
+```bash
+php artisan serve --host=127.0.0.1 --port=8000
+```
+
+Frontend development menggunakan Vite dan meneruskan request `/api` serta `/sanctum` ke backend ini.
+
+## Production
+
+- Arahkan document root web server ke direktori `backend/public` untuk request Laravel.
+- Gunakan PHP-FPM atau runtime production yang sesuai.
+- Pastikan `APP_DEBUG=false`.
+- Pastikan direktori `storage` dan `bootstrap/cache` dapat ditulis oleh user layanan web.
+- Jangan membuka file `.env` atau direktori internal aplikasi ke publik.
+- Atur domain dan session Sanctum agar sesuai dengan frontend.
+
+Untuk pola same-origin, web server harus meneruskan `/api` dan `/sanctum` ke Laravel, sedangkan request halaman dan aset frontend dilayani dari hasil build frontend.
+
+## Pemeriksaan
+
+```bash
+php artisan about
+php artisan route:list
+php artisan test
+```
+
+Jangan menganggap keberhasilan test bawaan sebagai pengganti pengujian integrasi aplikasi.

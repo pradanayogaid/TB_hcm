@@ -34,7 +34,21 @@ class AuthController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'role' => $user->role,
-            'employee' => Employee::with('position.department')->where('user_id', $user->id)->first(),
+            'is_active' => (bool) $user->is_active,
+            'account_created_at' => $user->created_at?->toDateString(),
+            'employee' => Employee::query()
+                ->select([
+                    'id', 'code', 'user_id', 'position_id', 'manager_id',
+                    'name', 'join_date', 'employment_type',
+                    'work_location', 'status',
+                ])
+                ->with([
+                    'position:id,department_id,title,level',
+                    'position.department:id,name,location',
+                    'manager:id,name,code',
+                ])
+                ->where('user_id', $user->id)
+                ->first(),
         ]);
     }
 

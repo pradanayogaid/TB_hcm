@@ -830,33 +830,154 @@ function attendanceToday() {
     + `<p class="footnote">Jam dan status bersifat ilustrasi. Pada sistem produksi, absensi akan berasal dari perangkat/mesin absensi dengan validasi lokasi.</p>`;
 }
 
+function leaveCalendarCategory(type) {
+  return /Sakit/i.test(type) ? 'sakit' : /Izin/i.test(type) ? 'izin' : 'cuti';
+}
+
+function showLeaveCalendarDay(iso) {
+  const leaves = state.leaves.filter(l =>
+    l.start <= iso && iso <= l.end && l.status !== 'Ditolak'
+  );
+  const holidays = state.holidays.filter(h =>
+    h.date === iso && h.status === 'Aktif'
+  );
+
+  const items = [
+    ...leaves.map(l => ({
+      category: leaveCalendarCategory(l.type),
+      name: emp(l.emp).name,
+      type: l.type,
+      detail: l.no,
+      status: l.status
+    })),
+    ...holidays.map(h => ({
+      category: 'libur',
+      name: h.name,
+      type: 'Hari Libur',
+      detail: h.type || 'Libur nasional',
+      status: 'Aktif'
+    }))
+  ];
+
+  const labels = {
+    cuti: 'Cuti',
+    izin: 'Izin',
+    sakit: 'Sakit',
+    libur: 'Libur'
+  };
+
+  const body = items.length
+    ? `<div class="cal-detail-list">${items.map(item => `
+        <div class="cal-detail-item">
+          <span class="cal-dot ${item.category}"></span>
+          <div class="cal-detail-info">
+            <strong>${esc(item.name)}</strong>
+            <small>${labels[item.category]} · ${esc(item.type)}</small>
+            <small>${esc(item.detail)} · ${esc(item.status)}</small>
+          </div>
+        </div>`).join('')}</div>`
+    : '<div class="muted">Tidak ada cuti, izin, sakit, atau libur pada tanggal ini.</div>';
+
+  modal('Detail Kalender — ' + iso.split('-').reverse().join('/'), body);
+}
+
+let leaveCalendarMonth = new Date();
+
+function changeLeaveCalendarMonth(offset) {
+  leaveCalendarMonth = new Date(
+    leaveCalendarMonth.getFullYear(),
+    leaveCalendarMonth.getMonth() + offset,
+    1
+  );
+  render();
+}
+
 function leaveCalendar() {
-  const year = 2026, month = 11;
+  const year = leaveCalendarMonth.getFullYear();
+  const month = leaveCalendarMonth.getMonth();
+  const monthDate = new Date(year, month, 1);
+  const monthLabel = monthDate.toLocaleDateString('id-ID', {
+    month: 'long',
+    year: 'numeric'
+  });
   const first = new Date(year, month, 1);
   const offset = (first.getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const prevDays = new Date(year, month, 0).getDate();
   const cells = [];
-  for (let i = offset - 1; i >= 0; i--) cells.push({ day: prevDays - i, other: true, iso: null });
+
+  for (let i = offset - 1; i >= 0; i--) {
+    cells.push({ day: prevDays - i, other: true, iso: null });
+  }
+
   for (let d = 1; d <= daysInMonth; d++) {
     const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     cells.push({ day: d, other: false, iso });
   }
+
   let extra = 1;
-  while (cells.length % 7 !== 0) cells.push({ day: extra++, other: true, iso: null });
-  const typeClass = t => /Sakit/.test(t) ? 'sakit' : /Izin/.test(t) ? 'izin' : /Lembur/.test(t) ? 'lembur' : 'cuti';
+  while (cells.length % 7 !== 0) {
+    cells.push({ day: extra++, other: true, iso: null });
+  }
+
   const grid = cells.map(c => {
-    if (c.other) return `<div class="cal-day other"><div class="dnum">${c.day}</div></div>`;
-    const events = state.leaves.filter(l => l.start <= c.iso && c.iso <= l.end && l.status !== 'Ditolak')
-      .map(l => `<button class="calevent ${typeClass(l.type)}" data-action="detail:leave:${l.no}" title="${esc(emp(l.emp).name)} — ${esc(l.type)}">${esc(emp(l.emp).name)}</button>`);
-    const hol = state.holidays.filter(h => h.date === c.iso && h.status === 'Aktif').map(h => `<span class="calevent lembur" title="${esc(h.name)}">${esc(h.name)}</span>`);
-    return `<div class="cal-day ${c.iso === TODAY ? 'today' : ''}"><div class="dnum">${c.day}</div>${events.join('')}${hol.join('')}</div>`;
+    if (c.other) {
+      return `<div class="cal-day other"><div class="dnum">${c.day}</div></div>`;
+    }
+
+    const leaves = state.leaves.filter(l =>
+      l.start <= c.iso && c.iso <= l.end && l.status !== 'Ditolak'
+    );
+
+    const holidays = state.holidays.filter(h =>
+      h.date === c.iso && h.status === 'Aktif'
+    );
+
+    const categories = new Set([
+      ...leaves.map(l => leaveCalendarCategory(l.type)),
+      ...(holidays.length ? ['libur'] : [])
+    ]);
+
+    const dots = ['cuti', 'izin', 'sakit', 'libur']
+      .filter(category => categories.has(category))
+      .map(category => `<span class="cal-dot ${category}" title="${category}"></span>`)
+      .join('');
+
+    const hasEvents = categories.size > 0;
+
+    return `<button type="button"
+      class="cal-day cal-day-button ${c.iso === TODAY ? 'today' : ''} ${hasEvents ? 'has-events' : ''}"
+      data-action="calendar-day:${c.iso}"
+      aria-label="Lihat kejadian tanggal ${c.day}">
+      <div class="dnum">${c.day}</div>
+      <div class="cal-dots">${dots}</div>
+    </button>`;
   }).join('');
-  return header('Kalender Cuti', 'Kalender cuti dan hari libur Desember 2026 (simulasi).',
-    `<span class="period">Desember 2026 (demo)</span><button class="btn primary" data-action="add:leave">${icon('plus')}Ajukan Cuti</button>`)
-    + panel('Kalender Desember 2026', 'Klik nama karyawan pada kalender untuk melihat detail pengajuan.',
-      `<div class="toolbar"><div class="legend" style="justify-content:flex-start"><span><b style="background:var(--ok-tx)"></b>Cuti</span><span><b style="background:var(--warn-tx)"></b>Izin</span><span><b style="background:var(--bad-tx)"></b>Sakit</span><span><b style="background:var(--purple-tx)"></b>Libur</span></div></div><div class="cal"><div class="cal-week">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(d => `<div>${d}</div>`).join('')}</div><div class="cal-grid">${grid}</div></div>`)
-    + `<p class="footnote">Kalender hanya menampilkan pengajuan simulasi yang tidak ditolak.</p>`;
+
+  return header('Kalender Cuti', 'Kalender cuti, izin, sakit, dan hari libur.',
+    `<button class="btn primary" data-action="add:leave">${icon('plus')}Ajukan Cuti</button>`)
+    + panel('Kalender', '',
+      `<div class="leave-calendar">
+        <div class="leave-calendar-top">
+          <strong>${monthLabel}</strong>
+          <div class="leave-calendar-nav">
+            <button type="button" class="calendar-nav-btn" data-action="calendar-prev" aria-label="Bulan sebelumnya">‹</button>
+            <button type="button" class="calendar-today-btn" data-action="calendar-today">Hari ini</button>
+            <button type="button" class="calendar-nav-btn" data-action="calendar-next" aria-label="Bulan berikutnya">›</button>
+          </div>
+        </div>
+        <div class="legend leave-calendar-legend">
+          <span><b class="legend-cuti"></b>Cuti</span>
+          <span><b class="legend-izin"></b>Izin</span>
+          <span><b class="legend-sakit"></b>Sakit</span>
+          <span><b class="legend-libur"></b>Libur</span>
+        </div>
+        <div class="cal">
+          <div class="cal-week">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(d => `<div>${d}</div>`).join('')}</div>
+          <div class="cal-grid">${grid}</div>
+        </div>
+      </div>`)
+    + `<p class="footnote">Klik tanggal untuk melihat seluruh kejadian pada tanggal tersebut.</p>`;
 }
 function orgStructure() {
   const director = `<div class="org-top"><div class="org-card head"><b>Direktur Utama</b><small>CV Teknologi Berjaya</small></div></div>`;
@@ -1057,11 +1178,11 @@ Object.assign(LIST_BUILDERS, {
   }),
   'employee-contracts': () => ({
     title: 'Kontrak Kerja', sub: 'Status kontrak, tanggal mulai, dan masa berlaku setiap karyawan.',
-    cols: ['Karyawan', 'Tipe Kontrak', 'Mulai', 'Berakhir', 'Sisa Hari', 'Status', 'Aksi'],
+    cols: ['Karyawan', 'Tipe Kontrak', 'Mulai', 'Berakhir', 'Status', 'Aksi'],
     rows: state.employees.map(e => {
       const d = daysLeft(e.contractEnd);
       const st = e.contractEnd === '-' ? 'Permanen' : (d <= 90 ? 'Akan Berakhir' : 'Aktif');
-      return [avatarCell(e), badge(e.type), fmtDate(e.join), e.contractEnd === '-' ? '—' : fmtDate(e.contractEnd), e.contractEnd === '-' ? '—' : d + ' hari', badge(st), detailBtn('employee', e.id)];
+      return [avatarCell(e), badge(e.type), fmtDate(e.join), e.contractEnd === '-' ? '—' : fmtDate(e.contractEnd), badge(st), detailBtn('employee', e.id)];
     }),
     actions: `<button class="btn" data-action="goto:employee-onboarding">${icon('user-plus')}Penerimaan</button>`,
     stats: [{ label: 'Akan Berakhir', value: expiringEmployees().length, sub: '≤ 90 hari' }, { label: 'Kontrak', value: state.employees.filter(e => e.type === 'Kontrak').length, sub: 'karyawan' }],
@@ -1751,6 +1872,14 @@ function act(a) {
   if (cmd === 'goto') return go(x);
   if (cmd === 'add') return openForm(x, y ? { emp: y } : current==='ess'?{emp:essEmp}:{});
   if (cmd === 'apply') return openForm('applicant', { vacancy: x });
+  if (cmd === 'calendar-day') return showLeaveCalendarDay(x);
+  if (cmd === 'calendar-prev') return changeLeaveCalendarMonth(-1);
+  if (cmd === 'calendar-next') return changeLeaveCalendarMonth(1);
+  if (cmd === 'calendar-today') {
+    leaveCalendarMonth = new Date();
+    leaveCalendarMonth.setDate(1);
+    return render();
+  }
   if (cmd === 'detail') return openDetail(x, y);
   if (cmd === 'edit-employee') return employeeForm(x);
   if (cmd === 'edit-department') return departmentForm(x);
@@ -2143,9 +2272,8 @@ LIST_BUILDERS['employee-documents'] = () => ({
 });
 LIST_BUILDERS['employee-contracts'] = () => ({
   title: 'Kontrak Kerja', sub: 'Riwayat kontrak setiap karyawan.',
-  cols: ['Karyawan', 'Nomor', 'Tipe', 'Mulai', 'Berakhir', 'Sisa Hari'],
-  rows: records.contracts.map(c => [who(c), esc(c.number), badge(c.employment_type), day(c.start_date), day(c.end_date),
-    c.end_date ? daysLeft(c.end_date.slice(0, 10)) + ' hari' : '—']),
+  cols: ['Karyawan', 'Nomor', 'Tipe', 'Mulai', 'Berakhir'],
+  rows: records.contracts.map(c => [who(c), esc(c.number), badge(c.employment_type), day(c.start_date), day(c.end_date)]),
   actions: addBtn('contract', 'Tambah Kontrak')
 });
 LIST_BUILDERS['employee-history'] = () => ({
@@ -2307,14 +2435,15 @@ function getPosition(ok) {
 function attAct(kind, id) {
   const input = (label, name, type, value) => `<label>${label}<br><input class="input" name="${name}" type="${type}" value="${esc(value ?? '')}" ${name === 'clock_out' ? '' : 'required'} ${type === 'number' ? 'step="any"' : ''}></label>`;
   if (kind === 'clock') {
-    return getPosition(async c => {
+    (async () => {
       try {
-        const res = await window.api('/api/attendance/clock', { method: 'POST', body: { latitude: c.latitude, longitude: c.longitude } });
+        const res = await window.api('/api/attendance/clock', { method: 'POST', body: {} });
         await syncAttendance(att.today.slice(0, 7));
         render();
         toast(res.message);
       } catch (err) { toast(err.message); }
-    });
+    })();
+    return;
   }
   if (kind === 'shift') {
     const s = att.shifts.find(x => String(x.id) === id) || {};

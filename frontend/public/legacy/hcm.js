@@ -76,7 +76,80 @@ act=function(action){if(!action?.startsWith('hcm:'))return oldAct(action);const 
  if(cmd==='postpay'&&b?.status==='Disetujui'&&b.journal==='Belum dikirim'){b.journal='POSTED (MOCK)';state.integrationLog.push({source:'HCM → Accounting',event:'Payroll approved / allocation',ref:'MOCK-PAY-'+payPeriod});return done('Posting Accounting disimulasikan. Tidak ada jurnal nyata.');}
  if(cmd==='pay'&&b?.journal==='POSTED (MOCK)'&&b.rows[id]&&!b.paid[id])return formModal('Konfirmasi Pembayaran Manual',`<div class="formgrid">${info('Karyawan',esc(emp(id).name))}${info('Netto',FMT(b.rows[id].net))}${fld('Tanggal pembayaran',txt('date',TODAY,'date','required'))}${fld('Referensi transaksi',txt('ref','','text','required'))}</div><p class="notice warning">Simulasi pencatatan saja, tidak mengirim uang.</p>`,'Konfirmasi',d=>{if(!d.ref.trim())return toast('Referensi wajib.');b.paid[id]={date:d.date,ref:d.ref.trim()};state.periods.find(p=>p.period===payPeriod).status=Object.keys(b.paid).length===Object.keys(b.rows).length?'Dibayar':'Dibayar sebagian';done('Pembayaran karyawan tercatat (mock).');});
  if(cmd==='sync'){state.integrationLog.push({source:'Project → HCM',event:'Sinkron referensi proyek',ref:'MOCK-SYNC-'+String(state.integrationLog.length+1)});return done('Sinkronisasi lokal berhasil. Tidak ada API eksternal.');}
- if(cmd==='letter'){const a=state.assignments.find(a=>a.id===id);if(!a)return;return modal('Surat Penugasan — SIMULASI',`<div class="payslip"><img src="assets/logo-tekber.png" style="max-width:180px" alt="TekBer"><h3>SURAT PENUGASAN (DEMO)</h3><p>Referensi ${esc(a.id)}</p><p>Menugaskan ${esc(emp(a.emp).name)} sebagai ${esc(a.role)} pada ${esc(project(a.project).name)}, lokasi ${esc(project(a.project).site)}, ${fmtDate(a.start)} hingga ${fmtDate(a.end)}.</p><p class="footnote">Tidak berlaku sebagai surat resmi.</p></div>`,btn('print','Cetak'));}
+ if(cmd==='letter'){
+  const a=state.assignments.find(x=>x.id===id);
+  if(!a)return;
+  const e=emp(a.emp), p=project(a.project);
+  if(!e||!p)return toast('Data karyawan atau proyek tidak ditemukan.');
+  const dmy=iso=>String(iso||'').slice(8,10)+'-'+String(iso||'').slice(5,7)+'-'+String(iso||'').slice(0,4);
+  const workDaysBetween=(s0,e0)=>{let n=0;const d=new Date(s0+'T00:00:00Z'),z=new Date(e0+'T00:00:00Z');if(isNaN(d)||isNaN(z))return 0;for(;d<=z;d.setUTCDate(d.getUTCDate()+1)){const w=d.getUTCDay();if(w!==0&&w!==6)n++;}return n;};
+  const ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+  const spkNo=String(parseInt(String(a.id).replace(/\D/g,''),10)||0).padStart(3,'0')+'/TB.SPK/'+ROMAN[Number(String(TODAY).slice(5,7))-1]+'/'+String(TODAY).slice(0,4);
+  const hari=Math.max(1,workDaysBetween(a.start,a.end));
+  const letter=`<article class="assignment-letter-print">
+    <div class="spk-letter">
+      <div class="spk-topbar"></div>
+      <header class="spk-head">
+        <img src="assets/logo-tekber.png" alt="Logo TekBer">
+        <div>
+          <h1>CV. TEKNOLOGI BERJAYA</h1>
+          <p>Office: Griya Pesona Asri Blok J No. 34 RT 005/RW 010 Kel. Medokan Ayu, Kec. Rungkut, Surabaya<br>
+          Telp : 081331274649<br>
+          Email : teknologiberjaya@gmail.com / cvtekber@gmail.com<br>
+          NPWP : 0814 6130 8961 5000</p>
+        </div>
+      </header>
+      <div class="spk-body">
+        <h2>SURAT PERINTAH KERJA</h2>
+        <p class="spk-no">No. ${esc(spkNo)}</p>
+
+        <p>Yang bertanda tangan di bawah ini:</p>
+        <table class="spk-table">
+          <tr><td>Nama</td><td>:</td><td><strong>Selina Laili Salsabela</strong></td></tr>
+          <tr><td>Jabatan</td><td>:</td><td>Admin Teknik</td></tr>
+        </table>
+
+        <p>Dengan ini memberikan perintah kepada:</p>
+        <table class="spk-table">
+          <tr><td>Nama</td><td>:</td><td><strong>${esc(e.name)}</strong></td></tr>
+          <tr><td>Jabatan</td><td>:</td><td>${esc(e.position||'—')}</td></tr>
+        </table>
+
+        <p>Untuk melaksanakan pekerjaan ${esc(a.role)} pada proyek ${esc(p.name)}${p.client?' untuk '+esc(p.client):''} dengan ketentuan sebagai berikut:</p>
+        <table class="spk-table">
+          <tr><td>Waktu pelaksanaan</td><td>:</td><td><strong>${hari} hari kerja</strong></td></tr>
+          <tr><td>Tanggal pelaksanaan</td><td>:</td><td>${dmy(a.start)} s.d. ${dmy(a.end)}</td></tr>
+          <tr><td>Tempat pelaksanaan</td><td>:</td><td>${esc(p.site)}</td></tr>
+        </table>
+
+        <p>Instruksi / Rincian pekerjaan:<br>${esc(a.role)} — ${esc(p.name)}</p>
+        <p>Demikian surat perintah kerja ini dibuat untuk dilaksanakan dengan penuh tanggung jawab.</p>
+
+        <div class="spk-sign">
+          <div>
+            <p>Penerima Perintah,<br><b>${esc(e.position||'Karyawan')}</b></p>
+            <div class="spk-sign-space"></div>
+            <strong>${esc(e.name)}</strong>
+          </div>
+          <div>
+            <p>Surabaya, ${dmy(TODAY)}<br>Pemberi Perintah,</p>
+            <div class="spk-sign-space"></div>
+            <strong>Selina Laili Salsabela</strong>
+          </div>
+        </div>
+      </div>
+      <div class="spk-bottombar"></div>
+    </div>
+  </article>`;
+  return modal('Pratinjau Surat Penugasan',letter,btn('hcm:printletter:'+id,'Cetak Surat'));
+}
+if(cmd==='printletter'){
+  const cleanup=()=>document.body.classList.remove('print-assignment-letter');
+  document.body.classList.add('print-assignment-letter');
+  window.addEventListener('afterprint',cleanup,{once:true});
+  window.print();
+  return;
+}
  if(cmd==='attendance'){const e=emp(essEmp);return formModal('Simulasi Check-in / Check-out',`<div class="formgrid">${info('Karyawan',esc(e.name))}${fld('Lokasi demo',sel('location',[e.location,...activeAssignment(e.id).map(a=>project(a.project).site)].filter((x,i,a)=>a.indexOf(x)===i)))}${fld('Aksi',sel('mode',['Check-in','Check-out']))}${fld('Jam skenario',txt('time','08:00','time','required'))}</div><p class="notice warning">GPS dan waktu server tidak tersedia pada demo offline.</p>`,'Simpan',d=>{let a=state.attendanceToday.find(a=>a.emp===e.id);if(!a){a={emp:e.id,shift:'Shift Pagi',in:'-',out:'-',status:'Hadir',location:d.location};state.attendanceToday.push(a);}if(d.mode==='Check-out'&&(a.in==='-'||d.time<a.in))return toast('Check-out memerlukan jam masuk yang valid.');a[d.mode==='Check-in'?'in':'out']=d.time;a.location=d.location;a.status='Hadir';done('Absensi simulasi tersimpan.');});}
 };
 const oldRender=render;

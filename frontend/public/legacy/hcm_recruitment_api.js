@@ -57,11 +57,7 @@
         ${area('requirements', 'Persyaratan', v.requirements)}
         ${area('benefits', 'Benefit dan Fasilitas', v.benefits)}
       </div>
-      <div class="panel-title" style="margin:20px 0 10px">SEO Portal Karier</div>
-      <div class="formgrid">
-        ${fld('Meta Title', txt('meta_title', v.meta_title || '', 'text'))}
-        ${area('meta_description', 'Meta Description', v.meta_description)}
-      </div>`;
+`;
   }
 
   function openCmsForm(v = null) {
@@ -116,16 +112,7 @@
         ${info('Ditutup', fmtDate(v.closing))}
         ${info('Pelamar', NUM(v.applicants))}
         ${info('Status', badge(v.status))}
-        ${info('Visibilitas CMS', esc(v.visibility || (v.status === 'Dibuka' ? 'Published' : 'Archived')))}
       </div>
-      <div class="panel-title" style="margin:18px 0 8px">Konten Publikasi</div>
-      ${info('Ringkasan', esc(v.summary || 'Belum diisi'))}
-      <div style="margin-top:12px">${info('Deskripsi Pekerjaan', esc(v.description || 'Belum diisi'))}</div>
-      <div style="margin-top:12px">${info('Persyaratan', esc(v.requirements || 'Belum diisi'))}</div>
-      <div style="margin-top:12px">${info('Benefit', esc(v.benefits || 'Belum diisi'))}</div>
-      <div class="panel-title" style="margin:18px 0 8px">SEO</div>
-      ${info('Meta Title', esc(v.meta_title || 'Belum diisi'))}
-      <div style="margin-top:12px">${info('Meta Description', esc(v.meta_description || 'Belum diisi'))}</div>
       <div class="panel-title" style="margin:18px 0 8px">Kandidat Terkait</div>
       ${apps.length
         ? table(['Nama', 'Tahap', 'Skor'], apps.map(a => [esc(a.name), badge(a.stage, 'purple'), a.score]))
@@ -235,9 +222,7 @@
             summary: v.summary || '',
             description: v.description || '',
             requirements: v.requirements || '',
-            benefits: v.benefits || '',
-            meta_title: v.meta_title || '',
-            meta_description: v.meta_description || ''
+            benefits: v.benefits || ''
           }
         });
         codes.add(String(v.code));

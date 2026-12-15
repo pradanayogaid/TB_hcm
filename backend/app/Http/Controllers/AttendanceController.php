@@ -42,12 +42,21 @@ class AttendanceController extends Controller
 
     public function clock(Request $request)
     {
-        $pos = $request->validate(['latitude' => ['required', 'numeric', 'between:-90,90'], 'longitude' => ['required', 'numeric', 'between:-180,180']]);
         $employee = $this->me($request);
-        $location = WorkLocation::where('status', 'Aktif')->get()->first(
-            fn ($l) => $this->distance($pos['latitude'], $pos['longitude'], $l->latitude, $l->longitude) <= $l->radius
-        );
-        abort_unless($location, 422, 'Anda berada di luar radius lokasi kerja.');
+        $locationName = 'Lokal (GPS nonaktif)';
+
+        // GPS dan validasi radius tetap diwajibkan di luar environment lokal.
+        if (! app()->environment('local')) {
+            $pos = $request->validate([
+                'latitude' => ['required', 'numeric', 'between:-90,90'],
+                'longitude' => ['required', 'numeric', 'between:-180,180'],
+            ]);
+            $location = WorkLocation::where('status', 'Aktif')->get()->first(
+                fn ($l) => $this->distance($pos['latitude'], $pos['longitude'], $l->latitude, $l->longitude) <= $l->radius
+            );
+            abort_unless($location, 422, 'Anda berada di luar radius lokasi kerja.');
+            $locationName = $location->name;
+        }
 
         $now = now(self::TZ);
         // absen masuk yang belum pulang (termasuk shift malam dari kemarin)
@@ -65,7 +74,7 @@ class AttendanceController extends Controller
         abort_if(Attendance::where('employee_id', $employee->id)->where('date', $now->toDateString())->exists(), 422, 'Absensi hari ini sudah lengkap.');
         Attendance::create([
             'employee_id' => $employee->id, 'date' => $now->toDateString(), 'clock_in' => $now->format('H:i'),
-            'late_minutes' => $this->late($shift, $now->format('H:i')), 'location_name' => $location->name,
+            'late_minutes' => $this->late($shift, $now->format('H:i')), 'location_name' => $locationName,
         ]);
 
         return ['message' => 'Absen masuk tercatat.'];

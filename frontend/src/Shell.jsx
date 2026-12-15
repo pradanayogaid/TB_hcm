@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from './api';
 import { bootLegacy } from './legacy/loader';
+import './profile.css';
 
 async function logout() {
   try {
@@ -13,6 +14,9 @@ async function logout() {
 
 // Kerangka halaman. Isi #nav dan #page digambar mesin HCM / komponen halaman, jadi jangan beri children di keduanya.
 export default function Shell({ user }) {
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+
   useEffect(() => {
     bootLegacy(user).catch(err => alert(err.message));
   }, [user]);
@@ -41,12 +45,84 @@ export default function Shell({ user }) {
               <span className="demo-tag">● SEBAGIAN MODUL DEMO</span>
               <button className="small-icon" id="themeBtn" title="Ganti tema terang / gelap" aria-label="Ganti tema"><span className="ico" data-icon="moon" /></button>
               <button className="small-icon" id="notifBtn" title="Notifikasi" aria-label="Notifikasi"><span className="ico" data-icon="bell" /><i /></button>
-              <span className="vbar" /><span className="avatar">{initials}</span>
-              <div className="account">{user.name}<small>{user.employee?.position?.title ?? user.role}</small></div>
-              <button className="small-icon" id="apiLogoutBtn" onClick={logout} title="Keluar" aria-label="Keluar"><span className="ico" data-icon="logout" /></button>
+              <span className="vbar" />
+              <div className="account-menu">
+                <button
+                  className="account-menu-trigger"
+                  type="button"
+                  onClick={() => {
+                    if (profileOpen) {
+                      setProfileOpen(false);
+                      setAccountMenuOpen(false);
+                    } else {
+                      setAccountMenuOpen(open => !open);
+                    }
+                  }}
+                  aria-expanded={accountMenuOpen}
+                  aria-label="Menu akun"
+                >
+                  <span className="avatar avatar-profile"><span className="ico" data-icon="user" /></span>
+                  <span className="account">{user.name}<small>{user.employee?.position?.title ?? user.role}</small></span>
+                  <span className="account-menu-chevron">⌄</span>
+                </button>
+                {accountMenuOpen && (
+                  <div className="account-menu-dropdown">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setProfileOpen(true);
+                      }}
+                    >
+                      <span className="ico" data-icon="user" />
+                      <span>Profil Saya</span>
+                    </button>
+                    <button type="button" id="apiLogoutBtn" onClick={logout} className="account-menu-logout">
+                      <span className="ico" data-icon="logout" />
+                      <span>Logout</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </header>
-          <main className="main"><div id="page" /></main>
+          <main className="main">
+            <div id="page" hidden={profileOpen} />
+            <section className="profile-page" hidden={!profileOpen}>
+              <div className="profile-page-heading">
+                <div>
+                  <div className="profile-breadcrumb">Pengaturan / Profil Saya</div>
+                  <h1>Profil Saya</h1>
+                  <p>Informasi akun dan kepegawaian Anda.</p>
+                </div>
+              </div>
+              <div className="profile-panel">
+            <div className="profile-details">
+              <div className="profile-section-title">Informasi Akun</div>
+              <div><small>Nama Lengkap</small><strong>{user.name || '-'}</strong></div>
+              <div><small>Email</small><strong>{user.email || '-'}</strong></div>
+              <div><small>Status Akun</small><strong>{user.is_active ? 'ACTIVE' : 'INACTIVE'}</strong></div>
+              <div><small>Role Aktif</small><strong>{user.role || '-'}</strong></div>
+              <div><small>Tanggal Akun Dibuat</small><strong>{user.account_created_at || '-'}</strong></div>
+
+              {user.employee && (
+                <>
+                  <div className="profile-section-title">Informasi Kepegawaian</div>
+                  <div><small>Kode Karyawan</small><strong>{user.employee.code || '-'}</strong></div>
+                  <div><small>Jabatan</small><strong>{user.employee.position?.title || '-'}</strong></div>
+                  <div><small>Level Jabatan</small><strong>{user.employee.position?.level || '-'}</strong></div>
+                  <div><small>Departemen</small><strong>{user.employee.position?.department?.name || '-'}</strong></div>
+                  <div><small>Atasan Langsung</small><strong>{user.employee.manager?.name || '-'}</strong></div>
+                  <div><small>Tanggal Bergabung</small><strong>{user.employee.join_date || '-'}</strong></div>
+                  <div><small>Jenis Pekerjaan</small><strong>{user.employee.employment_type || '-'}</strong></div>
+                  <div><small>Status Kepegawaian</small><strong>{user.employee.status || '-'}</strong></div>
+                  <div><small>Lokasi Kerja</small><strong>{user.employee.work_location || '-'}</strong></div>
+                </>
+              )}
+            </div>
+              </div>
+            </section>
+          </main>
         </div>
       </div>
       <div id="modalRoot" /><div className="toast" id="toast" />
