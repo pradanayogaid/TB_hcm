@@ -17,7 +17,7 @@ class AccountController extends Controller
     public function index()
     {
         return [
-            'users' => User::orderBy('name')->get(['id', 'name', 'email', 'role']),
+            'users' => User::orderBy('name')->get(['id', 'name', 'email', 'role', 'is_active']),
             // karyawan aktif yang belum punya akun
             'unlinked' => Employee::whereNull('user_id')->where('status', '!=', 'Nonaktif')
                 ->orderBy('name')->get(['id', 'name', 'email']),
@@ -67,13 +67,18 @@ class AccountController extends Controller
         return response()->noContent();
     }
 
-    // password diacak: tidak bisa login sampai admin mengisi password baru
     public function disable(Request $request, User $user)
     {
         abort_if($user->is($request->user()), 422, 'Tidak bisa menonaktifkan akun sendiri.');
 
-        $user->password = Str::random(40);
-        $user->save();
+        $user->forceFill(['is_active' => false])->save();
+
+        return response()->noContent();
+    }
+
+    public function activate(Request $request, User $user)
+    {
+        $user->forceFill(['is_active' => true])->save();
 
         return response()->noContent();
     }

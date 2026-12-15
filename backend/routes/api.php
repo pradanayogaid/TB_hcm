@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
@@ -31,6 +31,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/accounts', [AccountController::class, 'store']);
         Route::put('/accounts/{user}', [AccountController::class, 'update']);
         Route::post('/accounts/{user}/disable', [AccountController::class, 'disable']);
+        Route::post('/accounts/{user}/activate', [AccountController::class, 'activate']);
     });
 
     Route::middleware('role:admin,hrd')->group(function () {
@@ -68,3 +69,4 @@ require __DIR__.'/api_salary.php';
 require __DIR__.'/api_hradmin.php';
 
 require __DIR__.'/api_workforce.php';
+require __DIR__.'/api_recruitment.php';

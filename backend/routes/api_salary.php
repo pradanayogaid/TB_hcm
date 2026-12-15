@@ -5,7 +5,7 @@ use App\Http\Controllers\SalaryController;
 use App\Http\Controllers\PayrollBatchController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     // slip: karyawan sendiri (setelah dibayar) atau penyetuju/pengelola
     Route::get('/payroll-items/{item}', [SalaryController::class, 'item']);
     Route::get('/my-payslips', [SalaryController::class, 'myPayslips']);

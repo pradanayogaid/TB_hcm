@@ -1011,10 +1011,25 @@ Object.assign(LIST_BUILDERS, {
     const btn = (cmd, id, label) => `<button class="link" data-action="${cmd}-account:${id}">${label}</button>`;
     return {
       title: 'Akun & Hak Akses', sub: 'Akun login dan role pengguna.',
-      cols: ['Nama', 'Email', 'Role', 'Aksi'],
+      cols: ['Nama', 'Email', 'Role', 'Status', 'Aksi'],
       rows: [
-        ...a.users.map(u => [`<b>${esc(u.name)}</b>`, esc(u.email), badge(u.role, 'gray'), btn('edit', u.id, 'Ubah') + ' · ' + btn('disable', u.id, 'Nonaktifkan')]),
-        ...a.unlinked.map(e => [`<b>${esc(e.name)}</b>`, esc(e.email), badge('Belum punya akun', 'orange'), btn('add', e.id, 'Buat akun')])
+        ...a.users.map(u => [
+          `<b>${esc(u.name)}</b>`,
+          esc(u.email),
+          badge(u.role, 'gray'),
+          badge(u.is_active ? 'Aktif' : 'Nonaktif', u.is_active ? 'green' : 'orange'),
+          btn('edit', u.id, 'Ubah') + ' · ' +
+            (u.is_active
+              ? btn('disable', u.id, 'Nonaktifkan')
+              : btn('activate', u.id, 'Aktifkan'))
+        ]),
+        ...a.unlinked.map(e => [
+          `<b>${esc(e.name)}</b>`,
+          esc(e.email),
+          badge('Belum punya akun', 'orange'),
+          '—',
+          btn('add', e.id, 'Buat akun')
+        ])
       ]
     };
   },
@@ -1745,6 +1760,7 @@ function act(a) {
   if (cmd === 'add-account') return accountForm(x, true);
   if (cmd === 'edit-account') return accountForm(x);
   if (cmd === 'disable-account') return disableAccount(x);
+  if (cmd === 'activate-account') return activateAccount(x);
   if (cmd === 'approve') return decide(x, y, 'Disetujui');
   if (cmd === 'reject') return decide(x, y, 'Ditolak');
   if (cmd === 'stage') return setStage(x, y);
@@ -2042,9 +2058,18 @@ function accountForm(id, isNew) {
 
 function disableAccount(id) {
   const u = state.accounts?.users.find(x => String(x.id) === String(id));
-  if (!u) return;
-  accountSubmit('Nonaktifkan Akun', `<p>${esc(u.name)} tidak bisa login sampai diberi password baru.</p>`,
+  if (!u || !u.is_active) return;
+  accountSubmit('Nonaktifkan Akun',
+    `<p>Akun ${esc(u.name)} akan dinonaktifkan. Pengguna tidak dapat mengakses HCM sampai akun diaktifkan kembali.</p>`,
     'Nonaktifkan', '/api/accounts/' + u.id + '/disable', 'POST', () => ({}), 'Akun dinonaktifkan.');
+}
+
+function activateAccount(id) {
+  const u = state.accounts?.users.find(x => String(x.id) === String(id));
+  if (!u || u.is_active) return;
+  accountSubmit('Aktifkan Akun',
+    `<p>Akun ${esc(u.name)} akan diaktifkan kembali dan dapat digunakan untuk login.</p>`,
+    'Aktifkan', '/api/accounts/' + u.id + '/activate', 'POST', () => ({}), 'Akun diaktifkan kembali.');
 }
 
 function init() {

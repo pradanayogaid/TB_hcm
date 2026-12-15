@@ -1,0 +1,45 @@
+<?php
+
+use App\Http\Controllers\RecruitmentApplicantController;
+use App\Http\Controllers\RecruitmentVacancyController;
+use Illuminate\Support\Facades\Route;
+
+// Endpoint publik untuk portal karier pada subdomain terpisah.
+Route::prefix('public/recruitment')->middleware('throttle:10,1')->group(function () {
+    Route::get('/vacancies', [RecruitmentApplicantController::class, 'publicVacancies']);
+    Route::post('/applications', [RecruitmentApplicantController::class, 'publicApply']);
+    Route::post('/application-status', [RecruitmentApplicantController::class, 'publicStatus']);
+});
+
+// Endpoint internal HCM.
+Route::middleware(['auth:sanctum', 'active.user', 'role:admin,hrd'])->group(function () {
+    Route::get('/recruitment-vacancies', [RecruitmentVacancyController::class, 'index']);
+    Route::post('/recruitment-vacancies', [RecruitmentVacancyController::class, 'store']);
+    Route::put('/recruitment-vacancies/{vacancy}', [RecruitmentVacancyController::class, 'update']);
+
+    Route::get('/recruitment-applicants', [RecruitmentApplicantController::class, 'index']);
+    Route::post('/recruitment-applicants', [RecruitmentApplicantController::class, 'store']);
+    Route::put('/recruitment-applicants/{applicant}/stage', [RecruitmentApplicantController::class, 'updateStage']);
+});
+
+
+// Akun dan layanan khusus pelamar portal karier.
+// Middleware memastikan token Sanctum berasal dari ApplicantAccount,
+// bukan sesi atau token pengguna internal HCM.
+Route::prefix('public/recruitment')->middleware('throttle:10,1')->group(function () {
+    Route::post('/register', [\App\Http\Controllers\ApplicantPortalController::class, 'register']);
+    Route::post('/login', [\App\Http\Controllers\ApplicantPortalController::class, 'login']);
+
+    Route::middleware([
+        'auth:sanctum',
+        \App\Http\Middleware\EnsureApplicantAccount::class,
+    ])->group(function () {
+        Route::post('/logout', [\App\Http\Controllers\ApplicantPortalController::class, 'logout']);
+        Route::get('/me', [\App\Http\Controllers\ApplicantPortalController::class, 'me']);
+        Route::get('/profile', [\App\Http\Controllers\ApplicantPortalController::class, 'profile']);
+        Route::put('/profile', [\App\Http\Controllers\ApplicantPortalController::class, 'updateProfile']);
+        Route::get('/profile/cv', [\App\Http\Controllers\ApplicantPortalController::class, 'downloadCv']);
+        Route::get('/applications/mine', [\App\Http\Controllers\ApplicantPortalController::class, 'applications']);
+        Route::post('/applications', [\App\Http\Controllers\ApplicantPortalController::class, 'apply']);
+    });
+});

@@ -5,7 +5,7 @@ use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\TimesheetController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::get('/timesheets', [TimesheetController::class, 'index']);
     Route::post('/timesheets', [TimesheetController::class, 'store']);
     Route::get('/timesheets-hcm', [TimesheetController::class, 'hcm']);

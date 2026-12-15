@@ -3,7 +3,7 @@
 use App\Http\Controllers\WorkforceController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     // semua peran login boleh melihat; karyawan/atasan hanya data sendiri + bawahan (diatur di controller)
     Route::get('/workforce', [WorkforceController::class, 'index']);
 

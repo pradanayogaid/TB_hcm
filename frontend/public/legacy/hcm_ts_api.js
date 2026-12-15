@@ -11,6 +11,75 @@
   window.__tsLive = false;
   let busy = false;
 
+  async function syncPending() {
+    const pendingTs = (state.timesheets || []).filter(x => x.status === 'Menunggu');
+    const pendingOt = (state.overtimes || []).filter(x => x.status === 'Menunggu');
+    const pendingAdj = (state.adjustments || []).filter(x => x.status === 'Menunggu');
+
+    const result = { failedTs: [], failedOt: [], failedAdj: [], sent: 0 };
+    const blockedTs = new Set(['TS-2026-065', 'TS-2026-067']);
+
+    async function send(kind, row, payload, failed) {
+      try {
+        await window.api('/api/hcm-sync/pending', {
+          method: 'POST',
+          body: payload
+        });
+        result.sent++;
+      } catch (e) {
+        failed.push(row);
+        console.warn('[hcm_ts_api] transaksi belum tersinkron:', row.id || row.no, e);
+      }
+    }
+
+    for (const row of pendingTs) {
+      if (blockedTs.has(row.id)) {
+        result.failedTs.push(row);
+        console.warn('[hcm_ts_api] ditahan karena pemetaan approver:', row.id);
+        continue;
+      }
+      await send('timesheet', row, {
+        timesheets: [{
+          id: row.id, status: row.status, date: row.date,
+          emp: row.emp, project: row.project,
+          activity: row.activity, hours: row.hours
+        }]
+      }, result.failedTs);
+    }
+
+    for (const row of pendingOt) {
+      await send('overtime', row, {
+        overtimes: [{
+          id: row.id || row.no, status: row.status,
+          date: row.date, emp: row.emp,
+          hours: row.hours, reason: row.reason
+        }]
+      }, result.failedOt);
+    }
+
+    for (const row of pendingAdj) {
+      await send('adjustment', row, {
+        period: row.period || 'Desember 2026',
+        adjustments: [{
+          id: row.id, status: row.status, emp: row.emp,
+          component: row.component, amount: row.amount,
+          reason: row.reason, period: row.period || 'Desember 2026'
+        }]
+      }, result.failedAdj);
+    }
+
+    return result;
+  }
+
+  function preservePending(serverRows, failedRows, key) {
+    const merged = [...(serverRows || [])];
+    for (const row of failedRows || []) {
+      const id = row[key];
+      if (!merged.some(x => x[key] === id)) merged.push(row);
+    }
+    return merged;
+  }
+
   async function loadTs() {
     const d = await window.api('/api/timesheets-hcm');
     const miss = ['timesheets', 'overtimes'].filter(k => !d || !Array.isArray(d[k]));
@@ -27,8 +96,13 @@
   window.init = async function () {
     const r = await oldInit.apply(this, arguments);
     try {
+      const sync = await syncPending();
       const d = await loadTs();
+      state.timesheets = preservePending(d.timesheets, sync.failedTs, 'id');
+      state.overtimes = preservePending(d.overtimes, sync.failedOt, 'id');
       render();
+      console.log('[hcm_ts_api] sinkronisasi pending selesai. Terkirim: ' + sync.sent +
+        ', tertahan/gagal: ' + (sync.failedTs.length + sync.failedOt.length + sync.failedAdj.length));
       console.log('[hcm_ts_api] timesheet dimuat: ' + state.timesheets.length + ' timesheet, ' + state.overtimes.length + ' lembur');
       if (d.legacySkipped) console.warn('[hcm_ts_api] ' + d.legacySkipped + ' timesheet lama (proyek teks bebas) tidak ditampilkan');
     } catch (e) {
