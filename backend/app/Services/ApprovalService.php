@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ApprovalFlow;
 use App\Models\ApprovalStep;
+use App\Models\PayrollBatch;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\Timesheet;
@@ -100,7 +101,14 @@ class ApprovalService
     /** Hasil: 'pending' (masih ada langkah), 'approved' (semua selesai), 'rejected'. */
     public function decide(Model $subject, Employee $requester, User $user, ?int $meId, bool $approve, ?string $note, string $type): string
     {
-        abort_if($requester->id === $meId, 403, 'Tidak bisa memutuskan pengajuan sendiri.');
+        $selfApprovalAllowed = $type === 'Payroll Batch'
+            && $this->isPayrollBatchHrManager($subject, $user, $requester);
+
+        abort_if(
+            $requester->id === $meId && ! $selfApprovalAllowed,
+            403,
+            'Tidak bisa memutuskan pengajuan sendiri.'
+        );
 
         if (! $this->query($subject)->exists()) {
             $this->start($subject, $requester, $type);   // pengajuan lama yang belum punya langkah
@@ -142,10 +150,32 @@ class ApprovalService
             'User Departemen' => $this->isDepartmentHead($requester, $user),
             'HRD' => in_array($user->role, ['admin', 'hrd'], true),
             'Finance' => $user->role === 'finance',
-            'Manajemen', 'Direktur' => $user->role === 'manajemen',
+            'Manajemen' => $user->role === 'manajemen'
+                || $this->isPayrollBatchHrManager($subject, $user, $requester),
+            'Direktur' => $user->role === 'manajemen',
             // Label yang tidak dikenal harus gagal tertutup, bukan otomatis menjadi HRD.
             default => false,
         };
+    }
+
+    private function isPayrollBatchHrManager(
+        ?Model $subject,
+        User $user,
+        Employee $requester
+    ): bool {
+        if (
+            ! $subject instanceof PayrollBatch
+            || $user->role !== 'hrd'
+            || (int) $subject->created_by !== (int) $user->id
+            || (int) $requester->user_id !== (int) $user->id
+        ) {
+            return false;
+        }
+
+        $requester->loadMissing('position');
+
+        return $requester->position?->title === 'HR Manager'
+            && $requester->position?->level === 'Manager';
     }
 
     private function isProjectManager(?Model $subject, User $user): bool

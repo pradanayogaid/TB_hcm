@@ -69,11 +69,7 @@ class PayrollBatchController extends Controller
             abort_unless($batch->status === 'Direview',
                 422, 'Batch tidak sedang menunggu persetujuan.');
 
-            abort_if(
-                (int) $batch->created_by === (int) $request->user()->id,
-                403,
-                'Pembuat batch tidak boleh menyetujui batch miliknya sendiri.'
-            );
+
 
             $creator = $batch->creator;
             abort_unless($creator, 422, 'Data pembuat batch tidak ditemukan.');
