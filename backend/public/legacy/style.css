@@ -95,7 +95,18 @@ a { color: var(--blue); }
 .ico svg { width: 100%; height: 100%; stroke-width: 1.9; }
 
 /* ---------------------------------------------------------------- Layout */
-.app { display: flex; min-height: 100vh; }
+html,
+body,
+#root {
+  min-height: 100vh;
+}
+
+.app {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  align-items: stretch;
+}
 
 .sidebar {
   width: 250px;
@@ -2160,3 +2171,54 @@ html, body {
   }
 }
 /* SEARCH-ICON END */
+
+
+/* DESKTOP LAYOUT: SIDEBAR FIXED, KONTEN KANAN SCROLL */
+@media (min-width: 901px) {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .app {
+    display: flex;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .app > .sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 250px;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    z-index: 1000;
+    background: var(--surface);
+  }
+
+  .app > .workspace {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    height: 100vh;
+    height: 100dvh;
+    margin-left: 250px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  .app:has(> .sidebar.collapsed) > .workspace {
+    margin-left: 66px;
+  }
+}
