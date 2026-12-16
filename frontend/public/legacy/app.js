@@ -2217,7 +2217,18 @@ function init() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); const r = $('#searchResults'); if (r) r.hidden = true; } });
 
   const themeBtn = $('#themeBtn'); if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
-  const collapseBtn = $('#collapseBtn'); if (collapseBtn) collapseBtn.addEventListener('click', () => $('#sidebar').classList.toggle('collapsed'));
+  const collapseBtn = $('#collapseBtn');
+  if (collapseBtn) collapseBtn.addEventListener('click', () => {
+    const sidebar = $('#sidebar');
+    if (!sidebar) return;
+
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      sidebar.classList.remove('collapsed');
+      sidebar.classList.remove('open');
+    } else {
+      sidebar.classList.toggle('collapsed');
+    }
+  });
   const openMenu = $('#openMenu'); if (openMenu) openMenu.addEventListener('click', () => $('#sidebar').classList.toggle('open'));
   const notifBtn = $('#notifBtn'); if (notifBtn) notifBtn.addEventListener('click', () => act('notifications'));
   const logoutBtn = $('#logoutBtn');
