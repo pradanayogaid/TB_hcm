@@ -57,14 +57,22 @@ Lalu jalankan:
 
 ```bash
 php artisan key:generate
-php artisan migrate --seed
+php artisan migrate
+php artisan db:seed --class=HrisDemoSeeder
 php artisan storage:link
 php artisan serve
 ```
 
 Buka `http://127.0.0.1:8000` untuk HCM dan `http://127.0.0.1:8000/karir/` untuk portal karir.
 Pakai alamat yang sama dengan yang tertulis di `SANCTUM_STATEFUL_DOMAINS`, karena login
-memakai cookie sesi. Akun contoh dibuat oleh seeder (lihat `backend/database/seeders/`).
+memakai cookie sesi.
+
+Akun contoh (password semuanya `password`):
+
+- `rina.wijaya@tekber.co.id`: HRD
+- `dian.saputra@tekber.co.id`: Finance
+- `budi.santoso@tekber.co.id`: Karyawan
+- `andi.pratama@tekber.co.id`: Karyawan
 
 ### 3. Frontend (hanya jika mengubah kode frontend)
 
@@ -80,7 +88,7 @@ npm run build      # hasil build ada di frontend/dist
 - Jangan commit `.env`.
 - Setelah ada data, jangan ganti `APP_KEY`: kolom terenkripsi tidak bisa dibaca lagi.
 - Data contoh hanya di-seed saat `APP_ENV=local`.
-- Untuk mengulang database dari awal: `php artisan migrate:fresh --seed`.
+- Untuk mengulang database dari awal: `php artisan migrate:fresh` lalu `php artisan db:seed --class=HrisDemoSeeder`.
 
 ## Status
 
