@@ -19,3 +19,8 @@ frontend/hcm_tahap_b/
 frontend/hcm_tahap_c/
 backend/backup_pre_tahap_c_be/
 frontend/backup_pre_tahap_c_fe/
+
+# backup lokal
+*.backup
+*.backup-*
+*.tar.gz
