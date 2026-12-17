@@ -65,8 +65,8 @@ class AttendanceController extends Controller
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'join_date']);
 
-        $start = Carbon::create($year, 1, 1)->startOfDay();
-        $end = Carbon::create($year, 12, 31)->startOfDay();
+        $start = Carbon::create($year, 1, 1, 0, 0, 0, self::TZ)->startOfDay();
+        $end = Carbon::create($year, 12, 31, 0, 0, 0, self::TZ)->startOfDay();
         $cutoff = $year === (int) now(self::TZ)->format('Y')
             ? now(self::TZ)->startOfDay()
             : $end->copy();
@@ -76,7 +76,7 @@ class AttendanceController extends Controller
         $holidays = Holiday::where('status', 'Aktif')
             ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
             ->pluck('date')
-            ->map(fn ($date) => Carbon::parse($date)->toDateString())
+            ->map(fn ($date) => Carbon::parse($date, self::TZ)->toDateString())
             ->flip();
 
         $leaveDays = [];
@@ -88,8 +88,8 @@ class AttendanceController extends Controller
             ->get();
 
         foreach ($leaves as $leave) {
-            $date = Carbon::parse($leave->start_date)->max($start)->startOfDay();
-            $last = Carbon::parse($leave->end_date)->min($end)->startOfDay();
+            $date = Carbon::parse($leave->start_date, self::TZ)->max($start)->startOfDay();
+            $last = Carbon::parse($leave->end_date, self::TZ)->min($end)->startOfDay();
 
             while ($date->lte($last)) {
                 $key = $date->toDateString();
@@ -108,12 +108,12 @@ class AttendanceController extends Controller
 
         $attendanceByEmployee = [];
         foreach ($attendanceRows as $row) {
-            $attendanceByEmployee[$row->employee_id][Carbon::parse($row->date)->toDateString()] = $row;
+            $attendanceByEmployee[$row->employee_id][Carbon::parse($row->date, self::TZ)->toDateString()] = $row;
         }
 
         $result = [];
         foreach ($employees as $employee) {
-            $joinDate = Carbon::parse($employee->join_date)->startOfDay();
+            $joinDate = Carbon::parse($employee->join_date, self::TZ)->startOfDay();
             $monthly = [];
             $totalPresent = 0;
             $totalExpected = 0;
@@ -121,7 +121,7 @@ class AttendanceController extends Controller
             $totalLateMinutes = 0;
 
             for ($month = 1; $month <= 12; $month++) {
-                $monthStart = Carbon::create($year, $month, 1)->startOfDay();
+                $monthStart = Carbon::create($year, $month, 1, 0, 0, 0, self::TZ)->startOfDay();
                 $monthEnd = $monthStart->copy()->endOfMonth();
                 $monthCutoff = $monthEnd->min($cutoff);
                 $expected = 0;
@@ -135,17 +135,22 @@ class AttendanceController extends Controller
                     while ($date->lte($monthCutoff)) {
                         $key = $date->toDateString();
 
-                        if ($date->isWeekday() && ! $holidays->has($key)
-                            && empty($leaveDays[$employee->id][$key])) {
-                            $expected++;
+                        if ($date->isWeekday() && ! $holidays->has($key)) {
                             $attendance = $attendanceByEmployee[$employee->id][$key] ?? null;
 
                             if ($attendance) {
+                                // Absensi tercatat tetap dihitung, termasuk Dinas Luar Kota,
+                                // meskipun tanggal tersebut beririsan dengan cuti disetujui.
+                                $expected++;
                                 $present++;
+
                                 if ((int) $attendance->late_minutes > 0) {
                                     $late++;
                                     $lateMinutes += (int) $attendance->late_minutes;
                                 }
+                            } elseif (empty($leaveDays[$employee->id][$key])) {
+                                // Cuti disetujui tanpa absensi tidak masuk denominator.
+                                $expected++;
                             }
                         }
 

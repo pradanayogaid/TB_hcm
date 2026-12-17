@@ -1117,6 +1117,7 @@ function careersPortal() {
 }
 
 /* ------------------------------------------------------------ list pages */
+let employeeDirectoryType = 'Semua';
 const LIST_BUILDERS = {};
 function listView(id) {
   const b = LIST_BUILDERS[id];
@@ -1172,7 +1173,12 @@ Object.assign(LIST_BUILDERS, {
   'employee-directory': () => ({
     title: 'Direktori Karyawan', sub: 'Profil, kontrak, dokumen, dan riwayat kerja karyawan dalam satu direktori.',
     cols: ['Karyawan', 'Departemen', 'Jabatan', 'Tipe', 'Bergabung', 'Status', 'Aksi'],
-    rows: state.employees.map(e => [avatarCell(e), esc(e.dept), esc(e.position), badge(e.type), fmtDate(e.join), badge(e.status), detailBtn('employee', e.id)]),
+    extraToolbar: `<select id="employeeTypeFilter" class="input" style="max-width:160px">
+      ${['Semua', 'Tetap', 'Kontrak', 'Magang'].map(v => `<option value="${v}" ${employeeDirectoryType === v ? 'selected' : ''}>${v === 'Semua' ? 'Semua Tipe' : v}</option>`).join('')}
+    </select>`,
+    rows: state.employees
+      .filter(e => employeeDirectoryType === 'Semua' || e.type === employeeDirectoryType)
+      .map(e => [avatarCell(e), esc(e.dept), esc(e.position), badge(e.type), fmtDate(e.join), badge(e.status), detailBtn('employee', e.id)]),
     add: { kind: 'employee', label: 'Tambah Karyawan' },
     stats: [
       { label: 'Total', value: state.employees.length, sub: 'karyawan' },
@@ -1792,9 +1798,35 @@ function openDetail(type, id) {
   }
   if (type === 'applicant') {
     const a = app(id); if (!a) return toast('Pelamar tidak ditemukan.');
+
+    const rawPhone = String(a.phone || '').trim();
+    const digits = rawPhone.replace(/\\D/g, '');
+    const waPhone = digits.startsWith('0')
+      ? '62' + digits.slice(1)
+      : digits.startsWith('62')
+        ? digits
+        : digits.startsWith('8')
+          ? '62' + digits
+          : '';
+
+    const validWaPhone = !/DEMO/i.test(rawPhone)
+      && /^62[1-9][0-9]{7,12}$/.test(waPhone);
+
+    const waLink = validWaPhone
+      ? 'https://wa.me/' + waPhone
+        + '?text=' + encodeURIComponent(
+          'Halo ' + a.name + ', kami dari tim rekrutmen TekBer.'
+        )
+      : '';
+
+    const footer = waLink
+      ? `<a class="btn primary" href="${waLink}" target="_blank" rel="noopener noreferrer">Hubungi via WhatsApp</a>`
+      : '';
+
     return modal('Pelamar — ' + esc(a.name),
-      `<div class="formgrid">${info('ID', esc(a.id))}${info('Lowongan', esc((vac(a.vacancy) || {}).title || a.vacancy))}${info('Email', esc(a.email))}${info('Telepon', esc(a.phone))}${info('Melamar', fmtDate(a.applied))}${info('Skor', a.score)}${info('Tahap', badge(a.stage, 'purple'))}${info('Status', badge(a.status))}</div>`
-      + `<div class="panel-title" style="margin:18px 0 8px">Ubah Tahap Seleksi</div><div class="row-actions" style="flex-wrap:wrap">${['Screening', 'Interview', 'Test Teknis', 'Offering', 'Diterima', 'Ditolak'].map(st => `<button class="btn mini ${st === a.stage ? 'primary' : ''}" data-action="stage:${a.id}:${st}">${st}</button>`).join('')}</div>`);
+      `<div class="formgrid">${info('ID', esc(a.id))}${info('Lowongan', esc((vac(a.vacancy) || {}).title || a.vacancy))}${info('Email', esc(a.email))}${info('Telepon', esc(a.phone || '-'))}${info('Melamar', fmtDate(a.applied))}${info('Skor', a.score)}${info('Tahap', badge(a.stage, 'purple'))}${info('Status', badge(a.status))}</div>`
+      + `<div class="panel-title" style="margin:18px 0 8px">Ubah Tahap Seleksi</div><div class="row-actions" style="flex-wrap:wrap">${['Screening', 'Interview', 'Test Teknis', 'Offering', 'Diterima', 'Ditolak'].map(st => `<button class="btn mini ${st === a.stage ? 'primary' : ''}" data-action="stage:${a.id}:${st}">${st}</button>`).join('')}</div>`,
+      footer);
   }
   if (type === 'vacancy') {
     const v = vac(id); if (!v) return toast('Lowongan tidak ditemukan.');
@@ -1927,6 +1959,12 @@ function wire() {
     const ns = $('#rowSearch');
     if (ns) { ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
   });
+  const employeeType = $('#employeeTypeFilter');
+  if (employeeType) employeeType.addEventListener('change', () => {
+    employeeDirectoryType = employeeType.value;
+    render();
+  });
+
   const per = $('#period');
   if (per) per.addEventListener('change', () => { payPeriod = per.value; render(); });
   const pp = $('#payslipPeriod');
@@ -2039,6 +2077,7 @@ async function employeeForm(code) {
   const body = `<div class="formgrid">
     ${fld('Nama Lengkap', txt('name', r.name, 'text', 'required'))}
     ${fld('Email', txt('email', r.email, 'email', 'required'))}
+    ${fld(old ? 'Password Login Baru (opsional)' : 'Password Login', `<div style="display:flex;gap:8px">${txt('password', '', 'password', `id="employeePassword" minlength="8" ${old ? '' : 'required'} autocomplete="new-password" placeholder="${old ? 'Kosongkan jika tidak diubah' : ''}"`)}<button type="button" class="btn small" id="generateEmployeePassword">Generate</button></div>`) }
     ${fld('Telepon', txt('phone', r.phone))}
     ${fld('Jenis Kelamin', pick('gender', [['', '—'], ...same(['Laki-laki', 'Perempuan'])], r.gender))}
     ${fld('Tanggal Lahir', txt('birth_date', r.birth_date, 'date'))}
@@ -2063,12 +2102,30 @@ async function employeeForm(code) {
     try {
       await window.api(old ? '/api/employees/' + old._id : '/api/employees', { method: old ? 'PUT' : 'POST', body: data });
       await Promise.all([syncEmployees(), syncOrganization()]);
-      done('Data ' + data.name + ' tersimpan.');
+      if (old) {
+        done('Data ' + data.name + ' tersimpan.');
+      } else {
+        modal('Akun Karyawan Berhasil Dibuat',
+          `<div class="formgrid">
+            ${info('Nama Karyawan', esc(data.name))}
+            ${info('Email Login', esc(data.email))}
+            ${info('Password Login', esc(data.password))}
+          </div><p class="muted">Sampaikan informasi login ini kepada karyawan. Password tersimpan dalam bentuk hash.</p>`,
+          '<button class="btn primary" data-mclose>Selesai</button>');
+      }
     } catch (err) {
       toast(err.message);
     } finally {
       saving = false;
     }
+  });
+
+  $('#generateEmployeePassword').addEventListener('click', () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+    const bytes = new Uint32Array(16);
+    crypto.getRandomValues(bytes);
+    $('#employeePassword').value = Array.from(bytes, n => chars[n % chars.length]).join('');
+    $('#employeePassword').type = 'text';
   });
 }
 
@@ -2296,6 +2353,32 @@ const addBtn = (action, label) => canManageEmployees() ? `<button class="btn pri
 const who = r => `<b>${esc(r.employee.name)}</b><div class="muted">${esc(r.employee.code)}</div>`;
 const day = v => v ? fmtDate(v.slice(0, 10)) : '—';
 
+function contractRemaining(endDate) {
+  if (!endDate) return { label: 'Tanpa batas', tone: 'gray' };
+
+  const parts = String(endDate).slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    return { label: 'Tanggal tidak valid', tone: 'gray' };
+  }
+
+  const [year, month, date] = parts;
+  const target = Date.UTC(year, month - 1, date);
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const remaining = Math.round((target - today) / 86400000);
+
+  if (remaining < 0) {
+    return { label: 'Lewat ' + Math.abs(remaining) + ' hari', tone: 'red' };
+  }
+  if (remaining === 0) {
+    return { label: 'Berakhir hari ini', tone: 'orange' };
+  }
+  if (remaining <= 90) {
+    return { label: remaining + ' hari lagi', tone: 'orange' };
+  }
+  return { label: remaining + ' hari lagi', tone: 'green' };
+}
+
 LIST_BUILDERS['employee-documents'] = () => ({
   title: 'Dokumen Karyawan', sub: 'Dokumen karyawan dan status verifikasi.',
   cols: ['Karyawan', 'Dokumen', 'Nomor', 'Diunggah', 'Status', 'Aksi'],
@@ -2305,9 +2388,19 @@ LIST_BUILDERS['employee-documents'] = () => ({
   note: 'File PDF/JPG/PNG maksimal 2 MB, hanya untuk admin dan HRD.'
 });
 LIST_BUILDERS['employee-contracts'] = () => ({
-  title: 'Kontrak Kerja', sub: 'Riwayat kontrak setiap karyawan.',
-  cols: ['Karyawan', 'Nomor', 'Tipe', 'Mulai', 'Berakhir'],
-  rows: records.contracts.map(c => [who(c), esc(c.number), badge(c.employment_type), day(c.start_date), day(c.end_date)]),
+  title: 'Kontrak Kerja', sub: 'Riwayat kontrak dan sisa masa berlaku setiap karyawan.',
+  cols: ['Karyawan', 'Nomor', 'Tipe', 'Mulai', 'Berakhir', 'Sisa Masa Kontrak'],
+  rows: records.contracts.map(c => {
+    const remaining = contractRemaining(c.end_date);
+    return [
+      who(c),
+      esc(c.number),
+      badge(c.employment_type),
+      day(c.start_date),
+      day(c.end_date),
+      badge(remaining.label, remaining.tone)
+    ];
+  }),
   actions: addBtn('contract', 'Tambah Kontrak')
 });
 LIST_BUILDERS['employee-history'] = () => ({

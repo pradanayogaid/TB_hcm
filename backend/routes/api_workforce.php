@@ -7,11 +7,13 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     // semua peran login boleh melihat; karyawan/atasan hanya data sendiri + bawahan (diatur di controller)
     Route::get('/workforce', [WorkforceController::class, 'index']);
 
+    // Manajemen dapat mengajukan kebutuhan personel; keputusan tetap admin/HRD.
+    Route::middleware('role:admin,hrd,manajemen')->post('/manpower-requests', [WorkforceController::class, 'storeManpower']);
+
     Route::middleware('role:admin,hrd')->group(function () {
         Route::post('/projects', [WorkforceController::class, 'saveProject']);
         Route::put('/projects/{project}', [WorkforceController::class, 'saveProject']);
 
-        Route::post('/manpower-requests', [WorkforceController::class, 'storeManpower']);
         Route::put('/manpower-requests/{manpowerRequest}/decision', [WorkforceController::class, 'decideManpower']);
 
         Route::post('/assignments', [WorkforceController::class, 'storeAssignment']);

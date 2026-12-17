@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Employee;
 use App\Models\Position;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -35,11 +36,24 @@ class EmployeeController extends Controller
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        $password = $request->validate([
+            'password' => ['required', 'string', 'min:8'],
+        ])['password'];
 
-        $employee = DB::transaction(function () use ($data) {
+        $employee = DB::transaction(function () use ($data, $password) {
             $last = Employee::pluck('code')->map(fn ($c) => (int) substr($c, 4))->max() ?? 0;
 
-            return Employee::create($data + ['code' => sprintf('EMP-%03d', $last + 1)]);
+            $user = new User([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => $password,
+            ]);
+            $user->forceFill(['role' => 'karyawan'])->save();
+
+            return Employee::create($data + [
+                'code' => sprintf('EMP-%03d', $last + 1),
+                'user_id' => $user->id,
+            ]);
         });
 
         return response()->json($this->detail($request, $employee), 201);
@@ -47,6 +61,10 @@ class EmployeeController extends Controller
 
     public function update(Request $request, Employee $employee)
     {
+        $password = $request->validate([
+            'password' => ['nullable', 'string', 'min:8'],
+        ])['password'] ?? null;
+
         $oldPosition = $employee->position;
         $employee->update($this->validated($request, $employee));
         if ($employee->wasChanged('position_id')) {
@@ -57,8 +75,18 @@ class EmployeeController extends Controller
                 'note' => 'Dari jabatan '.$oldPosition->title,
             ]);
         }
-        // email login ikut data karyawan
-        $employee->user?->forceFill(['name' => $employee->name, 'email' => $employee->email])->save();
+        // Sinkronkan data akun dan ubah password hanya jika HRD mengisinya.
+        $user = $employee->user;
+        if ($user) {
+            $user->forceFill([
+                'name' => $employee->name,
+                'email' => $employee->email,
+            ]);
+            if ($password !== null && $password !== '') {
+                $user->password = $password;
+            }
+            $user->save();
+        }
         $employee->unsetRelation('user');
 
         return $this->detail($request, $employee);
