@@ -16,6 +16,8 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/attendance', [AttendanceController::class, 'index']);
+    Route::get('/attendance/annual', [AttendanceController::class, 'annualReport']);
+    Route::post('/location-requests', [AttendanceController::class, 'storeLocationRequest']);
     Route::post('/attendance/clock', [AttendanceController::class, 'clock']);
     Route::post('/corrections', [AttendanceController::class, 'storeCorrection']);
     Route::put('/corrections/{correction}', [AttendanceController::class, 'decide']);
@@ -48,6 +50,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
         Route::delete('/processes/{process}', [EmployeeRecordController::class, 'cancelProcess']);
         Route::post('/shifts', [AttendanceController::class, 'saveShift']);
         Route::put('/shifts/{shift}', [AttendanceController::class, 'saveShift']);
+        Route::put('/location-requests/{locationRequest}', [AttendanceController::class, 'decideLocationRequest']);
         Route::post('/locations', [AttendanceController::class, 'saveLocation']);
         Route::put('/locations/{location}', [AttendanceController::class, 'saveLocation']);
         Route::post('/shift-assign', [AttendanceController::class, 'assignShift']);

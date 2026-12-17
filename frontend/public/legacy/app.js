@@ -25,6 +25,13 @@ function fmtDate(iso) {
   if (!y || !m || !d) return iso;
   return `${+d} ${MONTHS[+m - 1]} ${y}`;
 }
+
+function fmtDateTime(value) {
+  if (!value || value === '-') return '—';
+  const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  if (!match) return fmtDate(value);
+  return `${+match[3]} ${MONTHS[+match[2] - 1]} ${match[1]} · ${match[4]}:${match[5]}`;
+}
 function daysLeft(iso) {
   if (!iso || iso === '-') return null;
   const a = Date.parse(TODAY + 'T00:00:00Z');
@@ -444,8 +451,7 @@ const GROUPS = [
     ['leave-requests', 'Pengajuan Cuti & Izin', 'calendar'],
     ['leave-balance', 'Saldo Cuti', 'wallet'],
     ['leave-types', 'Jenis Cuti', 'layers'],
-    ['leave-approval', 'Persetujuan Cuti', 'check'],
-    ['leave-calendar', 'Kalender Cuti', 'calendar']
+      ['leave-calendar', 'Kalender Cuti', 'calendar']
   ] },
   { id: 'timesheet', label: 'TIMESHEET & OVERTIME', icon: 'timer', items: [
     ['timesheet-daily', 'Timesheet Harian', 'clipboard'],
@@ -716,7 +722,7 @@ function render() {
 /* ------------------------------------------------------------- dashboard */
 function pendingList(limit) {
   const items = [];
-  state.leaves.filter(l => l.status === 'Menunggu').forEach(l => items.push({ icon: 'calendar', title: 'Pengajuan ' + l.type, meta: emp(l.emp).name + ' · ' + l.days + ' hari', page: 'leave-approval', color: 'orange' }));
+  state.leaves.filter(l => l.status === 'Menunggu').forEach(l => items.push({ icon: 'calendar', title: 'Pengajuan ' + l.type, meta: emp(l.emp).name + ' · ' + l.days + ' hari', page: 'leave-requests', color: 'orange' }));
   state.overtimes.filter(o => o.status === 'Menunggu').forEach(o => items.push({ icon: 'timer', title: 'Pengajuan Lembur', meta: emp(o.emp).name + ' · ' + o.hours + ' jam', page: 'timesheet-approval', color: 'purple' }));
   state.corrections.filter(c => c.status === 'Menunggu').forEach(c => items.push({ icon: 'edit', title: 'Koreksi Absensi', meta: emp(c.emp).name + ' · ' + c.type, page: 'attendance-correction', color: 'orange' }));
   state.timesheets.filter(t => t.status === 'Menunggu').forEach(t => items.push({ icon: 'clipboard', title: 'Timesheet Baru', meta: emp(t.emp).name + ' · ' + t.hours + ' jam', page: 'timesheet-approval', color: 'purple' }));
@@ -753,11 +759,11 @@ function dashboard() {
       ${panel('Kehadiran 7 Hari Terakhir', 'Jumlah karyawan hadir per hari (simulasi).', weekly)}
       ${panel('Komposisi Karyawan', 'Distribusi karyawan per departemen.', `<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">${donut}${legend}</div>`)}
       ${panel('Kontrak Akan Berakhir', 'Kontrak yang perlu ditindaklanjuti.', expiring.length ? expiring.map(e => `<div class="listrow"><div><strong>${esc(e.name)}</strong><small>${esc(e.position)} · ${fmtDate(e.contractEnd)}</small></div>${badge(daysLeft(e.contractEnd) + ' hari', 'orange')}</div>`).join('') : '<div class="muted">Tidak ada kontrak yang mendekati berakhir.</div>', `<button class="link" data-action="goto:employee-contracts">Lihat Semua →</button>`)}
-      ${panel('Pengajuan Menunggu', 'Persetujuan yang belum diproses.', pendingList(4).map(x => `<div class="listrow"><span class="square-icon ${x.color}">${icon(x.icon)}</span><div style="flex:1"><strong>${x.title}</strong><small>${esc(x.meta)}</small></div>${badge('Menunggu')}</div>`).join('') || '<div class="muted">Tidak ada pengajuan tertunda.</div>', `<button class="link" data-action="goto:leave-approval">Lihat Semua →</button>`)}
+      ${panel('Pengajuan Menunggu', 'Persetujuan yang belum diproses.', pendingList(4).map(x => `<div class="listrow"><span class="square-icon ${x.color}">${icon(x.icon)}</span><div style="flex:1"><strong>${x.title}</strong><small>${esc(x.meta)}</small></div>${badge('Menunggu')}</div>`).join('') || '<div class="muted">Tidak ada pengajuan tertunda.</div>', `<button class="link" data-action="goto:leave-requests">Lihat Semua →</button>`)}
     </div>`
     + `<div class="midgrid">
       ${panel('Karyawan Terbaru', 'Direktori karyawan berdasarkan tanggal bergabung.', table(['Karyawan', 'Departemen', 'Bergabung', 'Status'], newest.map(e => [avatarCell(e), esc(e.dept), fmtDate(e.join), badge(e.status)])), `<button class="link" data-action="goto:employee-directory">Direktori →</button>`)}
-      ${panel('Aktivitas Persetujuan', 'Antrean approval lintas modul.', pendingList(5).map(x => `<div class="listrow"><span class="square-icon ${x.color}">${icon(x.icon)}</span><div style="flex:1"><strong>${x.title}</strong><small>${esc(x.meta)}</small></div>${badge('Menunggu')}</div>`).join('') || '<div class="muted">Tidak ada aktivitas.</div>', `<button class="link" data-action="goto:leave-approval">Buka Approval →</button>`)}
+      ${panel('Aktivitas Persetujuan', 'Antrean approval lintas modul.', pendingList(5).map(x => `<div class="listrow"><span class="square-icon ${x.color}">${icon(x.icon)}</span><div style="flex:1"><strong>${x.title}</strong><small>${esc(x.meta)}</small></div>${badge('Menunggu')}</div>`).join('') || '<div class="muted">Tidak ada aktivitas.</div>', `<button class="link" data-action="goto:leave-requests">Buka Approval →</button>`)}
     </div>`
     + panel('Akses Cepat', '', `<div class="quickgrid">${quick.map(([ic, label, action]) => `<button class="quickbtn" data-action="${action}"><span class="square-icon">${icon(ic)}</span>${label}</button>`).join('')}</div>`)
     + `<p class="footnote">Seluruh angka dan identitas pada halaman ini adalah simulasi untuk presentasi. Tidak terhubung ke database, mesin absensi, bank, atau layanan eksternal.</p>`;
@@ -1277,7 +1283,7 @@ Object.assign(LIST_BUILDERS, {
   'leave-requests': () => ({
     title: 'Pengajuan Cuti & Izin', sub: 'Semua pengajuan cuti, izin, dan sakit beserta statusnya.',
     cols: ['No. Pengajuan', 'Karyawan', 'Jenis', 'Periode', 'Hari', 'Diajukan', 'Status', 'Aksi'],
-    rows: state.leaves.map(l => [`<b>${esc(l.no)}</b>`, avatarCell(emp(l.emp)), esc(l.type), fmtDate(l.start) + ' – ' + fmtDate(l.end), l.days, fmtDate(l.requested), badge(l.status), detailBtn('leave', l.no)]),
+    rows: state.leaves.map(l => [`<b>${esc(l.no)}</b>`, avatarCell(emp(l.emp)), esc(l.type), fmtDate(l.start) + ' – ' + fmtDate(l.end), l.days, fmtDateTime(l.requested), badge(l.status), `${detailBtn('leave', l.no)}${l.status === 'Menunggu' && (window.__leaveLive ? l.canDecide : true) ? ' ' + rowActions('leave', l.no) : ''}`]),
     add: { kind: 'leave', label: 'Ajukan Cuti' },
     stats: [{ label: 'Menunggu', value: state.leaves.filter(l => l.status === 'Menunggu').length, sub: 'pengajuan' }, { label: 'Disetujui', value: state.leaves.filter(l => l.status === 'Disetujui').length, sub: 'pengajuan' }],
     note: 'Pengajuan cuti pada MVP disetujui manual melalui modul persetujuan.'
@@ -1755,8 +1761,8 @@ function openDetail(type, id) {
     const l = leave(id); if (!l) return toast('Pengajuan tidak ditemukan.');
     const e = emp(l.emp);
     return modal('Pengajuan ' + esc(l.no),
-      `<div class="formgrid">${info('Karyawan', esc(e.name))}${info('Jenis', esc(l.type))}${info('Mulai', fmtDate(l.start))}${info('Selesai', fmtDate(l.end))}${info('Jumlah Hari', l.days + ' hari')}${info('Diajukan', fmtDate(l.requested))}${info('Status', badge(l.status))}${info('Alasan', esc(l.reason))}</div>`,
-      l.status === 'Menunggu' ? `<button class="btn" data-action="reject:leave:${l.no}">Tolak</button><button class="btn primary" data-action="approve:leave:${l.no}">Setujui</button>` : '');
+      `<div class="formgrid">${info('Karyawan', esc(e.name))}${info('Jenis', esc(l.type))}${info('Mulai', fmtDate(l.start))}${info('Selesai', fmtDate(l.end))}${info('Jumlah Hari', l.days + ' hari')}${info('Diajukan', fmtDateTime(l.requested))}${info('Status', badge(l.status))}${info('Alasan', esc(l.reason))}</div>`,
+      l.status === 'Menunggu' && (window.__leaveLive ? l.canDecide : true) ? `<button class="btn" data-action="reject:leave:${l.no}">Tolak</button><button class="btn primary" data-action="approve:leave:${l.no}">Setujui</button>` : '');
   }
   if (type === 'overtime') {
     const o = ot(id); if (!o) return toast('Pengajuan tidak ditemukan.');
@@ -1867,6 +1873,13 @@ function act(a) {
   if (!a) return;
   const p = a.split(':');
   const cmd = p[0], x = p[1], y = p[2];
+  if (cmd === 'att-annual-report') return openAnnualAttendanceReport();
+  if (cmd === 'att-annual-load') {
+    const year = document.getElementById('annualYear')?.value;
+    return openAnnualAttendanceReport(year);
+  }
+  if (cmd === 'att-annual-csv') return exportAnnualAttendanceCSV();
+  if (cmd === 'att-annual-pdf') return printAnnualAttendancePDF();
   if (cmd.startsWith('att-')) return attAct(cmd.slice(4), x);
   if (cmd.startsWith('rec-')) return recordAct(cmd.slice(4), x);
   if (cmd === 'goto') return go(x);
@@ -2229,7 +2242,17 @@ function init() {
       sidebar.classList.toggle('collapsed');
     }
   });
-  const openMenu = $('#openMenu'); if (openMenu) openMenu.addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+  const openMenu = $('#openMenu');
+  if (openMenu) openMenu.addEventListener('click', () => {
+    const sidebar = $('#sidebar');
+    if (!sidebar) return;
+
+    if (window.matchMedia('(min-width: 901px)').matches) {
+      sidebar.classList.remove('collapsed');
+    } else {
+      sidebar.classList.toggle('open');
+    }
+  });
   const notifBtn = $('#notifBtn'); if (notifBtn) notifBtn.addEventListener('click', () => act('notifications'));
   const logoutBtn = $('#logoutBtn');
   if (logoutBtn) logoutBtn.addEventListener('click', () => modal('Demo Keluar', `<p style="line-height:1.7">Anda menggunakan demo offline HCM TekBer. Tidak ada sesi atau autentikasi nyata pada demo ini.</p><div class="notice warning" style="margin-top:14px">Data yang Anda tambahkan tersimpan hanya di browser ini (localStorage).</div>`, `<button class="btn" data-action="reset-demo">${icon('history')}Reset Data Demo</button>`));
@@ -2371,7 +2394,7 @@ function recordAct(kind, id) {
 }
 
 /* ------------------------------------------------------------- absensi (API) */
-let att = { attendances: [], corrections: [], shifts: [], locations: [], today: '', month: '', me: null };
+let att = { attendances: [], corrections: [], shifts: [], locations: [], location_requests: [], today: '', month: '', me: null };
 
 async function syncAttendance(month) {
   att = await window.api('/api/attendance' + (month || att.month ? '?month=' + (month || att.month) : ''));
@@ -2394,18 +2417,31 @@ LIST_BUILDERS['attendance-schedule'] = () => ({
   actions: attAdd('assign', 'Atur Shift Karyawan') + attAdd('shift', 'Tambah Shift')
 });
 LIST_BUILDERS['attendance-location'] = () => ({
-  title: 'Lokasi Kerja', sub: 'Titik koordinat dan radius absensi.',
-  cols: ['Lokasi', 'Koordinat', 'Radius', 'Status', 'Aksi'],
-  rows: att.locations.map(l => [esc(l.name), l.latitude + ', ' + l.longitude, l.radius + ' m', badge(l.status), canManageEmployees() ? attBtn('location:' + l.id, 'Ubah') : '—']),
-  actions: attAdd('location', 'Tambah Lokasi')
+  title: 'Lokasi Kerja', sub: 'Lokasi master dan pengajuan titik lokasi dari karyawan.',
+  cols: ['Lokasi / Pengaju', 'Koordinat', 'Radius', 'Status', 'Aksi'],
+  rows: [
+    ...att.locations.map(l => [esc(l.name), l.latitude + ', ' + l.longitude, l.radius + ' m', badge(l.status), canManageEmployees() ? attBtn('location:' + l.id, 'Ubah') : '—']),
+    ...att.location_requests.map(r => [
+      esc(r.name) + '<br><small>' + esc(r.employee?.name || 'Karyawan') + '</small>',
+      r.latitude + ', ' + r.longitude,
+      '—',
+      badge(r.status),
+      r.status === 'Menunggu' && canManageEmployees()
+        ? attBtn('location-approve:' + r.id, 'Setujui') + ' · ' + attBtn('location-reject:' + r.id, 'Tolak')
+        : '—'
+    ])
+  ],
+  actions: attAdd('location', 'Tambah Lokasi') + (att.me ? attBtn('location-request', 'Ajukan Titik Lokasi', 'btn') : '')
 });
 LIST_BUILDERS['attendance-correction'] = () => ({
-  title: 'Koreksi Absensi', sub: 'Diputuskan atasan langsung atau HRD.',
-  cols: ['Karyawan', 'Tanggal', 'Masuk', 'Pulang', 'Alasan', 'Status', 'Aksi'],
-  rows: att.corrections.map(c => [who(c), day(c.date), c.clock_in, c.clock_out || '—', esc(c.reason), badge(c.status),
+  title: 'Koreksi Absensi', sub: 'Koreksi dan dinas luar kota diputuskan atasan langsung atau HRD.',
+  cols: ['Karyawan', 'Jenis', 'Tanggal', 'Masuk', 'Pulang', 'Alasan', 'Status', 'Aksi'],
+  rows: att.corrections.map(c => [who(c), esc(c.type || 'Koreksi'),
+    c.end_date && c.end_date !== c.date ? day(c.date) + ' – ' + day(c.end_date) : day(c.date),
+    c.clock_in || '—', c.clock_out || '—', esc(c.reason), badge(c.status),
     c.status === 'Menunggu' && c.employee_id !== att.me && (canManageEmployees() || c.employee.manager_id === att.me)
       ? attBtn('approve:' + c.id, 'Setujui') + ' · ' + attBtn('reject:' + c.id, 'Tolak') : '—']),
-  actions: att.me ? attBtn('correction', 'Ajukan Koreksi', 'btn primary') : ''
+  actions: att.me ? attBtn('correction', 'Ajukan Koreksi / Dinas', 'btn primary') : ''
 });
 LIST_BUILDERS['attendance-recap'] = () => {
   const sum = {};
@@ -2417,9 +2453,197 @@ LIST_BUILDERS['attendance-recap'] = () => {
     title: 'Rekap Absensi', sub: 'Periode ' + esc(att.month),
     cols: ['Karyawan', 'Hadir', 'Kali Terlambat', 'Total Menit', 'Belum Absen Pulang'],
     rows: Object.values(sum).map(s => [who(s.a), s.days, s.late, s.minutes, s.open]),
-    actions: attBtn('month', 'Pilih Bulan', 'btn')
+    actions: attBtn('month', 'Pilih Bulan', 'btn') +
+      ' ' + attBtn('annual-report', 'Laporan Tahunan', 'btn primary')
   };
 };
+
+
+let annualAttendanceData = null;
+
+async function openAnnualAttendanceReport(year) {
+  const selectedYear = year || new Date().getFullYear();
+  modal('Laporan Absensi Tahunan',
+    '<div class="form-grid">' +
+    '<label>Tahun<br><input class="input" id="annualYear" type="number" min="2000" max="2100" value="' + selectedYear + '"></label>' +
+    '<label>Karyawan<br><select class="input" id="annualEmployee"><option value="">Memuat data...</option></select></label>' +
+    '</div><div id="annualReportContent" style="margin-top:18px">Memuat laporan tahunan...</div>',
+    '<button class="btn primary" data-action="att-annual-load">Tampilkan</button>'
+  );
+
+  try {
+    const data = await window.api('/api/attendance/annual?year=' + encodeURIComponent(selectedYear));
+    annualAttendanceData = data;
+
+    const select = document.getElementById('annualEmployee');
+    if (!select) return;
+
+    if (!data.employees || !data.employees.length) {
+      select.innerHTML = '<option value="">Tidak ada data karyawan</option>';
+      document.getElementById('annualReportContent').innerHTML =
+        '<p>Tidak ada data karyawan yang dapat ditampilkan.</p>';
+      return;
+    }
+
+    select.innerHTML = data.employees.map(e =>
+      '<option value="' + e.id + '">' + esc(e.code || '') + ' - ' + esc(e.name) + '</option>'
+    ).join('');
+
+    renderAnnualEmployee(select.value);
+  } catch (err) {
+    const content = document.getElementById('annualReportContent');
+    if (content) content.innerHTML = '<p>Gagal memuat laporan: ' + esc(err.message) + '</p>';
+    toast(err.message);
+  }
+}
+
+function renderAnnualEmployee(employeeId) {
+  if (!annualAttendanceData) return;
+
+  const employee = annualAttendanceData.employees.find(e => String(e.id) === String(employeeId));
+  const content = document.getElementById('annualReportContent');
+  if (!content) return;
+  if (!employee) {
+    content.innerHTML = '<p>Data karyawan tidak ditemukan.</p>';
+    return;
+  }
+
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+  const chart = employee.months.map((m, i) => {
+    const pct = Math.max(0, Math.min(100, Number(m.percentage || 0)));
+    return '<div style="flex:1;min-width:0;text-align:center">' +
+      '<div style="height:150px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--border,#ddd)">' +
+      '<div title="' + pct + '%" style="width:65%;height:' + Math.max(2, pct) +
+      '%;background:var(--primary,#2563eb);border-radius:4px 4px 0 0"></div></div>' +
+      '<div style="font-size:11px;margin-top:6px">' + monthNames[i] + '</div>' +
+      '<div style="font-size:10px;color:var(--muted,#777)">' + pct + '%</div></div>';
+  }).join('');
+
+  const rows = employee.months.map((m, i) =>
+    '<tr><td>' + monthNames[i] + '</td><td>' + m.expected +
+    '</td><td>' + m.present + '</td><td>' + m.percentage +
+    '%</td><td>' + m.late + '</td><td>' + m.late_minutes + ' menit</td></tr>'
+  ).join('');
+
+  content.innerHTML =
+    '<div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:18px">' +
+    '<div class="panel"><small>Persentase Kehadiran</small><h2>' + employee.percentage + '%</h2></div>' +
+    '<div class="panel"><small>Total Hadir</small><h2>' + employee.total_present + '</h2></div>' +
+    '<div class="panel"><small>Hari Kerja Dihitung</small><h2>' + employee.total_expected + '</h2></div>' +
+    '<div class="panel"><small>Keterlambatan</small><h2>' + employee.late + ' kali</h2></div>' +
+    '</div>' +
+    '<div class="panel" style="margin-bottom:18px"><h3>Grafik Kehadiran ' + annualAttendanceData.year + '</h3>' +
+    '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:15px">' + chart + '</div></div>' +
+    '<div class="panel"><h3>Rincian Bulanan</h3><div style="overflow-x:auto"><table class="data-table">' +
+    '<thead><tr><th>Bulan</th><th>Hari Kerja</th><th>Hadir</th><th>Persentase</th><th>Terlambat</th><th>Menit Terlambat</th></tr></thead>' +
+    '<tbody>' + rows + '</tbody>' +
+    '<tfoot><tr><th>Total</th><th>' + employee.total_expected + '</th><th>' +
+    employee.total_present + '</th><th>' + employee.percentage +
+    '%</th><th>' + employee.late + '</th><th>' + employee.late_minutes +
+    ' menit</th></tr></tfoot></table></div></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' +
+    '<button class="btn" data-action="att-annual-csv">Export CSV</button>' +
+    '<button class="btn" data-action="att-annual-pdf">Cetak / Simpan PDF</button></div>' +
+    '<p style="font-size:11px;color:var(--muted,#777);margin-top:10px">Hari kerja dihitung Senin–Jumat, tidak termasuk hari libur aktif dan cuti disetujui. Data tahun berjalan dihitung sampai tanggal ' +
+    esc(annualAttendanceData.as_of) + '.</p>';
+}
+
+function exportAnnualAttendanceCSV() {
+  if (!annualAttendanceData) return toast('Data laporan belum tersedia.');
+
+  const employee = annualAttendanceData.employees.find(e =>
+    String(e.id) === String(document.getElementById('annualEmployee')?.value)
+  );
+  if (!employee) return toast('Pilih karyawan terlebih dahulu.');
+
+  const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+  const rows = [
+    ['Laporan Absensi Tahunan', annualAttendanceData.year],
+    ['Karyawan', employee.name],
+    ['Kode', employee.code || ''],
+    [],
+    ['Bulan', 'Hari Kerja', 'Hadir', 'Persentase', 'Terlambat', 'Menit Terlambat']
+  ];
+
+  employee.months.forEach((m, i) => rows.push([
+    months[i], m.expected, m.present, m.percentage + '%', m.late, m.late_minutes
+  ]));
+
+  rows.push(['TOTAL', employee.total_expected, employee.total_present,
+    employee.percentage + '%', employee.late, employee.late_minutes]);
+
+  const csv = '\uFEFF' + rows.map(row =>
+    row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(';')
+  ).join('\r\n');
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'laporan-absensi-' + String(employee.name).replace(/[^a-z0-9]+/gi, '-') +
+    '-' + annualAttendanceData.year + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast('CSV laporan tahunan berhasil dibuat.');
+}
+
+function printAnnualAttendancePDF() {
+  if (!annualAttendanceData) return toast('Data laporan belum tersedia.');
+
+  const employee = annualAttendanceData.employees.find(e =>
+    String(e.id) === String(document.getElementById('annualEmployee')?.value)
+  );
+  if (!employee) return toast('Pilih karyawan terlebih dahulu.');
+
+  const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+  const rows = employee.months.map((m, i) =>
+    '<tr><td>' + months[i] + '</td><td>' + m.expected +
+    '</td><td>' + m.present + '</td><td>' + m.percentage +
+    '%</td><td>' + m.late + '</td><td>' + m.late_minutes + ' menit</td></tr>'
+  ).join('');
+
+  const bars = employee.months.map((m, i) =>
+    '<div class="bar"><div class="bararea"><div class="fill" style="height:' +
+    Math.max(2, Math.min(100, Number(m.percentage || 0))) +
+    '%"></div></div><small>' + months[i].slice(0, 3) +
+    '</small><small>' + m.percentage + '%</small></div>'
+  ).join('');
+
+  const w = window.open('', '_blank');
+  if (!w) return toast('Popup diblokir browser. Izinkan popup untuk mencetak PDF.');
+
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Laporan Absensi</title>' +
+    '<style>body{font:13px Arial,sans-serif;color:#222;padding:25px}h1{font-size:21px} .summary{display:flex;gap:25px;margin:20px 0}.summary div{border:1px solid #ddd;padding:12px;flex:1}.chart{display:flex;gap:8px;align-items:flex-end;height:190px;margin:20px 0}.bar{flex:1;text-align:center}.bararea{height:145px;border-bottom:1px solid #aaa;display:flex;align-items:flex-end;justify-content:center}.fill{width:65%;background:#3976c6}.bar small{display:block;font-size:9px;margin-top:4px}table{width:100%;border-collapse:collapse;margin-top:15px}th,td{border:1px solid #bbb;padding:7px;text-align:center}th{background:#eee}.note{font-size:10px;color:#555;margin-top:18px}@media print{body{padding:0}}</style></head><body>' +
+    '<h1>Laporan Absensi Tahunan ' + annualAttendanceData.year + '</h1>' +
+    '<p><b>Karyawan:</b> ' + esc(employee.name) + ' &nbsp; <b>Kode:</b> ' + esc(employee.code || '-') + '</p>' +
+    '<div class="summary"><div>Persentase Kehadiran<h2>' + employee.percentage + '%</h2></div>' +
+    '<div>Total Hadir<h2>' + employee.total_present + '</h2></div>' +
+    '<div>Hari Kerja<h2>' + employee.total_expected + '</h2></div>' +
+    '<div>Terlambat<h2>' + employee.late + ' kali</h2></div></div>' +
+    '<h3>Grafik Kehadiran Bulanan</h3><div class="chart">' + bars + '</div>' +
+    '<h3>Rincian Bulanan</h3><table><thead><tr><th>Bulan</th><th>Hari Kerja</th><th>Hadir</th><th>Persentase</th><th>Terlambat</th><th>Menit Terlambat</th></tr></thead><tbody>' +
+    rows + '</tbody><tfoot><tr><th>Total</th><th>' + employee.total_expected +
+    '</th><th>' + employee.total_present + '</th><th>' + employee.percentage +
+    '%</th><th>' + employee.late + '</th><th>' + employee.late_minutes +
+    ' menit</th></tr></tfoot></table>' +
+    '<p class="note">Hari kerja Senin–Jumat, tidak termasuk hari libur aktif dan cuti disetujui. Data dihitung sampai ' +
+    esc(annualAttendanceData.as_of) + '.</p><script>window.onload=function(){window.print()}<\/script></body></html>');
+  w.document.close();
+}
+
+document.addEventListener('change', e => {
+  if (e.target && e.target.id === 'annualEmployee') {
+    renderAnnualEmployee(e.target.value);
+  }
+});
 
 function attForm(title, body, url, method, extra) {
   let saving = false;
@@ -2444,7 +2668,7 @@ function getPosition(ok) {
 }
 
 function attAct(kind, id) {
-  const input = (label, name, type, value) => `<label>${label}<br><input class="input" name="${name}" type="${type}" value="${esc(value ?? '')}" ${name === 'clock_out' ? '' : 'required'} ${type === 'number' ? 'step="any"' : ''}></label>`;
+  const input = (label, name, type, value, required = true) => `<label>${label}<br><input class="input" name="${name}" type="${type}" value="${esc(value ?? '')}" ${required ? 'required' : ''} ${type === 'number' ? 'step="any"' : ''}></label>`;
   if (kind === 'clock') {
     (async () => {
       try {
@@ -2466,6 +2690,51 @@ function attAct(kind, id) {
     return attForm('Atur Shift', '<label>Karyawan<br>' + selectHtml('employee_id', state.employees.map(e => [e._id, e.id + ' - ' + e.name])) + '</label><label>Shift<br>'
       + selectHtml('shift_id', att.shifts.map(s => [s.id, s.name])) + '</label>', '/api/shift-assign', 'POST');
   }
+  if (kind === 'location-request') {
+    attForm('Ajukan Titik Lokasi Kerja',
+      input('Nama Lokasi', 'name', 'text') +
+      input('Latitude GPS', 'latitude', 'number') +
+      input('Longitude GPS', 'longitude', 'number') +
+      input('Alasan / Keterangan', 'reason', 'text', '', false),
+      '/api/location-requests', 'POST');
+
+    const fillGPS = () => {
+      const f = $('#appForm');
+      if (!f) return;
+      if (!navigator.geolocation) {
+        toast('Browser tidak mendukung GPS.');
+        return;
+      }
+      toast('Mengambil koordinat GPS...');
+      navigator.geolocation.getCurrentPosition(
+        c => {
+          const form = $('#appForm');
+          if (!form) return;
+          form.elements.latitude.value = c.coords.latitude.toFixed(7);
+          form.elements.longitude.value = c.coords.longitude.toFixed(7);
+          toast('Koordinat GPS berhasil diisi.');
+        },
+        e => {
+          const msg = e.code === 1
+            ? 'Izin lokasi ditolak. Izinkan akses lokasi pada browser.'
+            : e.code === 2
+              ? 'Lokasi tidak tersedia.'
+              : 'GPS gagal mendapatkan lokasi. Coba lagi.';
+          toast(msg);
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    };
+
+    fillGPS();
+    return;
+  }
+  if (kind === 'location-approve' || kind === 'location-reject') {
+    const status = kind === 'location-approve' ? 'Disetujui' : 'Ditolak';
+    return attForm('Keputusan Pengajuan Lokasi',
+      '<p>Apakah pengajuan titik lokasi ini akan ' + status.toLowerCase() + '?</p>',
+      '/api/location-requests/' + id, 'PUT', { status });
+  }
   if (kind === 'location') {
     const l = att.locations.find(x => String(x.id) === id) || {};
     attForm('Lokasi Kerja', input('Nama', 'name', 'text', l.name) + input('Latitude', 'latitude', 'number', l.latitude)
@@ -2479,15 +2748,70 @@ function attAct(kind, id) {
     return;
   }
   if (kind === 'correction') {
-    return attForm('Ajukan Koreksi', input('Tanggal', 'date', 'date') + input('Jam Masuk', 'clock_in', 'time') + input('Jam Pulang', 'clock_out', 'time') + input('Alasan', 'reason', 'text'), '/api/corrections', 'POST');
+    const body =
+      '<label>Jenis Pengajuan<br>' + selectHtml('type', [['Koreksi', 'Koreksi Absensi'], ['Dinas Luar Kota', 'Dinas Luar Kota']], 'Koreksi') + '</label>' +
+      input('Tanggal', 'date', 'date') +
+      '<div id="correctionEndDate" style="display:none">' + input('Tanggal Selesai', 'end_date', 'date', '', false) + '</div>' +
+      input('Jam Masuk', 'clock_in', 'time') +
+      input('Jam Pulang', 'clock_out', 'time', '', false) +
+      input('Alasan / Tujuan', 'reason', 'text');
+    attForm('Ajukan Koreksi / Dinas Luar Kota', body, '/api/corrections', 'POST');
+    const form = $('#appForm');
+    if (form) {
+      const type = form.elements.type;
+      const date = form.elements.date;
+      const endWrap = form.querySelector('#correctionEndDate');
+      const end = form.elements.end_date;
+      const clockOut = form.elements.clock_out;
+      const dateLabel = date.closest('label').firstChild;
+      const updateType = () => {
+        const duty = type.value === 'Dinas Luar Kota';
+        dateLabel.textContent = duty ? 'Tanggal Mulai' : 'Tanggal';
+        endWrap.style.display = duty ? '' : 'none';
+        end.required = duty;
+        clockOut.required = duty;
+      };
+      type.addEventListener('change', updateType);
+      updateType();
+    }
+    return;
   }
   if (kind === 'approve' || kind === 'reject') {
     const status = kind === 'approve' ? 'Disetujui' : 'Ditolak';
     return attForm('Koreksi Absensi', `<p>Tandai pengajuan sebagai ${status}?</p>`, '/api/corrections/' + id, 'PUT', { status });
   }
   if (kind === 'month') {
-    formModal('Pilih Bulan', '<input class="input" type="month" name="month" required>', 'Tampilkan', async f => {
-      try { await syncAttendance(f.month); closeModal(); render(); } catch (err) { toast(err.message); }
-    });
+    const currentPeriod = att.month || new Date().toISOString().slice(0, 7);
+    const [currentYear, currentMonth] = currentPeriod.split('-');
+
+    formModal('Pilih Bulan',
+      '<div class="form-grid">' +
+      '<label>Bulan<br><input class="input" type="number" name="month_number" min="1" max="12" step="1" value="' +
+      Number(currentMonth || 1) + '" required></label>' +
+      '<label>Tahun<br><input class="input" type="number" name="year" min="2000" max="2100" step="1" value="' +
+      Number(currentYear || new Date().getFullYear()) + '" required></label>' +
+      '</div>',
+      'Tampilkan',
+      async f => {
+        const monthNumber = Number(f.month_number);
+        const yearNumber = Number(f.year);
+
+        if (!Number.isInteger(monthNumber) || monthNumber < 1 || monthNumber > 12 ||
+            !Number.isInteger(yearNumber) || yearNumber < 2000 || yearNumber > 2100) {
+          return toast('Bulan atau tahun tidak valid.');
+        }
+
+        const period = yearNumber + '-' + String(monthNumber).padStart(2, '0');
+
+        try {
+          await syncAttendance(period);
+          closeModal();
+          render();
+          toast('Rekap absensi periode ' + period + ' berhasil ditampilkan.');
+        } catch (err) {
+          toast(err.message);
+        }
+      }
+    );
   }
 }

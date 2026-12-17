@@ -96,7 +96,7 @@ class LeaveController extends Controller
                 return [
                     'no' => $r->number, 'pk' => $r->id, 'emp' => $r->employee->code, 'type' => $r->type->name,
                     'start' => $r->start_date->toDateString(), 'end' => $r->end_date->toDateString(), 'days' => (int) $r->days,
-                    'reason' => $r->reason, 'requested' => $r->created_at->copy()->timezone(self::TZ)->toDateString(),
+                    'reason' => $r->reason, 'requested' => $r->created_at->copy()->timezone(self::TZ)->format('Y-m-d H:i:s'),
                     'status' => $r->status, 'note' => $r->decision_note,
                     'pendingLabel' => $r->status === 'Menunggu' ? $pending->first()?->label : null,
                     'canDecide' => $r->status === 'Menunggu' && $r->employee_id !== $me?->id

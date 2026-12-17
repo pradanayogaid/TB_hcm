@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrection;
 use App\Models\Employee;
+use App\Models\Holiday;
+use App\Models\LeaveRequest;
 use App\Models\Shift;
 use App\Models\WorkLocation;
+use App\Models\WorkLocationRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +40,152 @@ class AttendanceController extends Controller
             'corrections' => $scope(AttendanceCorrection::query())->latest('id')->limit(200)->get(),
             'shifts' => Shift::orderBy('id')->get(),
             'locations' => WorkLocation::orderBy('name')->get(),
+            'location_requests' => WorkLocationRequest::with('employee:id,code,name,manager_id')
+                ->when(! in_array($user->role, ['admin', 'hrd'], true),
+                    fn ($q) => $q->where('employee_id', $me?->id ?? 0))
+                ->latest('id')->limit(200)->get(),
+        ];
+    }
+
+    public function annualReport(Request $request)
+    {
+        $year = (int) ($request->validate([
+            'year' => ['required', 'integer', 'min:2000', 'max:2100'],
+        ])['year']);
+
+        $user = $request->user();
+        $me = Employee::where('user_id', $user->id)->first();
+        $all = in_array($user->role, ['admin', 'hrd', 'manajemen'], true);
+
+        $employees = Employee::query()
+            ->when(! $all, fn ($q) => $q->where(function ($q) use ($me) {
+                $q->where('id', $me?->id ?? 0)
+                    ->orWhere('manager_id', $me?->id ?? 0);
+            }))
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'join_date']);
+
+        $start = Carbon::create($year, 1, 1)->startOfDay();
+        $end = Carbon::create($year, 12, 31)->startOfDay();
+        $cutoff = $year === (int) now(self::TZ)->format('Y')
+            ? now(self::TZ)->startOfDay()
+            : $end->copy();
+
+        $employeeIds = $employees->pluck('id');
+
+        $holidays = Holiday::where('status', 'Aktif')
+            ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
+            ->pluck('date')
+            ->map(fn ($date) => Carbon::parse($date)->toDateString())
+            ->flip();
+
+        $leaveDays = [];
+        $leaves = LeaveRequest::with('type:id,calendar_days')
+            ->whereIn('employee_id', $employeeIds)
+            ->where('status', 'Disetujui')
+            ->whereDate('start_date', '<=', $end->toDateString())
+            ->whereDate('end_date', '>=', $start->toDateString())
+            ->get();
+
+        foreach ($leaves as $leave) {
+            $date = Carbon::parse($leave->start_date)->max($start)->startOfDay();
+            $last = Carbon::parse($leave->end_date)->min($end)->startOfDay();
+
+            while ($date->lte($last)) {
+                $key = $date->toDateString();
+
+                if ($date->lte($cutoff) && $date->isWeekday() && ! $holidays->has($key)) {
+                    $leaveDays[$leave->employee_id][$key] = true;
+                }
+
+                $date->addDay();
+            }
+        }
+
+        $attendanceRows = Attendance::whereIn('employee_id', $employeeIds)
+            ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
+            ->get(['employee_id', 'date', 'late_minutes', 'clock_in', 'clock_out']);
+
+        $attendanceByEmployee = [];
+        foreach ($attendanceRows as $row) {
+            $attendanceByEmployee[$row->employee_id][Carbon::parse($row->date)->toDateString()] = $row;
+        }
+
+        $result = [];
+        foreach ($employees as $employee) {
+            $joinDate = Carbon::parse($employee->join_date)->startOfDay();
+            $monthly = [];
+            $totalPresent = 0;
+            $totalExpected = 0;
+            $totalLate = 0;
+            $totalLateMinutes = 0;
+
+            for ($month = 1; $month <= 12; $month++) {
+                $monthStart = Carbon::create($year, $month, 1)->startOfDay();
+                $monthEnd = $monthStart->copy()->endOfMonth();
+                $monthCutoff = $monthEnd->min($cutoff);
+                $expected = 0;
+                $present = 0;
+                $late = 0;
+                $lateMinutes = 0;
+
+                if ($monthStart->lte($cutoff) && $monthEnd->gte($joinDate)) {
+                    $date = $monthStart->max($joinDate)->startOfDay();
+
+                    while ($date->lte($monthCutoff)) {
+                        $key = $date->toDateString();
+
+                        if ($date->isWeekday() && ! $holidays->has($key)
+                            && empty($leaveDays[$employee->id][$key])) {
+                            $expected++;
+                            $attendance = $attendanceByEmployee[$employee->id][$key] ?? null;
+
+                            if ($attendance) {
+                                $present++;
+                                if ((int) $attendance->late_minutes > 0) {
+                                    $late++;
+                                    $lateMinutes += (int) $attendance->late_minutes;
+                                }
+                            }
+                        }
+
+                        $date->addDay();
+                    }
+                }
+
+                $monthly[] = [
+                    'month' => $month,
+                    'expected' => $expected,
+                    'present' => $present,
+                    'percentage' => $expected ? round($present / $expected * 100, 2) : 0,
+                    'late' => $late,
+                    'late_minutes' => $lateMinutes,
+                ];
+
+                $totalExpected += $expected;
+                $totalPresent += $present;
+                $totalLate += $late;
+                $totalLateMinutes += $lateMinutes;
+            }
+
+            $result[] = [
+                'id' => $employee->id,
+                'code' => $employee->code,
+                'name' => $employee->name,
+                'join_date' => $employee->join_date,
+                'months' => $monthly,
+                'total_expected' => $totalExpected,
+                'total_present' => $totalPresent,
+                'percentage' => $totalExpected ? round($totalPresent / $totalExpected * 100, 2) : 0,
+                'late' => $totalLate,
+                'late_minutes' => $totalLateMinutes,
+            ];
+        }
+
+        return [
+            'year' => $year,
+            'as_of' => $cutoff->toDateString(),
+            'employees' => $result,
         ];
     }
 
@@ -82,13 +231,33 @@ class AttendanceController extends Controller
 
     public function storeCorrection(Request $request)
     {
+        $type = $request->input('type', 'Koreksi');
+        $isDinas = $type === 'Dinas Luar Kota';
         $data = $request->validate([
-            'date' => ['required', 'date', 'before_or_equal:'.now(self::TZ)->toDateString()],
+            'type' => ['sometimes', Rule::in(['Koreksi', 'Dinas Luar Kota'])],
+            'date' => $isDinas
+                ? ['required', 'date']
+                : ['required', 'date', 'before_or_equal:'.now(self::TZ)->toDateString()],
+            'end_date' => [$isDinas ? 'required' : 'nullable', 'date', 'after_or_equal:date'],
             'clock_in' => ['required', 'date_format:H:i'],
-            'clock_out' => ['nullable', 'date_format:H:i'],
+            'clock_out' => [$isDinas ? 'required' : 'nullable', 'date_format:H:i'],
             'reason' => ['required', 'string', 'max:500'],
         ]);
-        AttendanceCorrection::create($data + ['employee_id' => $this->me($request)->id]);
+
+        $employee = $this->me($request);
+        if ($isDinas) {
+            $this->assertDinasRangeAvailable($employee, $data['date'], $data['end_date']);
+        }
+
+        AttendanceCorrection::create([
+            'employee_id' => $employee->id,
+            'type' => $type,
+            'date' => $data['date'],
+            'end_date' => $isDinas ? $data['end_date'] : null,
+            'clock_in' => $data['clock_in'],
+            'clock_out' => $data['clock_out'] ?? null,
+            'reason' => $data['reason'],
+        ]);
 
         return response()->noContent(201);
     }
@@ -105,16 +274,62 @@ class AttendanceController extends Controller
 
         DB::transaction(function () use ($correction, $employee, $status, $user) {
             $correction->update(['status' => $status, 'decided_by' => $user->id]);
-            if ($status === 'Disetujui') {
-                $shift = Shift::find($employee->shift_id) ?? Shift::orderBy('id')->first();
-                Attendance::updateOrCreate(
-                    ['employee_id' => $employee->id, 'date' => substr($correction->date, 0, 10)],
-                    ['clock_in' => $correction->clock_in, 'clock_out' => $correction->clock_out, 'late_minutes' => $this->late($shift, $correction->clock_in)]
-                );
+            if ($status !== 'Disetujui') {
+                return;
             }
+
+            $shift = Shift::find($employee->shift_id) ?? Shift::orderBy('id')->first();
+
+            if (($correction->type ?? 'Koreksi') === 'Dinas Luar Kota') {
+                $endDate = $correction->end_date ?: $correction->date;
+                $this->assertDinasRangeAvailable($employee, $correction->date, $endDate, $correction->id);
+
+                $date = Carbon::parse($correction->date);
+                $lastDate = Carbon::parse($endDate);
+                while ($date->lte($lastDate)) {
+                    Attendance::create([
+                        'employee_id' => $employee->id,
+                        'date' => $date->toDateString(),
+                        'clock_in' => $correction->clock_in,
+                        'clock_out' => $correction->clock_out,
+                        'late_minutes' => $this->late($shift, $correction->clock_in),
+                        'location_name' => 'Dinas Luar Kota',
+                    ]);
+                    $date->addDay();
+                }
+                return;
+            }
+
+            // Perilaku koreksi satu tanggal tetap seperti sebelumnya.
+            Attendance::updateOrCreate(
+                ['employee_id' => $employee->id, 'date' => substr($correction->date, 0, 10)],
+                ['clock_in' => $correction->clock_in, 'clock_out' => $correction->clock_out, 'late_minutes' => $this->late($shift, $correction->clock_in)]
+            );
         });
 
         return response()->noContent();
+    }
+
+    private function assertDinasRangeAvailable(Employee $employee, string $start, string $end, ?int $ignoreCorrectionId = null): void
+    {
+        $hasAttendance = Attendance::where('employee_id', $employee->id)
+            ->whereBetween('date', [$start, $end])
+            ->exists();
+        abort_if($hasAttendance, 422, 'Rentang tanggal dinas berbenturan dengan absensi yang sudah tercatat.');
+
+        $overlap = AttendanceCorrection::where('employee_id', $employee->id)
+            ->where('status', 'Menunggu')
+            ->when($ignoreCorrectionId, fn ($q) => $q->where('id', '!=', $ignoreCorrectionId))
+            ->where(function ($q) use ($start, $end) {
+                $q->whereBetween('date', [$start, $end])
+                    ->orWhere(function ($q) use ($start, $end) {
+                        $q->whereNotNull('end_date')
+                            ->where('date', '<=', $end)
+                            ->where('end_date', '>=', $start);
+                    });
+            })
+            ->exists();
+        abort_if($overlap, 422, 'Rentang tanggal dinas berbenturan dengan pengajuan koreksi atau dinas yang masih menunggu.');
     }
 
     public function saveShift(Request $request, ?Shift $shift = null)
@@ -126,6 +341,57 @@ class AttendanceController extends Controller
             'tolerance' => ['required', 'integer', 'between:0,240'],
         ]);
         $shift ? $shift->update($data) : Shift::create($data);
+
+        return response()->noContent();
+    }
+
+    public function storeLocationRequest(Request $request)
+    {
+        $employee = $this->me($request);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        WorkLocationRequest::create([
+            ...$data,
+            'employee_id' => $employee->id,
+            'status' => 'Menunggu',
+        ]);
+
+        return response()->noContent(201);
+    }
+
+    public function decideLocationRequest(Request $request, WorkLocationRequest $locationRequest)
+    {
+        $status = $request->validate([
+            'status' => ['required', Rule::in(['Disetujui', 'Ditolak'])],
+        ])['status'];
+
+        $user = $request->user();
+        abort_unless(in_array($user->role, ['admin', 'hrd'], true), 403,
+            'Hanya Admin atau HRD yang dapat memutuskan pengajuan lokasi.');
+        abort_if($locationRequest->status !== 'Menunggu', 422, 'Pengajuan sudah diputuskan.');
+
+        DB::transaction(function () use ($locationRequest, $status, $user) {
+            if ($status === 'Disetujui') {
+                WorkLocation::create([
+                    'name' => $locationRequest->name,
+                    'latitude' => $locationRequest->latitude,
+                    'longitude' => $locationRequest->longitude,
+                    'radius' => 100,
+                    'status' => 'Aktif',
+                ]);
+            }
+
+            $locationRequest->update([
+                'status' => $status,
+                'decided_by' => $user->id,
+                'decided_at' => now(),
+            ]);
+        });
 
         return response()->noContent();
     }

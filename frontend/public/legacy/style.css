@@ -2222,3 +2222,79 @@ html, body {
     margin-left: 66px;
   }
 }
+
+
+/* SIDEBAR DESKTOP: TUTUP PENUH KE KIRI DAN BUKA KEMBALI */
+@media (min-width: 901px) {
+  .app > .sidebar.collapsed {
+    width: 0 !important;
+    min-width: 0 !important;
+    flex-basis: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    border: 0 !important;
+    transform: translateX(-100%);
+    overflow: hidden !important;
+    pointer-events: none;
+  }
+
+  .app:has(> .sidebar.collapsed) > .workspace {
+    margin-left: 0 !important;
+    width: 100%;
+  }
+
+  .app:has(> .sidebar.collapsed) #openMenu {
+    display: inline-flex !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+}
+
+/* SIDEBAR RINGKAS: LOGO TETAP TERLIHAT */
+@media (min-width: 901px) {
+  .app > .sidebar.collapsed {
+    width: 76px !important;
+    min-width: 76px !important;
+    flex-basis: 76px !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    transform: none !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    pointer-events: auto !important;
+  }
+
+  .app:has(> .sidebar.collapsed) > .workspace {
+    margin-left: 76px !important;
+  }
+
+  .sidebar.collapsed .brand {
+    min-height: 58px;
+    height: auto;
+    padding: 10px 6px !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .sidebar.collapsed .brand img {
+    display: block !important;
+    width: 54px !important;
+    max-width: 100%;
+    height: auto !important;
+    max-height: 38px;
+    object-fit: contain !important;
+    object-position: center !important;
+  }
+
+  .sidebar.collapsed .hcm-brand-label {
+    display: none !important;
+  }
+
+  .sidebar.collapsed #collapseBtn {
+    display: inline-flex !important;
+    transform: rotate(180deg);
+  }
+}
