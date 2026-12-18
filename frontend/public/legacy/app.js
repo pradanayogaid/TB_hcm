@@ -445,7 +445,8 @@ const GROUPS = [
     ['attendance-schedule', 'Jadwal & Shift', 'calendar'],
     ['attendance-location', 'Lokasi Kerja', 'map-pin'],
     ['attendance-correction', 'Koreksi Absensi', 'edit'],
-    ['attendance-recap', 'Rekap Absensi', 'list']
+    ['attendance-recap', 'Rekap Absensi', 'list'],
+    ['performance-analysis', 'Analisis Performa Kerja', 'chart']
   ] },
   { id: 'leave', label: 'LEAVE MANAGEMENT', icon: 'calendar', items: [
     ['leave-requests', 'Pengajuan Cuti & Izin', 'calendar'],
@@ -2908,3 +2909,140 @@ function attAct(kind, id) {
     );
   }
 }
+
+
+// HCM-07 PERFORMANCE ANALYSIS
+(function () {
+  let cache = null;
+  let loading = false;
+  let loadError = '';
+
+  async function loadPerformanceData() {
+    if (loading || cache) return;
+    loading = true;
+    loadError = '';
+
+    try {
+      const year = new Date().getFullYear();
+      const [attendance, overtime] = await Promise.all([
+        window.api('/api/attendance/annual?year=' + year),
+        window.api('/api/overtime/recap')
+      ]);
+
+      if (!attendance || !Array.isArray(attendance.employees)) {
+        throw new Error('Format laporan absensi tahunan tidak sesuai.');
+      }
+      if (!overtime || !Array.isArray(overtime.rows)) {
+        throw new Error('Format rekap lembur tidak sesuai.');
+      }
+
+      cache = { attendance, overtime };
+    } catch (e) {
+      loadError = e && e.message ? e.message : 'Gagal memuat analisis performa.';
+    } finally {
+      loading = false;
+      render();
+    }
+  }
+
+  LIST_BUILDERS['performance-analysis'] = function () {
+    if (!cache && !loading && !loadError) {
+      loadPerformanceData();
+    }
+
+    if (loading) {
+      return {
+        title: 'Analisis Performa Kerja',
+        sub: 'Mengambil data absensi dan lembur dari server.',
+        cols: ['Status'],
+        rows: [['Memuat data...']]
+      };
+    }
+
+    if (loadError) {
+      return {
+        title: 'Analisis Performa Kerja',
+        sub: 'Data belum berhasil dimuat.',
+        cols: ['Informasi'],
+        rows: [[esc(loadError)]],
+        actions: '<button class="btn primary" data-action="hcm07-retry">Coba Lagi</button>'
+      };
+    }
+
+    if (!cache) {
+      return {
+        title: 'Analisis Performa Kerja',
+        sub: 'Menyiapkan analisis.',
+        cols: ['Status'],
+        rows: [['Menunggu data...']]
+      };
+    }
+
+    const overtimeByCode = {};
+    const overtimeById = {};
+
+    cache.overtime.rows.forEach(row => {
+      overtimeByCode[String(row.code || '')] = row;
+      overtimeById[String(row.employee_id || '')] = row;
+    });
+
+    const rows = cache.attendance.employees.map(item => {
+      const employee = item.employee || item;
+      const code = String(employee.code || item.code || '');
+      const id = String(employee.id || item.employee_id || '');
+      const ot = overtimeByCode[code] || overtimeById[id] || {};
+
+      return [
+        '<b>' + esc(employee.name || item.name || code || '—') + '</b>',
+        esc(code || '—'),
+        Number(item.total_present || 0),
+        Number(item.percentage || 0).toFixed(1) + '%',
+        Number(item.late || 0),
+        Number(item.late_minutes || 0) + ' menit',
+        Number(ot.hours || 0) + ' jam',
+        Number(ot.total || 0)
+      ];
+    });
+
+    return {
+      title: 'Analisis Performa Kerja',
+      sub: 'Tahun ' + cache.attendance.year +
+        ' · Lembur disetujui periode ' + cache.overtime.month,
+      actions: '<span class="muted">Sumber: API Absensi &amp; Lembur</span>',
+      panelSub: 'Data absensi tahunan dan lembur yang disetujui dari server.',
+      cols: [
+        'Karyawan', 'Kode', 'Hadir', 'Kehadiran',
+        'Terlambat', 'Menit Terlambat',
+        'Lembur Disetujui', 'Pengajuan Lembur'
+      ],
+      rows,
+      stats: [
+        {
+          label: 'Karyawan',
+          value: rows.length,
+          sub: 'dianalisis'
+        },
+        {
+          label: 'Total Jam Lembur',
+          value: Number(cache.overtime.total_hours || 0),
+          sub: 'jam disetujui'
+        }
+      ],
+      note: 'Analisis menggunakan data absensi tahunan dan lembur disetujui. ' +
+        'Belum ada perhitungan otomatis potongan keterlambatan atau bonus lembur.'
+    };
+  };
+
+  const oldHandleAction = window.handleAction;
+  if (typeof oldHandleAction === 'function') {
+    window.handleAction = function (action) {
+      if (action === 'hcm07-retry') {
+        cache = null;
+        loadError = '';
+        loadPerformanceData();
+        return;
+      }
+      return oldHandleAction.apply(this, arguments);
+    };
+  }
+})();

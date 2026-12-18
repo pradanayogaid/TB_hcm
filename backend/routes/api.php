@@ -73,3 +73,5 @@ require __DIR__.'/api_hradmin.php';
 
 require __DIR__.'/api_workforce.php';
 require __DIR__.'/api_recruitment.php';
+
+require __DIR__.'/api_hcm07.php';
