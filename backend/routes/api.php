@@ -13,6 +13,7 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,
 
 Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
+    Route::get('/contract-reminders', [\App\Http\Controllers\ContractReminderController::class, 'index']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/attendance', [AttendanceController::class, 'index']);
@@ -22,13 +23,13 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::post('/corrections', [AttendanceController::class, 'storeCorrection']);
     Route::put('/corrections/{correction}', [AttendanceController::class, 'decide']);
 
-    Route::middleware('role:admin,hrd,manajemen')->group(function () {
+    Route::middleware('role:admin,hrd,finance,manajemen')->group(function () {
         Route::get('/employees', [EmployeeController::class, 'index']);
         Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
         Route::get('/organization', [OrganizationController::class, 'index']);
     });
 
-    Route::middleware('role:admin')->group(function () {
+    Route::middleware('role:admin,hrd')->group(function () {
         Route::get('/accounts', [AccountController::class, 'index']);
         Route::post('/accounts', [AccountController::class, 'store']);
         Route::put('/accounts/{user}', [AccountController::class, 'update']);

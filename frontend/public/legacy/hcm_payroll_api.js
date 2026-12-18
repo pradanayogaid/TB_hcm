@@ -125,8 +125,12 @@
         state.batches[name] = {
           ...(state.batches[name] || {}),
           pk: batch.id,
+          periodName: name,
           status: batch.status,
           journal: batch.posting_status,
+          approvalProgress: Array.isArray(batch.approval_progress) ? batch.approval_progress : [],
+          pendingApproval: batch.pending_approval || null,
+          canDecide: batch.can_decide === true,
           rows,
           paid,
           allocation: []
@@ -236,16 +240,33 @@
     const batch = state.batches[payPeriod];
 
     if (cmd === 'approvepay') {
-      if (!batch || batch.status !== 'Direview' || !batch.pk) {
-        return toast('Batch belum tersedia atau belum tersinkron.');
+      const target = id
+        ? Object.values(state.batches || {}).find(
+            item => String(item.pk) === String(id)
+          )
+        : batch;
+
+      if (
+        !target ||
+        target.status !== 'Direview' ||
+        !target.pk ||
+        target.canDecide !== true
+      ) {
+        return toast('Batch ini belum menunggu persetujuan Anda.');
       }
+
+      const targetPeriod = target.periodName || payPeriod;
+      const total = Object.values(target.rows || {}).reduce(
+        (sum, row) => sum + Number(row.net || 0),
+        0
+      );
 
       return formModal(
         'Approval Payroll',
-        `<p>Periode ${esc(payPeriod)} · ${FMT(Object.values(batch.rows).reduce((sum, row) => sum + Number(row.net || 0), 0))} netto.</p>${fld('Konfirmasi review', '<input type="checkbox" required>')}`,
+        `<p>Periode ${esc(targetPeriod)} · Tahap ${esc(target.pendingApproval || 'Persetujuan')} · ${FMT(total)} netto.</p>${fld('Konfirmasi review', '<input type="checkbox" required>')}`,
         'Setujui',
         () => run(
-          () => send('PUT', `/api/payroll-batches/${batch.pk}/decision`, { approve: true }),
+          () => send('PUT', `/api/payroll-batches/${target.pk}/decision`, { approve: true }),
           'Persetujuan payroll berhasil dicatat.'
         )
       );

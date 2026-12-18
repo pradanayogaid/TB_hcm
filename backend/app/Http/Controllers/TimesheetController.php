@@ -61,6 +61,19 @@ class TimesheetController extends Controller
         $tsIds = $this->visibleIds($request, $me, ['admin', 'hrd', 'manajemen']);
         $otIds = $this->visibleIds($request, $me, ['admin', 'hrd', 'manajemen', 'finance']);
 
+        // Project Manager dapat melihat timesheet karyawan pada proyek yang dikelolanya.
+        if ($tsIds !== null && $me) {
+            $managedProjects = Project::where('manager_id', $me->id)->pluck('code');
+
+            if ($managedProjects->isNotEmpty()) {
+                $projectEmployeeIds = Timesheet::whereIn('project', $managedProjects)
+                    ->distinct()
+                    ->pluck('employee_id');
+
+                $tsIds = $tsIds->merge($projectEmployeeIds)->unique()->values();
+            }
+        }
+
         $tsBase = Timesheet::query()->where('status', '!=', 'Dibatalkan')
             ->when($tsIds, fn ($q) => $q->whereIn('employee_id', $tsIds));
         $skipped = (clone $tsBase)->where(fn ($q) => $q->whereNull('project')->orWhereNotIn('project', $codes))->count();

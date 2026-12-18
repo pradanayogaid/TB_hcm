@@ -12,18 +12,72 @@ use Illuminate\Http\Request;
 
 class PayrollBatchController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, ApprovalService $approvals)
     {
         $query = PayrollBatch::with([
             'period:id,name,year,month,status',
             'creator:id,name',
+            'approvalSteps',
         ])->withCount('allocations')->latest();
 
         if ($request->filled('period_id')) {
             $query->where('payroll_period_id', $request->integer('period_id'));
         }
 
-        return $query->limit(100)->get();
+        $user = $request->user();
+
+        $meId = Employee::where('user_id', $user->id)->value('id');
+
+        return $query->limit(100)->get()->map(function ($batch) use (
+            $user,
+            $approvals,
+            $meId
+        ) {
+            $requester = Employee::where(
+                'user_id',
+                $batch->creator?->id
+            )->first();
+
+            $steps = $batch->approvalSteps
+                ->sortBy('level')
+                ->values();
+
+            $pending = $steps
+                ->where('status', 'Menunggu')
+                ->values();
+
+            $actionable = $requester
+                ? $approvals->actionable(
+                    $pending,
+                    $user,
+                    $meId,
+                    $requester,
+                    $batch
+                )
+                : null;
+
+            $batch->setAttribute(
+                'approval_progress',
+                $steps->map(fn ($step) => [
+                    'level' => $step->level,
+                    'label' => $step->label,
+                    'status' => $step->status,
+                    'decided_at' => $step->decided_at,
+                ])->values()
+            );
+
+            $batch->setAttribute(
+                'pending_approval',
+                $pending->first()?->label
+            );
+
+            $batch->setAttribute(
+                'can_decide',
+                $actionable !== null && $batch->status === 'Direview'
+            );
+
+            return $batch;
+        });
     }
 
     public function show(PayrollBatch $batch)
@@ -62,23 +116,45 @@ class PayrollBatchController extends Controller
             'note' => ['nullable', 'string', 'max:300'],
         ]);
 
-        return DB::transaction(function () use ($request, $batch, $approvals, $data) {
+        return DB::transaction(function () use (
+            $request,
+            $batch,
+            $approvals,
+            $data
+        ) {
             $batch = PayrollBatch::whereKey($batch->id)
-                ->lockForUpdate()->firstOrFail();
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            abort_unless($batch->status === 'Direview',
-                422, 'Batch tidak sedang menunggu persetujuan.');
-
-
+            abort_unless(
+                $batch->status === 'Direview',
+                422,
+                'Batch tidak sedang menunggu persetujuan.'
+            );
 
             $creator = $batch->creator;
-            abort_unless($creator, 422, 'Data pembuat batch tidak ditemukan.');
 
-            $requester = Employee::where('user_id', $creator->id)->first();
-            abort_unless($requester, 422,
-                'Pembuat batch tidak terhubung dengan data karyawan.');
+            abort_unless(
+                $creator,
+                422,
+                'Data pembuat batch tidak ditemukan.'
+            );
 
-            $meId = Employee::where('user_id', $request->user()->id)->value('id');
+            $requester = Employee::where(
+                'user_id',
+                $creator->id
+            )->first();
+
+            abort_unless(
+                $requester,
+                422,
+                'Pembuat batch tidak terhubung dengan data karyawan.'
+            );
+
+            $meId = Employee::where(
+                'user_id',
+                $request->user()->id
+            )->value('id');
 
             $result = $approvals->decide(
                 $batch,
@@ -97,10 +173,18 @@ class PayrollBatchController extends Controller
                     'status' => 'Disetujui',
                     'approved_at' => now(),
                 ]);
-                $batch->period()->update(['status' => 'Disetujui']);
+
+                $batch->period()->update([
+                    'status' => 'Disetujui',
+                ]);
             } elseif ($result === 'rejected') {
-                $batch->update(['status' => 'Ditolak']);
-                $batch->period()->update(['status' => 'Ditolak']);
+                $batch->update([
+                    'status' => 'Ditolak',
+                ]);
+
+                $batch->period()->update([
+                    'status' => 'Ditolak',
+                ]);
             }
 
             $batch->events()->create([
@@ -122,26 +206,38 @@ class PayrollBatchController extends Controller
                         ? 'Payroll batch ditolak.'
                         : 'Persetujuan tahap ini berhasil dicatat.'),
                 'result' => $result,
-                'batch' => $batch->fresh()->load('approvalSteps', 'events'),
+                'batch' => $batch->fresh()->load(
+                    'approvalSteps',
+                    'events'
+                ),
             ];
         });
     }
-
 
     public function postMock(Request $request, PayrollBatch $batch)
     {
         return DB::transaction(function () use ($request, $batch) {
             $batch = PayrollBatch::whereKey($batch->id)
-                ->lockForUpdate()->firstOrFail();
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            abort_unless($batch->status === 'Disetujui',
-                422, 'Batch harus disetujui seluruh tahap sebelum posting.');
+            abort_unless(
+                $batch->status === 'Disetujui',
+                422,
+                'Batch harus disetujui seluruh tahap sebelum posting.'
+            );
 
-            abort_unless($batch->posting_status === 'Belum dikirim',
-                422, 'Posting batch sudah pernah diproses.');
+            abort_unless(
+                $batch->posting_status === 'Belum dikirim',
+                422,
+                'Posting batch sudah pernah diproses.'
+            );
 
             $reference = 'MOCK-PAY-'.$batch->period->year.'-'.str_pad(
-                (string) $batch->period->month, 2, '0', STR_PAD_LEFT
+                (string) $batch->period->month,
+                2,
+                '0',
+                STR_PAD_LEFT
             );
 
             $batch->update([
@@ -166,5 +262,4 @@ class PayrollBatchController extends Controller
             ];
         });
     }
-
 }

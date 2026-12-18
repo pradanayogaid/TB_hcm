@@ -39,6 +39,20 @@ function daysLeft(iso) {
   if (isNaN(b)) return null;
   return Math.round((b - a) / 86400000);
 }
+
+// HCM-11: hitung sisa kontrak berdasarkan tanggal lokal perangkat.
+function contractReminderDaysLeft(iso) {
+  if (!iso || iso === '-') return null;
+  const match = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+
+  if (isNaN(end) || new Date(end).toISOString().slice(0, 10) !== iso) return null;
+  return Math.round((end - today) / 86400000);
+}
 function initials(name) {
   return String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] ? w[0].toUpperCase() : '').join('');
 }
@@ -505,14 +519,14 @@ const GROUPS = [
 if (['admin', 'hrd'].includes(window.userRole)) {
   GROUPS.find(g => g.id === 'settings').items.push(['audit-log', 'Audit Log', 'history']);
 }
-if (window.userRole === 'admin') {
+if (['admin', 'hrd'].includes(window.userRole)) {
   GROUPS.find(g => g.id === 'settings').items.push(['accounts', 'Akun & Hak Akses', 'users']);
 }
 GROUPS.splice(GROUPS.findIndex(g=>g.id==='timesheet'),0,{id:'workforce',label:'PROJECT WORKFORCE',icon:'briefcase',items:[['workforce-requests','Kebutuhan Personel','clipboard'],['workforce-assignments','Penugasan Personel','briefcase'],['workforce-availability','Ketersediaan Personel','users'],['workforce-calendar','Kalender Penugasan','calendar'],['workforce-history','Riwayat Penugasan','history']]});
 GROUPS.splice(GROUPS.findIndex(g=>g.id==='payroll'),0,{id:'competency',label:'COMPETENCY & CERTIFICATION',icon:'shield',items:[['skill-matrix','Skill Matrix','chart'],['competency-register','Kompetensi Karyawan','users'],['certification-register','Register Sertifikasi','file'],['certification-expiry','Masa Berlaku Sertifikasi','clock'],['training-history','Riwayat Pelatihan','history']]});
 const addMenu=(g,...items)=>GROUPS.find(x=>x.id===g).items.push(...items);
 addMenu('timesheet',['timesheet-project','Timesheet Proyek','briefcase'],['timesheet-production','Timesheet Produksi','building'],['overtime-approval','Persetujuan Lembur','check']);
-addMenu('payroll',['salary-master','Gaji Karyawan','wallet'],['labor-allocation','Alokasi Biaya Tenaga Kerja','chart'],['payroll-batch','Approval & Integrasi Payroll','check']);
+addMenu('payroll',['salary-master','Gaji Karyawan','wallet'],['labor-allocation','Alokasi Biaya Tenaga Kerja','chart'],['payroll-batch','Approval & Integrasi Payroll','check'],['payroll-batch-approval','Approval Payroll Batch','check']);
 addMenu('hradmin',['assignment-letters','Surat Penugasan','file']);
 addMenu('reports',['report-manhour','Laporan Man-hour','clock'],['report-utilization','Ketersediaan & Utilisasi','chart'],['report-labor','Biaya Tenaga Kerja Proyek','wallet']);
 addMenu('settings',['settings-payroll','Konfigurasi Payroll','calculator'],['settings-roles','Hak Akses (Konsep)','shield'],['integration-status','Integrasi ERP','git-branch']);
@@ -721,6 +735,16 @@ function render() {
 }
 
 /* ------------------------------------------------------------- dashboard */
+async function syncContractReminders() {
+  try {
+    const rows = await window.api('/api/contract-reminders');
+    window.contractReminders = Array.isArray(rows) ? rows : [];
+  } catch (err) {
+    window.contractReminders = [];
+    throw err;
+  }
+}
+
 function pendingList(limit) {
   const items = [];
   state.leaves.filter(l => l.status === 'Menunggu').forEach(l => items.push({ icon: 'calendar', title: 'Pengajuan ' + l.type, meta: emp(l.emp).name + ' · ' + l.days + ' hari', page: 'leave-requests', color: 'orange' }));
@@ -728,6 +752,29 @@ function pendingList(limit) {
   state.corrections.filter(c => c.status === 'Menunggu').forEach(c => items.push({ icon: 'edit', title: 'Koreksi Absensi', meta: emp(c.emp).name + ' · ' + c.type, page: 'attendance-correction', color: 'orange' }));
   state.timesheets.filter(t => t.status === 'Menunggu').forEach(t => items.push({ icon: 'clipboard', title: 'Timesheet Baru', meta: emp(t.emp).name + ' · ' + t.hours + ' jam', page: 'timesheet-approval', color: 'purple' }));
   state.adjustments.filter(a => a.status === 'Menunggu').forEach(a => items.push({ icon: 'sliders', title: 'Penyesuaian Gaji', meta: emp(a.emp).name + ' · ' + FMT(a.amount), page: 'salary-approval', color: 'orange' }));
+
+  // Pengingat kontrak dari server untuk seluruh role; fallback untuk demo offline.
+  const contractRows = Array.isArray(window.contractReminders)
+    ? window.contractReminders.map(e => ({
+        employee: e,
+        days: Number(e.days_remaining)
+      }))
+    : state.employees.map(e => ({
+        employee: e,
+        days: contractReminderDaysLeft(e.contractEnd)
+      }));
+
+  contractRows
+    .filter(x => Number.isInteger(x.days) && x.days >= 0 && x.days <= 6)
+    .sort((a, b) => a.days - b.days)
+    .forEach(x => items.push({
+      icon: 'file',
+      title: 'Kontrak segera berakhir',
+      meta: x.employee.name + ' · ' + (x.days === 0 ? 'Berakhir hari ini' : 'Sisa ' + x.days + ' hari'),
+      page: 'employee-directory',
+      color: 'orange'
+    }));
+
   return items.slice(0, limit || items.length);
 }
 function dashboard() {
@@ -1173,13 +1220,19 @@ Object.assign(LIST_BUILDERS, {
   }),
   'employee-directory': () => ({
     title: 'Direktori Karyawan', sub: 'Profil, kontrak, dokumen, dan riwayat kerja karyawan dalam satu direktori.',
-    cols: ['Karyawan', 'Departemen', 'Jabatan', 'Tipe', 'Bergabung', 'Status', 'Aksi'],
+    cols: ['Karyawan', 'Departemen', 'Jabatan', 'Tipe', 'Bergabung', 'Status', 'Pengingat Kontrak', ...(canManageEmployees() ? ['Rekening Bank'] : []), 'Aksi'],
     extraToolbar: `<select id="employeeTypeFilter" class="input" style="max-width:160px">
       ${['Semua', 'Tetap', 'Kontrak', 'Magang'].map(v => `<option value="${v}" ${employeeDirectoryType === v ? 'selected' : ''}>${v === 'Semua' ? 'Semua Tipe' : v}</option>`).join('')}
     </select>`,
     rows: state.employees
       .filter(e => employeeDirectoryType === 'Semua' || e.type === employeeDirectoryType)
-      .map(e => [avatarCell(e), esc(e.dept), esc(e.position), badge(e.type), fmtDate(e.join), badge(e.status), detailBtn('employee', e.id)]),
+      .map(e => {
+       const d = contractReminderDaysLeft(e.contractEnd);
+       const warning = d !== null && d >= 0 && d <= 6
+         ? badge(d === 0 ? 'Berakhir hari ini' : 'H-' + d, 'orange')
+         : '—';
+       return [avatarCell(e), esc(e.dept), esc(e.position), badge(e.type), fmtDate(e.join), badge(e.status), warning, ...(canManageEmployees() ? [esc(e.bank || '—')] : []), detailBtn('employee', e.id)];
+     }),
     add: { kind: 'employee', label: 'Tambah Karyawan' },
     stats: [
       { label: 'Total', value: state.employees.length, sub: 'karyawan' },
@@ -2278,7 +2331,17 @@ function init() {
   updateThemeBtn();
   nav();
   render();
-  Promise.all([syncEmployees(), syncOrganization()]).then(render).catch(err => toast('Data karyawan masih demo: ' + err.message));
+
+  // Pengingat kontrak selalu menggunakan data server, bukan data demo.
+  window.contractReminders = [];
+  Promise.all([
+    syncEmployees(),
+    syncOrganization()
+  ]).then(render).catch(err => toast('Data karyawan gagal diperbarui: ' + err.message));
+
+  syncContractReminders().catch(err =>
+    toast('Pengingat kontrak gagal diperbarui: ' + err.message)
+  );
 
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-action]');
@@ -2311,7 +2374,16 @@ function init() {
       sidebar.classList.toggle('open');
     }
   });
-  const notifBtn = $('#notifBtn'); if (notifBtn) notifBtn.addEventListener('click', () => act('notifications'));
+  const notifBtn = $('#notifBtn');
+  if (notifBtn) notifBtn.addEventListener('click', async () => {
+    try {
+      await syncContractReminders();
+    } catch (err) {
+      toast('Pengingat kontrak tidak dapat diperbarui: ' + err.message);
+      return;
+    }
+    act('notifications');
+  });
   const logoutBtn = $('#logoutBtn');
   if (logoutBtn) logoutBtn.addEventListener('click', () => modal('Demo Keluar', `<p style="line-height:1.7">Anda menggunakan demo offline HCM TekBer. Tidak ada sesi atau autentikasi nyata pada demo ini.</p><div class="notice warning" style="margin-top:14px">Data yang Anda tambahkan tersimpan hanya di browser ini (localStorage).</div>`, `<button class="btn" data-action="reset-demo">${icon('history')}Reset Data Demo</button>`));
 

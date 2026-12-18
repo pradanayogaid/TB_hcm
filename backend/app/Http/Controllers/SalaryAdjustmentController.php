@@ -91,7 +91,7 @@ class SalaryAdjustmentController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $this->assertEditable($period);
+            $this->assertApprovalAllowed($period);
 
             $lockedAdjustment = SalaryAdjustment::whereKey($adjustment->id)
                 ->lockForUpdate()
@@ -128,6 +128,15 @@ class SalaryAdjustmentController extends Controller
     }
 
     // setelah ada pembayaran terkonfirmasi, hitungan periode terkunci
+    private function assertApprovalAllowed(PayrollPeriod $period): void
+    {
+        abort_unless(
+            in_array($period->status, ['Draft', 'Dihitung'], true),
+            422,
+            'Approval penyesuaian hanya dapat dilakukan sebelum payroll dikunci atau dibayar.'
+        );
+    }
+
     private function assertEditable(PayrollPeriod $period): void
     {
         abort_unless(

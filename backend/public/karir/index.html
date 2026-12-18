@@ -328,16 +328,23 @@ const show=(el,cls,h)=>{el.className="msg show "+cls;el.innerHTML=h};
 
 const authHeaders=()=>({Accept:"application/json",...(token?{Authorization:"Bearer "+token}:{})});
 
+async function ensureCsrfToken(){
+ const r=await fetch("/sanctum/csrf-cookie",{method:"GET",credentials:"same-origin",headers:{Accept:"application/json"}});
+ if(!r.ok)throw new Error("Gagal mengambil token keamanan. Muat ulang halaman dan coba lagi.");
+ const cookie=document.cookie.split("; ").find(v=>v.startsWith("XSRF-TOKEN="));
+ if(!cookie)throw new Error("Cookie keamanan tidak ditemukan. Muat ulang halaman dan coba lagi.");
+ return decodeURIComponent(cookie.substring("XSRF-TOKEN=".length));
+}
+
 async function request(path,{method="GET",body=null,form=false}={}){
-
- const headers={...authHeaders()}; if(body&&!form)headers["Content-Type"]="application/json";
-
- const r=await fetch(API_BASE+path,{method,headers,body:body?(form?body:JSON.stringify(body)):undefined});
-
+ const verb=method.toUpperCase();
+ const headers={...authHeaders()};
+ if(body&&!form)headers["Content-Type"]="application/json";
+ if(!["GET","HEAD","OPTIONS"].includes(verb))headers["X-XSRF-TOKEN"]=await ensureCsrfToken();
+ const r=await fetch(API_BASE+path,{method:verb,headers,credentials:"same-origin",body:body?(form?body:JSON.stringify(body)):undefined});
  const j=r.status===204?{}:await r.json().catch(()=>({}));
-
- if(!r.ok)throw new Error(j.message||`Permintaan gagal (${r.status}).`); return j;
-
+ if(!r.ok)throw new Error(j.message||`Permintaan gagal (${r.status}).`);
+ return j;
 }
 
 function normalizeUser(u){const p=u?.profile||{};return {...u,phone:p.phone||"",dob:p.dob||"",city:p.city||"",edu:p.edu||"",school:p.school||"",major:p.major||"",cert:p.cert||"",exp:p.exp||"",cv:p.has_cv?(p.cv_original_name||"CV tersimpan"):""};}

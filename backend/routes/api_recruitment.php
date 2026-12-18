@@ -31,7 +31,6 @@ Route::prefix('public/recruitment')->middleware('throttle:10,1')->group(function
     Route::post('/login', [\App\Http\Controllers\ApplicantPortalController::class, 'login']);
 
     Route::middleware([
-        'auth:sanctum',
         \App\Http\Middleware\EnsureApplicantAccount::class,
     ])->group(function () {
         Route::post('/logout', [\App\Http\Controllers\ApplicantPortalController::class, 'logout']);

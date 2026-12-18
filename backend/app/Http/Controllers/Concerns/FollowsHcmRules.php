@@ -14,10 +14,19 @@ trait FollowsHcmRules
      */
     protected function periodLocked(string $ymd): bool
     {
-        return PayrollPeriod::where('year', (int) substr($ymd, 0, 4))
+        $period = PayrollPeriod::where('year', (int) substr($ymd, 0, 4))
             ->where('month', (int) substr($ymd, 5, 2))
-            ->whereIn('status', ['Dihitung', 'Dibayar'])
-            ->exists();
+            ->first();
+
+        if (! $period) {
+            return false;
+        }
+
+        if ($period->status === 'Dibayar') {
+            return true;
+        }
+
+        return \App\Models\PayrollBatch::where('payroll_period_id', $period->id)->exists();
     }
 
     // HCM memakai kode karyawan (EMP-001), bukan id database.

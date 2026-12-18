@@ -91,7 +91,9 @@ class ApprovalService
         }
 
         // Hak percepatan HRD hanya menuju level berlabel HRD, bukan label lain.
-        if (in_array($user->role, ['admin', 'hrd'], true)) {
+        $canSkipToHrd = in_array($user->role, ['admin', 'hrd'], true);
+
+        if ($canSkipToHrd) {
             return $pending->first(fn ($step) => $step->label === 'HRD');
         }
 
@@ -150,33 +152,13 @@ class ApprovalService
             'User Departemen' => $this->isDepartmentHead($requester, $user),
             'HRD' => in_array($user->role, ['admin', 'hrd'], true),
             'Finance' => $user->role === 'finance',
-            'Manajemen' => $user->role === 'manajemen'
-                || $this->isPayrollBatchHrManager($subject, $user, $requester),
+            'Manajemen' => $user->role === 'manajemen',
             'Direktur' => $user->role === 'manajemen',
             // Label yang tidak dikenal harus gagal tertutup, bukan otomatis menjadi HRD.
             default => false,
         };
     }
 
-    private function isPayrollBatchHrManager(
-        ?Model $subject,
-        User $user,
-        Employee $requester
-    ): bool {
-        if (
-            ! $subject instanceof PayrollBatch
-            || $user->role !== 'hrd'
-            || (int) $subject->created_by !== (int) $user->id
-            || (int) $requester->user_id !== (int) $user->id
-        ) {
-            return false;
-        }
-
-        $requester->loadMissing('position');
-
-        return $requester->position?->title === 'HR Manager'
-            && $requester->position?->level === 'Manager';
-    }
 
     private function isProjectManager(?Model $subject, User $user): bool
     {
@@ -187,8 +169,12 @@ class ApprovalService
         $managerUserId = Project::where('code', $subject->project)
             ->value('manager_id');
 
-        return $managerUserId !== null
-            && (int) Employee::whereKey($managerUserId)->value('user_id') === (int) $user->id;
+        $managerEmployeeId = $managerUserId !== null ? (int) $managerUserId : null;
+        $requesterEmployeeId = (int) $subject->employee_id;
+
+        return $managerEmployeeId !== null
+            && $managerEmployeeId !== $requesterEmployeeId
+            && (int) Employee::whereKey($managerEmployeeId)->value('user_id') === (int) $user->id;
     }
 
     private function isDepartmentHead(Employee $requester, User $user): bool
