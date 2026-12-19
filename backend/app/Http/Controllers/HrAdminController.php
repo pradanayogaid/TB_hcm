@@ -9,6 +9,8 @@ use App\Models\Employee;
 use App\Models\EmployeeWarning;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -64,20 +66,69 @@ class HrAdminController extends Controller
             'content' => ['required', 'string', 'max:5000'],
         ]);
 
+        $firstPublication = $data['status'] === 'Publikasi'
+            && (! $announcement || ! $announcement->published_at);
+
         if ($announcement) {
-            if ($data['status'] === 'Publikasi' && ! $announcement->published_at) {
+            if ($firstPublication) {
                 $data['published_at'] = now();
             }
             $announcement->update($data);
+            $announcement->refresh();
         } else {
-            Announcement::create($data + [
+            $announcement = Announcement::create($data + [
                 'number' => $this->nextNumber(Announcement::class, 'ANN-'.now(self::TZ)->year.'-'),
                 'author_id' => $request->user()->id,
-                'published_at' => $data['status'] === 'Publikasi' ? now() : null,
+                'published_at' => $firstPublication ? now() : null,
             ]);
         }
 
+        if ($firstPublication) {
+            $this->sendAnnouncementEmail($announcement);
+        }
+
         return response()->noContent();
+    }
+
+    private function sendAnnouncementEmail(Announcement $announcement): void
+    {
+        $recipients = Employee::query()
+            ->where('status', 'Aktif')
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->whereHas('user', fn ($query) => $query->where('is_active', true))
+            ->pluck('email')
+            ->map(fn ($email) => trim($email))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if (! $recipients) {
+            Log::warning('Pengumuman dipublikasikan tanpa penerima email aktif.', [
+                'announcement_id' => $announcement->id,
+                'announcement_number' => $announcement->number,
+            ]);
+            return;
+        }
+
+        $body = "Pengumuman HR\n\n"
+            ."Judul: {$announcement->title}\n"
+            ."Kategori: {$announcement->category}\n\n"
+            ."{$announcement->content}\n";
+
+        try {
+            Mail::raw($body, function ($message) use ($recipients, $announcement) {
+                $message->to($recipients)
+                    ->subject('[Pengumuman HR] '.$announcement->title);
+            });
+        } catch (\Throwable $exception) {
+            Log::error('Gagal mengirim email pengumuman HR.', [
+                'announcement_id' => $announcement->id,
+                'announcement_number' => $announcement->number,
+                'error' => $exception->getMessage(),
+            ]);
+        }
     }
 
     public function savePolicy(Request $request, ?CompanyPolicy $policy = null)

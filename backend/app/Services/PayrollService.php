@@ -80,7 +80,8 @@ class PayrollService
                     if ((int) $a->amount !== 0) {
                         $lines[] = [
                             'name' => $a->component,
-                            'type' => $a->amount > 0 ? 'Earning' : 'Deduction',
+                            'type' => SalaryComponent::where('name', $a->component)->value('type')
+                                ?? ($a->amount > 0 ? 'Earning' : 'Deduction'),
                             'amount' => abs((int) $a->amount),
                             'source' => 'Penyesuaian',
                         ];

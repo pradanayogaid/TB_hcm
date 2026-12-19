@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\SalaryComponent;
 use App\Http\Controllers\Concerns\HandlesApprovalRequests;
 use App\Models\Employee;
 use App\Models\PayrollPeriod;
@@ -48,7 +49,23 @@ class SalaryAdjustmentController extends Controller
             'reason' => ['required', 'string', 'max:300'],
         ]);
 
-        $row = DB::transaction(function () use ($request, $approvals, $data) {
+        $component = SalaryComponent::where('name', trim($data['component']))
+            ->where('status', 'Aktif')
+            ->first();
+
+        abort_unless($component && in_array($component->type, ['Earning', 'Deduction'], true),
+            422, 'Komponen gaji tidak ditemukan, tidak aktif, atau jenisnya tidak valid.');
+
+        $data['component'] = $component->name;
+        $componentType = $component->type;
+        $amount = (int) $data['amount'];
+        if ($componentType === 'Deduction') {
+            $amount = -abs($amount);
+        } elseif ($componentType === 'Earning') {
+            $amount = abs($amount);
+        }
+
+        $row = DB::transaction(function () use ($request, $approvals, $data, $amount) {
             $period = PayrollPeriod::whereKey($data['payroll_period_id'])
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -67,7 +84,7 @@ class SalaryAdjustmentController extends Controller
                 'employee_id' => $employee->id,
                 'payroll_period_id' => $period->id,
                 'component' => $data['component'],
-                'amount' => $data['amount'],
+                'amount' => $amount,
                 'reason' => $data['reason'],
                 'current_level' => 1,
                 'created_by' => $request->user()->id,

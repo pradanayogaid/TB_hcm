@@ -33,7 +33,7 @@ export default function Shell({ user }) {
           </div>
           <div className="hcm-brand-label">HUMAN CAPITAL MANAGEMENT</div>
           <div className="navscroll" id="nav" />
-          <div className="sidefoot"><span className="dot" /> MVP Presentasi Offline<small>HCM • V2.0 • Sebagian Modul Demo</small></div>
+          <div className="sidefoot"><span className="dot" /> HUMAN CAPITAL MANAGEMENT<small>HCM • V2.0</small></div>
         </aside>
         <div className="workspace">
           <header className="topbar">

@@ -65,7 +65,7 @@
       // Ambil detail slip agar tanggal dan referensi pembayaran akurat.
       await Promise.all(itemsByPeriod[p.name].map(async item => {
         const slip = await send('GET', `/api/payroll-items/${item.id}`);
-        item.payment = slip && slip.payment ? slip.payment : null;
+        if (slip && slip.id) Object.assign(item, slip);
       }));
     }
 
@@ -147,6 +147,7 @@
     }
 
     live = true;
+    window.__payrollItemsByPeriod = itemsByPeriod;
     window.__payrollLive = true;
     console.info('[hcm_payroll_api] payroll dimuat:', data.periods.length, 'periode');
     return data;
