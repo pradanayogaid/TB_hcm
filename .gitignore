@@ -24,3 +24,9 @@ frontend/backup_pre_tahap_c_fe/
 *.backup
 *.backup-*
 *.tar.gz
+
+# file cadangan lokal
+*-backup
+*-backup-*
+*.before-*
+*-before
