@@ -1123,12 +1123,11 @@ async function loadMyPayslips() {
   return await window.api('/api/my-payslips');
 }
 function payslipPage() {
-  const data = window.__payrollLive ? (state.batches[payPeriod] || null) : null;
   const items = (window.__payrollItemsByPeriod && window.__payrollItemsByPeriod[payPeriod]) || [];
   const rows = items.map(item => {
     const e = item.employee || {};
     return [
-      esc(e.name || e.code || '—'),
+      `<b>${esc(e.name || '—')}</b> <span class="muted">${esc(e.code || '')}</span>`,
       esc(item.period?.name || payPeriod),
       moneyValue(item.gross),
       moneyValue(item.deduction),
@@ -1137,9 +1136,10 @@ function payslipPage() {
       `<button class="link" data-action="detail:payslip:${item.id}">Lihat Slip</button>`
     ];
   });
-  return header('Slip Gaji', 'Slip gaji berdasarkan data payroll server.', '<span class="muted">Data payroll server</span>')
-    + panel('Daftar Slip Gaji', 'Hanya data payroll yang tercatat di server.',
-      table(['Karyawan', 'Periode', 'Bruto', 'Potongan', 'Netto', 'Status Pembayaran', 'Aksi'], rows));
+  const periodSelect = `<label class="toolbar-right">${icon('calendar')}<select id="payslipPeriod" class="period">${options(state.periods.map(p => p.period), payPeriod)}</select></label>`;
+  return header('Slip Gaji', 'Slip gaji berdasarkan data payroll server.', periodSelect)
+    + panel('Daftar Slip Gaji', 'Pilih periode di kanan atas, lalu cari nama atau NIK karyawan.',
+      searchBar() + table(['Karyawan', 'Periode', 'Bruto', 'Potongan', 'Netto', 'Status Pembayaran', 'Aksi'], filterRows(rows)));
 }
 function recentAttendance(id) {
   const t = state.attendanceToday.find(a => a.emp === id) || { in: '08:00', out: '17:00', status: 'Hadir', location: 'Kantor Pusat' };
