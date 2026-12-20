@@ -2244,8 +2244,8 @@ async function employeeForm(code) {
     ${fld('Skema Payroll', pick('payroll_scheme', [['', 'Pilih skema'], ...same(['Kontrak 1 Tahun', 'Kontrak 3 Bulan'])], r.payroll_scheme))}
     ${fld('Kategori Payroll', pick('payroll_category', [['', 'Pilih kategori'], ...same(['KKB', 'TB'])], r.payroll_category))}
     ${fld('Lokasi Payroll', pick('payroll_location', [['', 'Pilih lokasi'], ...same(['WS', 'LK'])], r.payroll_location))}
-    ${fld('Tarif Harian KKB (Rp)', txt('payroll_kkb_daily_rate', r.payroll_kkb_daily_rate ?? '', 'number', 'min="0" step="0.01" placeholder="Kosong = tarif standar skema"'))}
-    ${fld('Tarif Harian TB (Rp)', txt('payroll_tb_daily_rate', r.payroll_tb_daily_rate ?? '', 'number', 'min="0" step="0.01" placeholder="Kosong = tarif standar skema"'))}
+    ${fld('Tarif Harian KKB (Rp)', txt('payroll_kkb_daily_rate', r.payroll_kkb_daily_rate ?? '', 'number', 'min="0" step="1" placeholder="Kosong = tarif standar skema"'))}
+    ${fld('Tarif Harian TB (Rp)', txt('payroll_tb_daily_rate', r.payroll_tb_daily_rate ?? '', 'number', 'min="0" step="1" placeholder="Kosong = tarif standar skema"'))}
     ${fld('Status', pick('status', same(['Aktif', 'Cuti Panjang', 'Nonaktif']), r.status))}
     ${fld('Tanggal Bergabung', txt('join_date', r.join_date || today, 'date', 'required'))}
     ${fld('Akhir Kontrak (Kontrak/Magang)', txt('contract_end', r.contract_end, 'date'))}
