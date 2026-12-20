@@ -45,7 +45,7 @@
         overtimes: [{
           id: row.id || row.no, status: row.status,
           date: row.date, emp: row.emp,
-          hours: row.hours, reason: row.reason
+          hours: row.hours, overtime_type: row.overtime_type || null, reason: row.reason
         }]
       }, result.failedOt);
     }
@@ -116,6 +116,7 @@
       const body = `<div class="formgrid">
       ${fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)}
       ${fld('Tanggal', txt('date', TODAY, 'date', 'required'))}
+      ${fld('Kategori Lembur', sel('overtime_type', ['KKB', 'TB', 'WAJIB_KKB', 'WAJIB_TB'], prefill.overtime_type || 'KKB'))}
       ${fld('Jumlah Jam', txt('hours', 2, 'number', 'min="1" max="12" required'))}
       ${fld('Alasan / Pekerjaan', `<textarea class="textarea" name="reason" required></textarea>`, true)}
     </div>`;
@@ -123,7 +124,7 @@
         if (busy) return;
         busy = true;
         try {
-          const res = await window.api('/api/overtimes', { method: 'POST', body: { emp: d.emp, work_date: d.date, hours: parseInt(d.hours, 10) || 0, reason: d.reason } });
+          const res = await window.api('/api/overtimes', { method: 'POST', body: { emp: d.emp, work_date: d.date, hours: parseInt(d.hours, 10) || 0, overtime_type: d.overtime_type, reason: d.reason } });
           await loadTs();
           done('Pengajuan lembur ' + ((res && res.number) || '') + ' terkirim.');
         } catch (e) {
@@ -166,6 +167,9 @@
     const row = find();
     if (row && state.batches && state.batches[periodFromDate(row.date)]) return toast('Periode payroll terkunci.');
     if (!row || row.status !== 'Menunggu') return toast(isTs ? 'Timesheet sudah diproses.' : 'Pengajuan sudah diproses.');
+    if (!isTs && row.can_decide !== true && row.canDecide !== true) {
+      return toast('Anda tidak memiliki hak untuk memutuskan pengajuan lembur ini.');
+    }
     if (!row.pk) return toast('Data belum tersinkron. Muat ulang halaman.');
     if (busy) return;
     busy = true;

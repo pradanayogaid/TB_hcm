@@ -143,6 +143,9 @@
       if (lp) {
         lp.status = p.status;
         lp.payDate = p.pay_date;
+      } else {
+        // periode baru dari server (mis. hasil Tambah Periode) belum ada di data lokal
+        state.periods.unshift({ period: name, payDate: p.pay_date, status: p.status });
       }
     }
 

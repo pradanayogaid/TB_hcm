@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Attendance;
+use App\Models\AttendancePayrollInput;
 use App\Models\AttendanceCorrection;
 use App\Models\Employee;
 use App\Models\Holiday;
@@ -37,6 +38,13 @@ class AttendanceController extends Controller
             'attendances' => $scope(Attendance::query())
                 ->whereBetween('date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
                 ->orderByDesc('date')->get(),
+            'daily_payroll_inputs' => AttendancePayrollInput::with('employee:id,code,name,manager_id')
+                ->whereBetween('date', [
+                    $start->copy()->subMonth()->day(26)->toDateString(),
+                    $start->copy()->addDays(24)->toDateString(),
+                ])
+                ->when(! $all, fn ($q) => $q->whereIn('employee_id', $ids))
+                ->orderBy('date')->get(),
             'corrections' => $scope(AttendanceCorrection::query())->latest('id')->limit(200)->get(),
             'shifts' => Shift::orderBy('id')->get(),
             'locations' => WorkLocation::orderBy('name')->get(),
@@ -44,6 +52,32 @@ class AttendanceController extends Controller
                 ->when(! in_array($user->role, ['admin', 'hrd'], true),
                     fn ($q) => $q->where('employee_id', $me?->id ?? 0))
                 ->latest('id')->limit(200)->get(),
+        ];
+    }
+
+    public function savePayrollInput(Request $request)
+    {
+        $data = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'date' => ['required', 'date'],
+            'spr' => ['required', 'integer', 'min:0'],
+            'lp' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $input = AttendancePayrollInput::updateOrCreate(
+            [
+                'employee_id' => $data['employee_id'],
+                'date' => $data['date'],
+            ],
+            [
+                'spr' => (int) $data['spr'],
+                'lp' => (int) $data['lp'],
+            ]
+        );
+
+        return [
+            'message' => 'Input SPR dan LP berhasil disimpan.',
+            'input' => $input->load('employee:id,code,name'),
         ];
     }
 
@@ -198,6 +232,7 @@ class AttendanceController extends Controller
     {
         $employee = $this->me($request);
         $locationName = 'Lokal (GPS nonaktif)';
+        $payrollLocation = null;
 
         // GPS dan validasi radius tetap diwajibkan di luar environment lokal.
         if (! app()->environment('local')) {
@@ -210,6 +245,7 @@ class AttendanceController extends Controller
             );
             abort_unless($location, 422, 'Anda berada di luar radius lokasi kerja.');
             $locationName = $location->name;
+            $payrollLocation = $location->payroll_location;
         }
 
         $now = now(self::TZ);
@@ -225,10 +261,24 @@ class AttendanceController extends Controller
             return ['message' => 'Absen pulang tercatat.'];
         }
 
+        // Pada environment lokal, lokasi dipilih dari master lokasi aktif.
+        if (app()->environment('local')) {
+            $locationId = $request->validate([
+                'location_id' => ['required', 'integer',
+                    Rule::exists('work_locations', 'id')->where('status', 'Aktif')],
+            ])['location_id'];
+
+            $location = WorkLocation::where('status', 'Aktif')->findOrFail($locationId);
+            $locationName = $location->name;
+            $payrollLocation = $location->payroll_location;
+        }
+
         abort_if(Attendance::where('employee_id', $employee->id)->where('date', $now->toDateString())->exists(), 422, 'Absensi hari ini sudah lengkap.');
         Attendance::create([
             'employee_id' => $employee->id, 'date' => $now->toDateString(), 'clock_in' => $now->format('H:i'),
-            'late_minutes' => $this->late($shift, $now->format('H:i')), 'location_name' => $locationName,
+            'late_minutes' => $this->late($shift, $now->format('H:i')),
+            'location_name' => $locationName,
+            'payroll_location' => $payrollLocation,
         ]);
 
         return ['message' => 'Absen masuk tercatat.'];
@@ -236,20 +286,27 @@ class AttendanceController extends Controller
 
     public function storeCorrection(Request $request)
     {
+
         $type = $request->input('type', 'Koreksi');
         $isDinas = $type === 'Dinas Luar Kota';
+
         $data = $request->validate([
             'type' => ['sometimes', Rule::in(['Koreksi', 'Dinas Luar Kota'])],
-            'date' => $isDinas
-                ? ['required', 'date']
-                : ['required', 'date', 'before_or_equal:'.now(self::TZ)->toDateString()],
+            'date' => [$isDinas ? 'required' : 'required', 'date',
+                ...($isDinas ? [] : ['before_or_equal:'.now(self::TZ)->toDateString()])],
             'end_date' => [$isDinas ? 'required' : 'nullable', 'date', 'after_or_equal:date'],
             'clock_in' => ['required', 'date_format:H:i'],
             'clock_out' => [$isDinas ? 'required' : 'nullable', 'date_format:H:i'],
             'reason' => ['required', 'string', 'max:500'],
+            'location_id' => [
+                $isDinas ? 'required' : 'nullable',
+                'integer',
+                Rule::exists('work_locations', 'id')->where('status', 'Aktif'),
+            ],
         ]);
 
         $employee = $this->me($request);
+
         if ($isDinas) {
             $this->assertDinasRangeAvailable($employee, $data['date'], $data['end_date']);
         }
@@ -262,23 +319,34 @@ class AttendanceController extends Controller
             'clock_in' => $data['clock_in'],
             'clock_out' => $data['clock_out'] ?? null,
             'reason' => $data['reason'],
+            'location_id' => $isDinas ? $data['location_id'] : null,
         ]);
 
         return response()->noContent(201);
     }
-
     public function decide(Request $request, AttendanceCorrection $correction)
     {
-        $status = $request->validate(['status' => ['required', Rule::in(['Disetujui', 'Ditolak'])]])['status'];
+
+        $status = $request->validate([
+            'status' => ['required', Rule::in(['Disetujui', 'Ditolak'])],
+        ])['status'];
+
         $user = $request->user();
         $me = Employee::where('user_id', $user->id)->value('id');
         $employee = $correction->employee;
+
         abort_if($employee->id === $me, 403, 'Tidak bisa memutuskan pengajuan sendiri.');
-        abort_unless(in_array($user->role, ['admin', 'hrd'], true) || ($me && $employee->manager_id === $me), 403, 'Hanya atasan langsung atau HRD.');
+        abort_unless(
+            in_array($user->role, ['admin', 'hrd'], true) ||
+            ($me && $employee->manager_id === $me),
+            403,
+            'Hanya atasan langsung atau HRD.'
+        );
         abort_if($correction->status !== 'Menunggu', 422, 'Sudah diputuskan.');
 
         DB::transaction(function () use ($correction, $employee, $status, $user) {
             $correction->update(['status' => $status, 'decided_by' => $user->id]);
+
             if ($status !== 'Disetujui') {
                 return;
             }
@@ -286,11 +354,18 @@ class AttendanceController extends Controller
             $shift = Shift::find($employee->shift_id) ?? Shift::orderBy('id')->first();
 
             if (($correction->type ?? 'Koreksi') === 'Dinas Luar Kota') {
+                $location = WorkLocation::where('id', $correction->location_id)
+                    ->where('status', 'Aktif')
+                    ->firstOrFail();
+
                 $endDate = $correction->end_date ?: $correction->date;
-                $this->assertDinasRangeAvailable($employee, $correction->date, $endDate, $correction->id);
+                $this->assertDinasRangeAvailable(
+                    $employee, $correction->date, $endDate, $correction->id
+                );
 
                 $date = Carbon::parse($correction->date);
                 $lastDate = Carbon::parse($endDate);
+
                 while ($date->lte($lastDate)) {
                     Attendance::create([
                         'employee_id' => $employee->id,
@@ -298,23 +373,26 @@ class AttendanceController extends Controller
                         'clock_in' => $correction->clock_in,
                         'clock_out' => $correction->clock_out,
                         'late_minutes' => $this->late($shift, $correction->clock_in),
-                        'location_name' => 'Dinas Luar Kota',
+                        'location_name' => $location->name,
+                        'payroll_location' => $location->payroll_location,
                     ]);
                     $date->addDay();
                 }
                 return;
             }
 
-            // Perilaku koreksi satu tanggal tetap seperti sebelumnya.
             Attendance::updateOrCreate(
                 ['employee_id' => $employee->id, 'date' => substr($correction->date, 0, 10)],
-                ['clock_in' => $correction->clock_in, 'clock_out' => $correction->clock_out, 'late_minutes' => $this->late($shift, $correction->clock_in)]
+                [
+                    'clock_in' => $correction->clock_in,
+                    'clock_out' => $correction->clock_out,
+                    'late_minutes' => $this->late($shift, $correction->clock_in),
+                ]
             );
         });
 
         return response()->noContent();
     }
-
     private function assertDinasRangeAvailable(Employee $employee, string $start, string $end, ?int $ignoreCorrectionId = null): void
     {
         $hasAttendance = Attendance::where('employee_id', $employee->id)
@@ -371,28 +449,35 @@ class AttendanceController extends Controller
 
     public function decideLocationRequest(Request $request, WorkLocationRequest $locationRequest)
     {
-        $status = $request->validate([
-            'status' => ['required', Rule::in(['Disetujui', 'Ditolak'])],
-        ])['status'];
 
         $user = $request->user();
-        abort_unless(in_array($user->role, ['admin', 'hrd'], true), 403,
-            'Hanya Admin atau HRD yang dapat memutuskan pengajuan lokasi.');
+        abort_unless($user->role === 'hrd', 403,
+            'Hanya HRD yang dapat memutuskan pengajuan lokasi.');
+
+        $data = $request->validate([
+            'status' => ['required', Rule::in(['Disetujui', 'Ditolak'])],
+            'payroll_location' => [
+                $request->input('status') === 'Disetujui' ? 'required' : 'nullable',
+                Rule::in(['WS', 'LK']),
+            ],
+        ]);
+
         abort_if($locationRequest->status !== 'Menunggu', 422, 'Pengajuan sudah diputuskan.');
 
-        DB::transaction(function () use ($locationRequest, $status, $user) {
-            if ($status === 'Disetujui') {
+        DB::transaction(function () use ($locationRequest, $data, $user) {
+            if ($data['status'] === 'Disetujui') {
                 WorkLocation::create([
                     'name' => $locationRequest->name,
                     'latitude' => $locationRequest->latitude,
                     'longitude' => $locationRequest->longitude,
                     'radius' => 100,
                     'status' => 'Aktif',
+                    'payroll_location' => $data['payroll_location'],
                 ]);
             }
 
             $locationRequest->update([
-                'status' => $status,
+                'status' => $data['status'],
                 'decided_by' => $user->id,
                 'decided_at' => now(),
             ]);
@@ -400,21 +485,22 @@ class AttendanceController extends Controller
 
         return response()->noContent();
     }
-
     public function saveLocation(Request $request, ?WorkLocation $location = null)
     {
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
             'radius' => ['required', 'integer', 'between:10,100000'],
             'status' => ['required', Rule::in(['Aktif', 'Nonaktif'])],
+            'payroll_location' => ['required', Rule::in(['WS', 'LK'])],
         ]);
+
         $location ? $location->update($data) : WorkLocation::create($data);
 
         return response()->noContent();
     }
-
     public function assignShift(Request $request)
     {
         $data = $request->validate(['employee_id' => ['required', 'exists:employees,id'], 'shift_id' => ['required', 'exists:shifts,id']]);

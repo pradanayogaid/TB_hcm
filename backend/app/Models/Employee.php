@@ -11,6 +11,8 @@ class Employee extends Model
     protected $fillable = [
         'code', 'user_id', 'position_id', 'manager_id', 'name', 'email', 'phone', 'gender',
         'birth_date', 'join_date', 'employment_type', 'contract_end', 'work_location',
+'payroll_scheme', 'payroll_category', 'payroll_location',
+        'payroll_kkb_daily_rate', 'payroll_tb_daily_rate',
         'status', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account',
     ];
 

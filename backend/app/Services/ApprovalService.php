@@ -103,8 +103,8 @@ class ApprovalService
     /** Hasil: 'pending' (masih ada langkah), 'approved' (semua selesai), 'rejected'. */
     public function decide(Model $subject, Employee $requester, User $user, ?int $meId, bool $approve, ?string $note, string $type): string
     {
-        $selfApprovalAllowed = $type === 'Payroll Batch'
-            && $this->isPayrollBatchHrManager($subject, $user, $requester);
+        // Pembuat tidak boleh memutuskan pengajuannya sendiri, termasuk Payroll Batch.
+        $selfApprovalAllowed = false;
 
         abort_if(
             $requester->id === $meId && ! $selfApprovalAllowed,

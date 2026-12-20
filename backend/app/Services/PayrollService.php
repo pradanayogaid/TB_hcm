@@ -4,113 +4,394 @@ namespace App\Services;
 
 use App\Models\Employee;
 use App\Models\PayrollPeriod;
-use App\Models\SalaryComponent;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-/**
- * Menghitung gaji satu periode dari komponen aktif + penyesuaian yang sudah Disetujui.
- * Tidak ada rumus pajak/BPJS di kode: semuanya berasal dari data komponen (bisa diubah HRD) atau penyesuaian manual.
- */
 class PayrollService
 {
+    private const TELEPHONE_ALLOWANCE = 50000;
+    private const CONTRACT_3_MONTH_BASE = 2639518;
+    private const CONTRACT_3_MONTH_FACTOR = 0.80;
+    private const TB_FACTOR = 1.41;
+
+    private const OVERTIME_TYPES = [
+        'KKB' => 'Jam Lembur KKB',
+        'TB' => 'Jam Lembur TB',
+        'WAJIB_KKB' => 'Jam Lembur Wajib KKB',
+        'WAJIB_TB' => 'Jam Lembur Wajib TB',
+    ];
+
     public function calculate(PayrollPeriod $period): int
     {
         return DB::transaction(function () use ($period) {
-            $p = PayrollPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();
+            $p = PayrollPeriod::whereKey($period->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
             abort_unless(
                 $p->status === 'Draft',
                 422,
                 'Snapshot payroll sudah dibuat. Periode tidak dapat dihitung ulang.'
             );
-            $components = SalaryComponent::where('status', 'Aktif')->orderBy('sort_order')->orderBy('id')->get();
-            $adjustments = DB::table('salary_adjustments')->where('payroll_period_id', $p->id)
-                ->where('status', 'Disetujui')->orderBy('id')->get()->groupBy('employee_id');
-            // jam lembur disetujui bulan itu: informasi saja, bukan tarif lembur (di luar MVP)
-            $overtime = Schema::hasColumns('overtimes', ['employee_id', 'work_date', 'hours', 'status'])
-                ? DB::table('overtimes')->where('status', 'Disetujui')
-                    ->whereYear('work_date', $p->year)->whereMonth('work_date', $p->month)
-                    ->selectRaw('employee_id, sum(hours) as total')->groupBy('employee_id')->pluck('total', 'employee_id')
-                : collect();
-            $employees = Employee::where('status', 'Aktif')->where('base_salary', '>', 0)->orderBy('code')->get();
 
-            $p->items()->delete();
-            $problems = [];
+            $employees = Employee::where('status', 'Aktif')
+                ->orderBy('code')
+                ->get();
 
-            foreach ($employees as $e) {
-                $base = (int) $e->base_salary;
-                $lines = [];
+            // Periode workbook: tanggal 26 bulan sebelumnya s.d. tanggal 25.
+            $startDate = Carbon::create($p->year, $p->month, 1)
+                ->subMonth()
+                ->setDay(26);
+            $endDate = Carbon::create($p->year, $p->month, 25);
 
-                foreach ($components as $c) {
-                    if (!in_array($c->type, ['Earning', 'Deduction'], true)) {
-                        abort(422, 'Tipe komponen gaji tidak valid: '.$c->name);
+            $attendances = DB::table('attendances')
+                ->whereBetween('date', [
+                    $startDate->toDateString(),
+                    $endDate->toDateString(),
+                ])
+                ->orderBy('date')
+                ->get()
+                ->groupBy('employee_id');
+
+            abort_unless(
+                Schema::hasTable('attendance_payroll_inputs'),
+                422,
+                'Tabel input SPR/LP belum tersedia. Terapkan migration input SPR/LP sebelum menghitung payroll.'
+            );
+
+            $payrollInputs = DB::table('attendance_payroll_inputs')
+                ->whereBetween('date', [
+                    $startDate->toDateString(),
+                    $endDate->toDateString(),
+                ])
+                ->orderBy('date')
+                ->get()
+                ->groupBy('employee_id');
+
+            $overtimeRows = collect();
+
+            if (Schema::hasColumns('overtimes', [
+                'employee_id',
+                'work_date',
+                'hours',
+                'status',
+            ])) {
+                $overtimeRows = DB::table('overtimes')
+                    ->where('status', 'Disetujui')
+                    ->whereBetween('work_date', [
+                        $startDate->toDateString(),
+                        $endDate->toDateString(),
+                    ])
+                    ->orderBy('work_date')
+                    ->get();
+
+                if ($overtimeRows->isNotEmpty()) {
+                    abort_unless(
+                        Schema::hasColumn('overtimes', 'overtime_type'),
+                        422,
+                        'Kolom kategori lembur belum tersedia. Migration kategori lembur perlu diterapkan sebelum payroll dihitung.'
+                    );
+
+                    foreach ($overtimeRows as $row) {
+                        abort_unless(
+                            isset(self::OVERTIME_TYPES[$row->overtime_type ?? '']),
+                            422,
+                            'Kategori lembur belum diisi atau tidak valid untuk '
+                            .'karyawan ID '.$row->employee_id
+                            .' tanggal '.$row->work_date
+                            .'. HRD harus menentukan kategorinya terlebih dahulu.'
+                        );
                     }
-
-                    if ($c->calc === 'Manual') {
-                        continue;
-                    }
-
-                    $amount = match ($c->calc) {
-                        'Gaji Pokok' => $base,
-                        'Tetap' => (int) round((float) $c->value),
-                        'Persen' => (int) round($base * (float) $c->value / 100),
-                        default => throw new \RuntimeException(
-                            'Metode perhitungan tidak dikenal pada komponen: '.$c->name
-                        ),
-                    };
-
-                    abort_if($amount < 0, 422, 'Nilai komponen tidak boleh negatif: '.$c->name);
-
-                    $lines[] = [
-                        'name' => $c->name,
-                        'type' => $c->type,
-                        'amount' => $amount,
-                        'source' => 'Komponen',
-                    ];
                 }
+            }
 
-                abort_if(
-                    !collect($lines)->contains(fn ($line) => $line['name'] === 'Gaji Pokok'),
-                    422,
-                    'Komponen Gaji Pokok aktif tidak ditemukan.'
-                );
+            $overtimes = $overtimeRows->groupBy('employee_id');
 
-                foreach ($adjustments->get($e->id, collect()) as $a) {
-                    if ((int) $a->amount !== 0) {
-                        $lines[] = [
-                            'name' => $a->component,
-                            'type' => SalaryComponent::where('name', $a->component)->value('type')
-                                ?? ($a->amount > 0 ? 'Earning' : 'Deduction'),
-                            'amount' => abs((int) $a->amount),
-                            'source' => 'Penyesuaian',
-                        ];
-                    }
-                }
+            // Workbook hanya mengatur Kasbon sebagai potongan manual.
+            $adjustments = DB::table('salary_adjustments')
+                ->where('payroll_period_id', $p->id)
+                ->where('status', 'Disetujui')
+                ->where('component', 'Kasbon')
+                ->orderBy('id')
+                ->get()
+                ->groupBy('employee_id');
 
-                $gross = (int) collect($lines)->where('type', 'Earning')->sum('amount');
-                $deduction = (int) collect($lines)->where('type', 'Deduction')->sum('amount');
-                $employerContribution = (int) ($e->employer_contribution ?? 250000);
-                if ($deduction > $gross) {
-                    $problems[] = $e->name;
+            // Validasi profil bagi karyawan yang memiliki absensi atau lembur.
+            foreach ($employees as $employee) {
+                $hasAttendance = $attendances
+                    ->get($employee->id, collect())
+                    ->isNotEmpty();
+
+                $hasOvertime = $overtimes
+                    ->get($employee->id, collect())
+                    ->isNotEmpty();
+
+                $hasPayrollInput = $payrollInputs
+                    ->get($employee->id, collect())
+                    ->isNotEmpty();
+
+                if (!$hasAttendance && !$hasOvertime && !$hasPayrollInput) {
                     continue;
                 }
 
-                $item = $p->items()->create([
-                    'employee_id' => $e->id, 'base' => $base, 'gross' => $gross, 'deduction' => $deduction,
-                    'employer_contribution' => $employerContribution,
-                    'net' => $gross - $deduction, 'overtime_hours' => $overtime[$e->id] ?? 0,
-                ]);
-                $item->lines()->createMany($lines);
+                // Tarif dipilih lewat lokasi (WS/LK) seperti workbook; kategori
+                // tidak lagi menentukan tarif. Tarif harian diambil dari data
+                // karyawan, atau dari skema kontrak bila belum diisi.
+                abort_unless(
+                    in_array($employee->payroll_location, ['WS', 'LK'], true)
+                    && (
+                        $this->hasOwnDailyRates($employee)
+                        || in_array($employee->payroll_scheme, [
+                            'Kontrak 1 Tahun',
+                            'Kontrak 3 Bulan',
+                        ], true)
+                    ),
+                    422,
+                    'Profil payroll belum lengkap untuk '.$employee->code
+                    .' - '.$employee->name
+                    .' (isi tarif harian KKB/TB atau skema kontrak, dan lokasi WS/LK)'
+                );
             }
 
-            abort_if($problems, 422, 'Potongan melebihi pendapatan untuk: '.implode(', ', $problems));
+            $p->items()->delete();
+            $count = 0;
+
+            foreach ($employees as $employee) {
+                $rows = $attendances->get($employee->id, collect());
+                $employeeAdjustments = $adjustments->get(
+                    $employee->id,
+                    collect()
+                );
+                $employeeOvertimes = $overtimes->get(
+                    $employee->id,
+                    collect()
+                );
+                $employeePayrollInputs = $payrollInputs->get(
+                    $employee->id,
+                    collect()
+                );
+
+                $overtimeHours = (float) $employeeOvertimes->sum('hours');
+
+                if (
+                    $rows->isEmpty()
+                    && $employeeAdjustments->isEmpty()
+                    && $employeeOvertimes->isEmpty()
+                    && $employeePayrollInputs->isEmpty()
+                ) {
+                    continue;
+                }
+
+                $payableDays = [];
+                $lines = [];
+
+                foreach ($rows as $attendance) {
+                    abort_if(
+                        empty($attendance->clock_in)
+                        || empty($attendance->clock_out),
+                        422,
+                        'Absensi belum lengkap untuk '.$employee->code
+                        .' tanggal '.$attendance->date
+                        .'. Lengkapi jam masuk dan jam pulang terlebih dahulu.'
+                    );
+
+                    $location = $attendance->payroll_location
+                        ?: $employee->payroll_location;
+
+                    abort_unless(
+                        in_array($location, ['WS', 'LK'], true),
+                        422,
+                        'Lokasi payroll absensi tidak valid untuk '
+                        .$employee->code.' tanggal '.$attendance->date
+                    );
+
+                    [$kkbDaily, $tbDaily] = $this->employeeDailyRates($employee);
+
+                    // Nilai harian final (F10): WS=F7, LK=F8, akhir pekan 2x.
+                    $payableDays[] = [
+                        'date' => $attendance->date,
+                        'rate' => PayrollCalculation::dayPayRate(
+                            $kkbDaily,
+                            $tbDaily,
+                            $location,
+                            Carbon::parse($attendance->date)->isWeekend()
+                        ),
+                    ];
+                }
+
+                $exactPay = PayrollCalculation::attendancePayExact($payableDays);
+                $weekdayPay = (int) round($exactPay['weekday']);
+
+                $exactEarnings = 0.0;
+                $exactDeductions = 0.0;
+
+                // Setiap baris disimpan dalam rupiah bulat, sedangkan total
+                // dihitung dari nilai tanpa pembulatan seperti workbook.
+                $addLine = function (
+                    string $name,
+                    string $type,
+                    float $exactAmount,
+                    string $source
+                ) use (&$lines, &$exactEarnings, &$exactDeductions): void {
+                    $amount = (int) round($exactAmount);
+
+                    if ($amount <= 0) {
+                        return;
+                    }
+
+                    $lines[] = [
+                        'name' => $name,
+                        'type' => $type,
+                        'amount' => $amount,
+                        'source' => $source,
+                    ];
+
+                    if ($type === 'Earning') {
+                        $exactEarnings += $exactAmount;
+                    } else {
+                        $exactDeductions += $exactAmount;
+                    }
+                };
+
+                $addLine('Gaji Pokok', 'Earning', $exactPay['weekday'], 'Komponen');
+                $addLine('Lembur Akhir Pekan', 'Earning', $exactPay['weekend'], 'Komponen');
+                $addLine(
+                    'Tunjangan Telepon',
+                    'Earning',
+                    (float) self::TELEPHONE_ALLOWANCE,
+                    'Komponen'
+                );
+
+                // SPR x Rp50.000 dan LP x Rp100.000 (input bilangan bulat).
+                $sprTotal = (float) $employeePayrollInputs->sum('spr');
+                $lpTotal = (float) $employeePayrollInputs->sum('lp');
+
+                $addLine('Tunjangan Supir (SPR)', 'Earning', $sprTotal * 50000, 'Komponen');
+                $addLine('Tunjangan Luar Pulau (LP)', 'Earning', $lpTotal * 100000, 'Komponen');
+
+                // Empat jenis lembur memakai tarif karyawan itu sendiri:
+                // KKB = F7 (baris KKB), TB = F8 (baris TB), wajib = 2x.
+                if ($employeeOvertimes->isNotEmpty()) {
+                    $hoursByType = $employeeOvertimes->groupBy('overtime_type');
+                    [$kkbDaily, $tbDaily] = $this->employeeDailyRates($employee);
+
+                    foreach (self::OVERTIME_TYPES as $type => $label) {
+                        $hours = (float) $hoursByType
+                            ->get($type, collect())
+                            ->sum('hours');
+
+                        if ($hours <= 0) {
+                            continue;
+                        }
+
+                        $weekdayRate = PayrollCalculation::weekdayRate(
+                            str_ends_with($type, 'TB') ? $tbDaily : $kkbDaily
+                        );
+
+                        $addLine(
+                            $label,
+                            'Earning',
+                            PayrollCalculation::workbookOvertimeRaw(
+                                $type,
+                                $hours,
+                                $weekdayRate
+                            ),
+                            'Komponen'
+                        );
+                    }
+                }
+
+                foreach ($employeeAdjustments as $adjustment) {
+                    $line = PayrollCalculation::workbookAdjustmentLine(
+                        $adjustment->component,
+                        (int) $adjustment->amount
+                    );
+
+                    if ($line !== null) {
+                        $addLine(
+                            $line['name'],
+                            $line['type'],
+                            (float) $line['amount'],
+                            $line['source']
+                        );
+                    }
+                }
+
+                $totals = PayrollCalculation::workbookTotals(
+                    $exactEarnings,
+                    $exactDeductions
+                );
+                $gross = $totals['gross'];
+                $deduction = $totals['deduction'];
+                $net = $totals['net'];
+
+                abort_if(
+                    $deduction > $gross,
+                    422,
+                    'Potongan melebihi pendapatan untuk '
+                    .$employee->code.' - '.$employee->name
+                );
+
+                $item = $p->items()->create([
+                    'employee_id' => $employee->id,
+                    'base' => $weekdayPay,
+                    'gross' => $gross,
+                    'deduction' => $deduction,
+                    'employer_contribution' => 0,
+                    'net' => $net,
+                    'overtime_hours' => $overtimeHours,
+                ]);
+
+                $item->lines()->createMany($lines);
+                $count++;
+            }
 
             $p->status = 'Dihitung';
             $p->calculated_at = now();
             $p->save();
 
-            return $employees->count();
+            return $count;
         });
+    }
+
+    private function hasOwnDailyRates(Employee $employee): bool
+    {
+        return (float) $employee->payroll_kkb_daily_rate > 0
+            && (float) $employee->payroll_tb_daily_rate > 0;
+    }
+
+    /**
+     * Tarif harian dasar [KKB, TB] milik karyawan (D4/D5 workbook).
+     * Bila belum diisi, dipakai tarif standar skema kontrak.
+     */
+    private function employeeDailyRates(Employee $employee): array
+    {
+        if ($this->hasOwnDailyRates($employee)) {
+            return [
+                (float) $employee->payroll_kkb_daily_rate,
+                (float) $employee->payroll_tb_daily_rate,
+            ];
+        }
+
+        return $this->contractDailyRates($employee->payroll_scheme);
+    }
+
+    private function contractDailyRates(string $scheme): array
+    {
+        if ($scheme === 'Kontrak 1 Tahun') {
+            return [100000, 130000];
+        }
+
+        if ($scheme === 'Kontrak 3 Bulan') {
+            $kkb = (
+                self::CONTRACT_3_MONTH_BASE
+                * self::CONTRACT_3_MONTH_FACTOR
+            ) / 26;
+
+            return [$kkb, $kkb * self::TB_FACTOR];
+        }
+
+        abort(422, 'Skema kontrak tidak dikenal: '.$scheme);
     }
 }

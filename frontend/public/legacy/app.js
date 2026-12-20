@@ -1467,20 +1467,78 @@ Object.assign(LIST_BUILDERS, {
     title: 'Periode Penggajian', sub: 'Periode payroll, tanggal bayar, dan status proses.',
     cols: ['Periode', 'Tanggal Bayar', 'Jumlah Karyawan', 'Status'],
     rows: state.periods.map(p => [`<b>${esc(p.period)}</b>`, fmtDate(p.payDate), payrollTotals(p.period).count, badge(p.status)]),
-    actions: `<button class="btn primary" data-action="process-payroll">${icon('calculator')}Hitung Periode</button>`,
+    actions: `<button class="btn primary" data-action="process-payroll">${icon('calculator')}Hitung Periode</button> <button class="btn" data-action="add-period">${icon('calendar')}Tambah Periode</button>`,
     note: 'Status review, approval, posting mock, dan pembayaran per karyawan dicatat terpisah.'
   }),
-  'salary-calc': () => {
-    const pt = payrollTotals(payPeriod);
-    return {
-      title: 'Perhitungan Gaji', sub: 'Simulasi perhitungan gaji bruto, potongan, dan netto per karyawan.',
-      cols: ['Karyawan', 'Gaji Pokok', 'Tunjangan', 'Bruto', 'Potongan', 'Netto', 'Status', 'Aksi'],
-      rows: state.employees.map(e => { const p = payrollFor(e, payPeriod); return [avatarCell(e), FMT(p.base), FMT(p.allow), FMT(p.gross), FMT(p.deduction), `<b>${FMT(p.net)}</b>`, badge(p.status), detailBtn('payslip', e.id)]; }),
-      actions: `<button class="btn primary" data-action="process-payroll">${icon('calculator')}Proses Payroll</button>`,
-      stats: [{ label: 'Periode', value: payPeriod, sub: 'aktif' }, { label: 'Total Bruto', value: FMT(pt.gross), sub: 'simulasi' }, { label: 'Total Netto', value: FMT(pt.net), sub: pt.count + ' karyawan' }],
-      note: 'Nominal komponen demo, bukan formula pajak/BPJS resmi. Snapshot dikunci setelah review payroll.'
-    };
-  },
+'salary-calc': () => {
+  const items = (
+    window.__payrollLive &&
+    window.__payrollItemsByPeriod &&
+    window.__payrollItemsByPeriod[payPeriod]
+  ) || [];
+
+  const totalGross = items.reduce(
+    (sum, item) => sum + Number(item.gross || 0), 0
+  );
+
+  const totalDeduction = items.reduce(
+    (sum, item) => sum + Number(item.deduction || 0), 0
+  );
+
+  const totalNet = items.reduce(
+    (sum, item) => sum + Number(item.net || 0), 0
+  );
+
+  return {
+    title: 'Perhitungan Gaji',
+    sub: 'Perhitungan gaji berdasarkan hasil payroll server.',
+    cols: [
+      'Karyawan',
+      'Bruto',
+      'Potongan',
+      'Netto',
+      'Status',
+      'Aksi'
+    ],
+    rows: items.map(item => {
+      const employee = item.employee || {};
+
+      const employeeDisplay = {
+        id: employee.code || '—',
+        name: employee.name || 'Tanpa Nama',
+        position: employee.position?.title || '—'
+      };
+
+      return [
+        avatarCell(employeeDisplay),
+        FMT(Number(item.gross || 0)),
+        FMT(Number(item.deduction || 0)),
+        `<b>${FMT(Number(item.net || 0))}</b>`,
+        badge(item.payment_status || 'Belum Dibayar'),
+        detailBtn('payslip', item.id)
+      ];
+    }),
+    actions: `<button class="btn primary" data-action="process-payroll">${icon('calculator')}Proses Payroll</button>`,
+    stats: [
+      {
+        label: 'Total Bruto',
+        value: FMT(totalGross),
+        sub: 'data payroll server'
+      },
+      {
+        label: 'Total Potongan',
+        value: FMT(totalDeduction),
+        sub: 'data payroll server'
+      },
+      {
+        label: 'Total Netto',
+        value: FMT(totalNet),
+        sub: items.length + ' karyawan'
+      }
+    ],
+    note: 'Data bruto, potongan, dan netto diambil dari payroll server.'
+  };
+},
   'salary-adjustments': () => ({
     title: 'Penyesuaian Gaji', sub: 'Tunjangan, bonus, dan potongan tambahan pada periode berjalan.',
     cols: ['No. Penyesuaian', 'Karyawan', 'Komponen', 'Nominal', 'Alasan', 'Status', 'Aksi'],
@@ -1721,12 +1779,13 @@ function openForm(kind, prefill) {
     body = `<div class="formgrid">
       ${fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)}
       ${fld('Tanggal', txt('date', TODAY, 'date', 'required'))}
+      ${fld('Kategori Lembur', sel('overtime_type', ['KKB', 'TB', 'WAJIB_KKB', 'WAJIB_TB'], prefill.overtime_type || 'KKB'))}
       ${fld('Jumlah Jam', txt('hours', 2, 'number', 'min="1" max="12" required'))}
       ${fld('Alasan / Pekerjaan', `<textarea class="textarea" name="reason" required></textarea>`, true)}
     </div>`;
     handler = d => {
       const no = nextId('OT-2026-', state.overtimes, 'no');
-      state.overtimes.unshift({ no, emp: d.emp, date: d.date, hours: parseInt(d.hours, 10) || 0, reason: d.reason, status: 'Menunggu' });
+      state.overtimes.unshift({ no, emp: d.emp, date: d.date, hours: parseInt(d.hours, 10) || 0, overtime_type: d.overtime_type, reason: d.reason, status: 'Menunggu' });
       done('Pengajuan lembur ' + no + ' terkirim.');
     };
   } else if (kind === 'timesheet') {
@@ -1869,7 +1928,9 @@ function openDetail(type, id) {
     const o = ot(id); if (!o) return toast('Pengajuan tidak ditemukan.');
     return modal('Lembur ' + esc(o.no),
       `<div class="formgrid">${info('Karyawan', esc(emp(o.emp).name))}${info('Tanggal', fmtDate(o.date))}${info('Jumlah Jam', o.hours + ' jam')}${info('Status', badge(o.status))}${info('Alasan', esc(o.reason))}</div>`,
-      o.status === 'Menunggu' ? `<button class="btn" data-action="reject:overtime:${o.no}">Tolak</button><button class="btn primary" data-action="approve:overtime:${o.no}">Setujui</button>` : '');
+      o.status === 'Menunggu' && (!window.__tsLive || o.can_decide === true || o.canDecide === true)
+        ? `<button class="btn" data-action="reject:overtime:${o.no}">Tolak</button><button class="btn primary" data-action="approve:overtime:${o.no}">Setujui</button>`
+        : '');
   }
   if (type === 'timesheet') {
     const t = ts(id); if (!t) return toast('Timesheet tidak ditemukan.');
@@ -2034,6 +2095,7 @@ function act(a) {
   if (cmd === 'stage') return setStage(x, y);
   if (cmd === 'csv' || cmd === 'export') return exportCSV();
   if (cmd === 'print') return window.print();
+  if (cmd === 'add-period') return addPayrollPeriod();
   if (cmd === 'process-payroll') return processPayroll();
   if (cmd === 'payroll-confirm') return createBatch();
   if (cmd === 'check-status') return checkStatus();
@@ -2179,6 +2241,11 @@ async function employeeForm(code) {
     ${fld('Atasan', pick('manager_id', [['', 'Tidak ada'], ...state.employees.filter(x => x.id !== code).map(x => [x._id, x.name])], r.manager_id))}
     ${fld('Lokasi Kerja', txt('work_location', r.work_location))}
     ${fld('Tipe Kontrak', pick('employment_type', same(['Tetap', 'Kontrak', 'Magang']), r.employment_type))}
+    ${fld('Skema Payroll', pick('payroll_scheme', [['', 'Pilih skema'], ...same(['Kontrak 1 Tahun', 'Kontrak 3 Bulan'])], r.payroll_scheme))}
+    ${fld('Kategori Payroll', pick('payroll_category', [['', 'Pilih kategori'], ...same(['KKB', 'TB'])], r.payroll_category))}
+    ${fld('Lokasi Payroll', pick('payroll_location', [['', 'Pilih lokasi'], ...same(['WS', 'LK'])], r.payroll_location))}
+    ${fld('Tarif Harian KKB (Rp)', txt('payroll_kkb_daily_rate', r.payroll_kkb_daily_rate ?? '', 'number', 'min="0" step="0.01" placeholder="Kosong = tarif standar skema"'))}
+    ${fld('Tarif Harian TB (Rp)', txt('payroll_tb_daily_rate', r.payroll_tb_daily_rate ?? '', 'number', 'min="0" step="0.01" placeholder="Kosong = tarif standar skema"'))}
     ${fld('Status', pick('status', same(['Aktif', 'Cuti Panjang', 'Nonaktif']), r.status))}
     ${fld('Tanggal Bergabung', txt('join_date', r.join_date || today, 'date', 'required'))}
     ${fld('Akhir Kontrak (Kontrak/Magang)', txt('contract_end', r.contract_end, 'date'))}
@@ -2221,6 +2288,43 @@ async function employeeForm(code) {
     $('#employeePassword').value = Array.from(bytes, n => chars[n % chars.length]).join('');
     $('#employeePassword').type = 'text';
   });
+}
+
+/* --------------------------------------------------------------- periode payroll (tambah) */
+function addPayrollPeriod() {
+  const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const nxt = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+  const m0 = nxt.getMonth() + 1, y0 = nxt.getFullYear();
+  const lastDay = (y, m) => new Date(y, m, 0).getDate();
+  const payDate = (y, m) => y + '-' + String(m).padStart(2, '0') + '-' + '26';
+  const monthSel = '<select name="month" id="periodMonth">' + MONTHS.map((n, i) => '<option value="' + (i + 1) + '"' + (i + 1 === m0 ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
+  const yearSel = '<select name="year" id="periodYear">' + [y0 - 1, y0, y0 + 1, y0 + 2].map(y => '<option value="' + y + '"' + (y === y0 ? ' selected' : '') + '>' + y + '</option>').join('') + '</select>';
+  const body = `<div class="formgrid">
+    ${fld('Bulan', monthSel)}
+    ${fld('Tahun', yearSel)}
+    ${fld('Tanggal Bayar', txt('pay_date', payDate(y0, m0), 'date', 'required'))}
+  </div><p class="muted">Periode baru berstatus Draft. Tanggal bayar default tanggal 26 (penyerahan gaji) dan boleh diubah.</p>`;
+
+  let saving = false;
+  formModal('Tambah Periode Payroll', body, 'Simpan Periode', async form => {
+    if (saving) return;
+    saving = true;
+    try {
+      await window.api('/api/payroll-periods', {
+        method: 'POST',
+        body: { year: Number(form.year), month: Number(form.month), pay_date: form.pay_date }
+      });
+      location.reload();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      saving = false;
+    }
+  });
+
+  const sync = () => { $('input[name="pay_date"]').value = payDate(Number($('#periodYear').value), Number($('#periodMonth').value)); };
+  $('#periodMonth').addEventListener('change', sync);
+  $('#periodYear').addEventListener('change', sync);
 }
 
 /* --------------------------------------------------------------- organisasi (API) */
@@ -2635,7 +2739,7 @@ function recordAct(kind, id) {
 }
 
 /* ------------------------------------------------------------- absensi (API) */
-let att = { attendances: [], corrections: [], shifts: [], locations: [], location_requests: [], today: '', month: '', me: null };
+let att = { attendances: [], corrections: [], shifts: [], locations: [], location_requests: [], daily_payroll_inputs: [], today: '', month: '', me: null };
 
 async function syncAttendance(month) {
   att = await window.api('/api/attendance' + (month || att.month ? '?month=' + (month || att.month) : ''));
@@ -2659,12 +2763,17 @@ LIST_BUILDERS['attendance-schedule'] = () => ({
 });
 LIST_BUILDERS['attendance-location'] = () => ({
   title: 'Lokasi Kerja', sub: 'Lokasi master dan pengajuan titik lokasi dari karyawan.',
-  cols: ['Lokasi / Pengaju', 'Koordinat', 'Radius', 'Status', 'Aksi'],
+  cols: ['Lokasi / Pengaju', 'Koordinat', 'Radius', 'Kategori Payroll', 'Status', 'Aksi'],
   rows: [
-    ...att.locations.map(l => [esc(l.name), l.latitude + ', ' + l.longitude, l.radius + ' m', badge(l.status), canManageEmployees() ? attBtn('location:' + l.id, 'Ubah') : '—']),
+    ...att.locations.map(l => [
+      esc(l.name), l.latitude + ', ' + l.longitude, l.radius + ' m',
+      esc(l.payroll_location || 'WS'), badge(l.status),
+      canManageEmployees() ? attBtn('location:' + l.id, 'Ubah') : '—'
+    ]),
     ...att.location_requests.map(r => [
       esc(r.name) + '<br><small>' + esc(r.employee?.name || 'Karyawan') + '</small>',
       r.latitude + ', ' + r.longitude,
+      '—',
       '—',
       badge(r.status),
       r.status === 'Menunggu' && canManageEmployees()
@@ -2687,14 +2796,35 @@ LIST_BUILDERS['attendance-correction'] = () => ({
 LIST_BUILDERS['attendance-recap'] = () => {
   const sum = {};
   att.attendances.forEach(a => {
-    const s = sum[a.employee_id] || (sum[a.employee_id] = { a, days: 0, late: 0, minutes: 0, open: 0 });
-    s.days++; s.minutes += a.late_minutes; if (a.late_minutes) s.late++; if (!a.clock_out) s.open++;
+    const s = sum[a.employee_id] || (sum[a.employee_id] = {
+      a, days: 0, ws: 0, lk: 0, late: 0, minutes: 0, open: 0, spr: 0, lp: 0
+    });
+    s.days++;
+    if (a.payroll_location === 'WS') s.ws++;
+    if (a.payroll_location === 'LK') s.lk++;
+    s.minutes += Number(a.late_minutes || 0);
+    if (a.late_minutes) s.late++;
+    if (!a.clock_out) s.open++;
   });
+
+  (att.daily_payroll_inputs || []).forEach(item => {
+    const s = sum[item.employee_id] || (sum[item.employee_id] = {
+      a: { employee: item.employee }, days: 0, ws: 0, lk: 0,
+      late: 0, minutes: 0, open: 0, spr: 0, lp: 0
+    });
+    s.spr += Number(item.spr || 0);
+    s.lp += Number(item.lp || 0);
+  });
+
   return {
     title: 'Rekap Absensi', sub: 'Periode ' + esc(att.month),
-    cols: ['Karyawan', 'Hadir', 'Kali Terlambat', 'Total Menit', 'Belum Absen Pulang'],
-    rows: Object.values(sum).map(s => [who(s.a), s.days, s.late, s.minutes, s.open]),
-    actions: attBtn('month', 'Pilih Bulan', 'btn') +
+    cols: ['Karyawan', 'Hadir', 'Hari WS', 'Hari LK', 'Kali Terlambat', 'Total Menit', 'Belum Absen Pulang', 'SPR', 'LP'],
+    rows: Object.values(sum).map(s => [
+      who(s.a), s.days, s.ws, s.lk, s.late, s.minutes, s.open,
+      s.spr.toFixed(0), s.lp.toFixed(0)
+    ]),
+    actions: attAdd('payroll-input', 'Input SPR / LP') +
+      ' ' + attBtn('month', 'Pilih Bulan', 'btn') +
       ' ' + attBtn('annual-report', 'Laporan Tahunan', 'btn primary')
   };
 };
@@ -2911,15 +3041,46 @@ function getPosition(ok) {
 function attAct(kind, id) {
   const input = (label, name, type, value, required = true) => `<label>${label}<br><input class="input" name="${name}" type="${type}" value="${esc(value ?? '')}" ${required ? 'required' : ''} ${type === 'number' ? 'step="any"' : ''}></label>`;
   if (kind === 'clock') {
-    (async () => {
-      try {
-        const res = await window.api('/api/attendance/clock', { method: 'POST', body: {} });
-        await syncAttendance(att.today.slice(0, 7));
-        render();
-        toast(res.message);
-      } catch (err) { toast(err.message); }
-    })();
-    return;
+    const todayAttendance = att.attendances.find(a =>
+      String(a.employee_id) === String(att.me) &&
+      String(a.date).slice(0, 10) === String(att.today).slice(0, 10)
+    );
+
+    if (todayAttendance && todayAttendance.clock_out) {
+      return toast('Absensi hari ini sudah lengkap.');
+    }
+
+    const openAttendance = todayAttendance && !todayAttendance.clock_out
+      ? todayAttendance
+      : null;
+
+    // Clock-out tidak membutuhkan pemilihan lokasi ulang.
+    if (openAttendance) {
+      (async () => {
+        try {
+          const res = await window.api('/api/attendance/clock', { method: 'POST', body: {} });
+          await syncAttendance(att.today.slice(0, 7));
+          render();
+          toast(res.message);
+        } catch (err) { toast(err.message); }
+      })();
+      return;
+    }
+
+    const activeLocations = att.locations
+      .filter(l => l.status === 'Aktif')
+      .map(l => [String(l.id), l.name]);
+
+    if (!activeLocations.length) {
+      return toast('Belum ada lokasi kerja aktif. Hubungi HRD.');
+    }
+
+    return attForm(
+      'Pilih Lokasi Kerja untuk Absen Masuk',
+      '<label>Lokasi Kerja<br>' + selectHtml('location_id', activeLocations) + '</label>',
+      '/api/attendance/clock',
+      'POST'
+    );
   }
   if (kind === 'shift') {
     const s = att.shifts.find(x => String(x.id) === id) || {};
@@ -2972,14 +3133,19 @@ function attAct(kind, id) {
   }
   if (kind === 'location-approve' || kind === 'location-reject') {
     const status = kind === 'location-approve' ? 'Disetujui' : 'Ditolak';
-    return attForm('Keputusan Pengajuan Lokasi',
-      '<p>Apakah pengajuan titik lokasi ini akan ' + status.toLowerCase() + '?</p>',
+    const body = status === 'Disetujui'
+      ? '<p>Tentukan lokasi payroll (WS/LK):</p><label>Lokasi Payroll<br>' +
+        selectHtml('payroll_location', [['WS', 'WS'], ['LK', 'LK']], 'WS') +
+        '</label>'
+      : '<p>Apakah pengajuan titik lokasi ini akan ditolak?</p>';
+    return attForm('Keputusan Pengajuan Lokasi', body,
       '/api/location-requests/' + id, 'PUT', { status });
   }
   if (kind === 'location') {
     const l = att.locations.find(x => String(x.id) === id) || {};
     attForm('Lokasi Kerja', input('Nama', 'name', 'text', l.name) + input('Latitude', 'latitude', 'number', l.latitude)
       + input('Longitude', 'longitude', 'number', l.longitude) + input('Radius (meter)', 'radius', 'number', l.radius ?? 100)
+      + '<label>Lokasi Payroll (WS/LK)<br>' + selectHtml('payroll_location', [['WS', 'WS'], ['LK', 'LK']], l.payroll_location || 'WS') + '</label>'
       + '<label>Status<br>' + selectHtml('status', STATUS_UNIT, l.status) + '</label>', '/api/locations' + (id ? '/' + id : ''), id ? 'PUT' : 'POST');
     // lokasi baru: isi otomatis dengan posisi perangkat
     if (!id && window.isSecureContext) getPosition(c => {
@@ -2989,8 +3155,14 @@ function attAct(kind, id) {
     return;
   }
   if (kind === 'correction') {
+    const activeLocations = att.locations
+      .filter(l => l.status === 'Aktif')
+      .map(l => [String(l.id), l.name]);
     const body =
       '<label>Jenis Pengajuan<br>' + selectHtml('type', [['Koreksi', 'Koreksi Absensi'], ['Dinas Luar Kota', 'Dinas Luar Kota']], 'Koreksi') + '</label>' +
+      '<div id="dinasLocationField" style="display:none"><label>Lokasi Kerja<br>' +
+      selectHtml('location_id', activeLocations, '') + '</label></div>' +
+      (activeLocations.length ? '' : '<p class="muted">Belum ada lokasi aktif yang disetujui HRD. Pengajuan Dinas Luar Kota belum dapat dibuat.</p>') +
       input('Tanggal', 'date', 'date') +
       '<div id="correctionEndDate" style="display:none">' + input('Tanggal Selesai', 'end_date', 'date', '', false) + '</div>' +
       input('Jam Masuk', 'clock_in', 'time') +
@@ -3004,13 +3176,22 @@ function attAct(kind, id) {
       const endWrap = form.querySelector('#correctionEndDate');
       const end = form.elements.end_date;
       const clockOut = form.elements.clock_out;
+      const locationWrap = form.querySelector('#dinasLocationField');
+      const location = form.elements.location_id;
       const dateLabel = date.closest('label').firstChild;
       const updateType = () => {
         const duty = type.value === 'Dinas Luar Kota';
         dateLabel.textContent = duty ? 'Tanggal Mulai' : 'Tanggal';
         endWrap.style.display = duty ? '' : 'none';
+        locationWrap.style.display = duty ? '' : 'none';
         end.required = duty;
         clockOut.required = duty;
+        location.required = duty;
+        if (duty && !activeLocations.length) {
+          type.value = 'Koreksi';
+          toast('Belum ada lokasi aktif yang disetujui HRD.');
+          updateType();
+        }
       };
       type.addEventListener('change', updateType);
       updateType();
@@ -3021,6 +3202,28 @@ function attAct(kind, id) {
     const status = kind === 'approve' ? 'Disetujui' : 'Ditolak';
     return attForm('Koreksi Absensi', `<p>Tandai pengajuan sebagai ${status}?</p>`, '/api/corrections/' + id, 'PUT', { status });
   }
+  if (kind === 'payroll-input') {
+    const employees = state.employees
+      .filter(e => e.status === 'Aktif' && e._id)
+      .map(e => [String(e._id), e.id + ' - ' + e.name]);
+
+    if (!employees.length) {
+      return toast('Data karyawan aktif belum tersedia.');
+    }
+
+    const defaultDate = att.today || (att.month ? att.month + '-01' : new Date().toISOString().slice(0, 10));
+
+    return attForm(
+      'Input SPR / LP Harian',
+      '<label>Karyawan<br>' + selectHtml('employee_id', employees) + '</label>' +
+      input('Tanggal', 'date', 'date', defaultDate) +
+      '<label>SPR (angka bulat, contoh 1)<br><input class="input" name="spr" type="number" min="0" step="1" value="0" required></label>' +
+      '<label>LP (angka bulat, contoh 1)<br><input class="input" name="lp" type="number" min="0" step="1" value="0" required></label>',
+      '/api/attendance/payroll-inputs',
+      'PUT'
+    );
+  }
+
   if (kind === 'month') {
     const currentPeriod = att.month || new Date().toISOString().slice(0, 7);
     const [currentYear, currentMonth] = currentPeriod.split('-');
