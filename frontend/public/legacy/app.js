@@ -1119,6 +1119,32 @@ async function showPayslip(itemId) {
     toast(err.message || 'Gagal memuat slip gaji.');
   }
 }
+// Tombol Slip Gaji di profil / portal karyawan mengirim KODE karyawan (bukan id item payroll).
+async function showEmployeePayslip(code, mine) {
+  try {
+    const privileged = ['admin', 'hrd', 'finance', 'manajemen'].includes(window.userRole);
+    let item = null;
+    if (privileged && !mine) {
+      const byPeriod = window.__payrollItemsByPeriod || {};
+      const findIn = list => (list || []).find(i => i.employee && i.employee.code === code);
+      item = findIn(byPeriod[payPeriod]);
+      if (!item) {
+        for (const p of (state.periods || [])) { item = findIn(byPeriod[p.period]); if (item) break; }
+      }
+      if (!item) throw new Error('Slip gaji karyawan ini belum tersedia. Hitung payroll periode terkait lebih dulu.');
+    } else {
+      if (!Array.isArray(window.__myPayslips) || !window.__myPayslips.length) {
+        try { window.__myPayslips = await loadMyPayslips(); } catch (_) { window.__myPayslips = []; }
+      }
+      const mySlips = window.__myPayslips || [];
+      item = mySlips.find(s => s.period && s.period.name === payPeriod) || mySlips[0] || null;
+      if (!item) throw new Error('Belum ada slip gaji yang sudah dibayar untuk akun Anda.');
+    }
+    return showPayslip(item.id);
+  } catch (err) {
+    toast(err.message || 'Gagal membuka slip gaji.');
+  }
+}
 async function loadMyPayslips() {
   return await window.api('/api/my-payslips');
 }
@@ -1182,7 +1208,7 @@ function essPortal() {
       ['calendar', 'Ajukan Cuti', 'add:leave'],
       ['timer', 'Ajukan Lembur', 'add:overtime'],
       ['clipboard', 'Isi Timesheet', 'add:timesheet'],
-      ['file', 'Unduh Slip Gaji', 'detail:payslip:' + e.id],
+      ['file', 'Unduh Slip Gaji', 'detail:payslip-me:' + e.id],
       ['megaphone', 'Pengumuman', 'goto:announcements'],
       ['user', 'Profil Saya', 'detail:employee:' + e.id]
     ].map(([ic, label, action]) => `<button class="quickbtn" data-action="${action}"><span class="square-icon">${icon(ic)}</span>${label}</button>`).join('')}</div>`)
@@ -1944,6 +1970,9 @@ function openDetail(type, id) {
       `<div class="formgrid">${info('Karyawan', esc(emp(c.emp).name))}${info('Tanggal', fmtDate(c.date))}${info('Jenis', esc(c.type))}${info('Status', badge(c.status))}${info('Alasan', esc(c.reason))}</div>`,
       c.status === 'Menunggu' ? `<button class="btn" data-action="reject:correction:${c.no}">Tolak</button><button class="btn primary" data-action="approve:correction:${c.no}">Setujui</button>` : '');
   }
+  if (type === 'payslip-emp' || type === 'payslip-me') {
+    return showEmployeePayslip(id, type === 'payslip-me');
+  }
   if (type === 'payslip') {
     return showPayslip(id);
   }
@@ -2213,7 +2242,7 @@ async function openEmployee(code) {
     + `<div class="panel-title" style="margin:18px 0 8px">Riwayat Cuti Terakhir</div>`
     + (leaves.length ? table(['Jenis', 'Periode', 'Hari', 'Status'], leaves.slice(0, 3).map(l => [esc(l.type), fmtDate(l.start) + ' – ' + fmtDate(l.end), l.days, badge(l.status)])) : '<div class="muted">Belum ada pengajuan.</div>'),
     (canManageEmployees() ? `<button class="btn" data-action="edit-employee:${esc(d.id)}">${icon('edit')}Ubah</button>` : '')
-    + `<button class="btn" data-action="add:leave:${esc(d.id)}">${icon('calendar')}Ajukan Cuti</button><button class="btn primary" data-action="detail:payslip:${esc(d.id)}">${icon('file')}Slip Gaji</button>`);
+    + `<button class="btn" data-action="add:leave:${esc(d.id)}">${icon('calendar')}Ajukan Cuti</button><button class="btn primary" data-action="detail:payslip-emp:${esc(d.id)}">${icon('file')}Slip Gaji</button>`);
 }
 
 async function employeeForm(code) {
