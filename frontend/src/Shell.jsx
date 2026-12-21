@@ -84,6 +84,9 @@ export default function Shell({ user }) {
 
   useEffect(() => {
     window.__hcmNavigate = (page, param) => {
+      // Pindah menu menutup halaman Profil Saya supaya tidak menutupi halaman lain.
+      setProfileOpen(false);
+      setAccountMenuOpen(false);
       const p = pathFor(page, param);
       if (p && p !== pathRef.current) navigate(p);
     };
@@ -165,9 +168,6 @@ export default function Shell({ user }) {
                       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.6-3.5 2.9-5.5 7-5.5s6.4 2 7 5.5"/></svg>
                       <span>Profil Saya</span>
                     </button>
-                    <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); window.go?.('accounts'); }}>
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c.5-3.2 2.5-5 6-5 2.1 0 3.7.7 4.8 2M16 11a3 3 0 1 0 0-6M17 14c2.5.6 3.8 2.2 4 5"/></svg><span>Users Management</span>
-                    </button>
                     <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); window.go?.('settings-roles'); }}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.6-2.8 7.7-7 10-4.2-2.3-7-5.4-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg><span>Roles &amp; Permissions</span>
                     </button>
@@ -177,6 +177,11 @@ export default function Shell({ user }) {
                     <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); window.go?.('ess'); }}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 6h4M11 18h2"/></svg><span>TB Mobile</span>
                     </button>
+                    {['admin', 'hrd'].includes(user.role) && (
+                      <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); setProfileOpen(false); window.go?.('accounts'); }}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c.5-3.2 2.5-5 6-5 2.1 0 3.7.7 4.8 2M16 11a3 3 0 1 0 0-6M17 14c2.5.6 3.8 2.2 4 5"/></svg><span>Manajemen User</span>
+                      </button>
+                    )}
                     <button type="button" id="apiLogoutBtn" onClick={logout} className="account-menu-item account-menu-logout">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9"/></svg>
                       <span>Logout</span>

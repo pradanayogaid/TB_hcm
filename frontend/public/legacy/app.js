@@ -519,9 +519,6 @@ const GROUPS = [
 if (['admin', 'hrd'].includes(window.userRole)) {
   GROUPS.find(g => g.id === 'settings').items.push(['audit-log', 'Audit Log', 'history']);
 }
-if (['admin', 'hrd'].includes(window.userRole)) {
-  GROUPS.find(g => g.id === 'settings').items.push(['accounts', 'Akun & Hak Akses', 'users']);
-}
 GROUPS.splice(GROUPS.findIndex(g=>g.id==='timesheet'),0,{id:'workforce',label:'PROJECT WORKFORCE',icon:'briefcase',items:[['workforce-requests','Kebutuhan Personel','clipboard'],['workforce-assignments','Penugasan Personel','briefcase'],['workforce-availability','Ketersediaan Personel','users'],['workforce-calendar','Kalender Penugasan','calendar'],['workforce-history','Riwayat Penugasan','history']]});
 GROUPS.splice(GROUPS.findIndex(g=>g.id==='payroll'),0,{id:'competency',label:'COMPETENCY & CERTIFICATION',icon:'shield',items:[['skill-matrix','Skill Matrix','chart'],['competency-register','Kompetensi Karyawan','users'],['certification-register','Register Sertifikasi','file'],['certification-expiry','Masa Berlaku Sertifikasi','clock'],['training-history','Riwayat Pelatihan','history']]});
 const addMenu=(g,...items)=>GROUPS.find(x=>x.id===g).items.push(...items);
@@ -534,6 +531,10 @@ const meta = {};
 GROUPS.forEach(g => g.items.forEach(it => { meta[it[0]] = { title: it[1], group: g.label, icon: it[2], gid: g.id }; }));
 // Halaman detail karyawan: tanpa item menu sidebar, tapi go() tetap lolos guard meta.
 meta['employee-detail'] = { title: 'Detail Karyawan', group: 'EMPLOYEE MANAGEMENT', icon: 'users', gid: 'employee' };
+// Manajemen User: menunya di dropdown profil (kanan atas), bukan sidebar, tapi go() tetap lolos guard meta.
+if (['admin', 'hrd'].includes(window.userRole)) {
+  meta['accounts'] = { title: 'Manajemen User', group: 'SETTINGS & INTEGRATION', icon: 'users', gid: 'settings' };
+}
 
 let current = 'overview';
 let selectedEmployeeCode = null;
@@ -1289,7 +1290,8 @@ Object.assign(LIST_BUILDERS, {
     const a = state.accounts || { users: [], unlinked: [] };
     const btn = (cmd, id, label) => `<button class="link" data-action="${cmd}-account:${id}">${label}</button>`;
     return {
-      title: 'Akun & Hak Akses', sub: 'Akun login dan role pengguna.',
+      title: 'Manajemen User', sub: 'Akun login dan role pengguna.',
+      actions: '<button class="btn primary" data-action="new-user">Tambah User</button>',
       cols: ['Nama', 'Email', 'Role', 'Status', 'Aksi'],
       rows: [
         ...a.users.map(u => [
@@ -2095,7 +2097,8 @@ function act(a) {
   if (cmd === 'edit-position') return positionForm(x);
   if (cmd === 'edit-jobdesc') return jobdescForm(x);
   if (cmd === 'edit-approval') return approvalForm(x);
-  if (cmd === 'add-account') return accountForm(x, true);
+    if (cmd === 'add-account') return accountForm(x, true);
+    if (cmd === 'new-user') return userForm();
   if (cmd === 'edit-account') return accountForm(x);
   if (cmd === 'disable-account') return disableAccount(x);
   if (cmd === 'activate-account') return activateAccount(x);
@@ -2581,6 +2584,32 @@ function accountForm(id, isNew) {
     'Simpan', isNew ? '/api/accounts' : '/api/accounts/' + row.id, isNew ? 'POST' : 'PUT',
     f => ({ role: f.role, password: f.password || null, ...(isNew && { employee_id: row.id }) }),
     'Akun tersimpan.');
+}
+
+function userForm() {
+  const roles = ['karyawan', 'hrd', 'finance', 'manajemen', 'admin'].map(v => [v, v]);
+  let saving = false;
+  formModal('Tambah User',
+    `<div class="formgrid">
+      ${fld('Nama', txt('name', '', 'text', 'required'))}
+      ${fld('Email login', txt('email', '', 'email', 'required'))}
+      ${fld('Role', selectHtml('role', roles, 'karyawan'))}
+      ${fld('Password (min. 8)', txt('password', '', 'password', 'minlength="8" required autocomplete="new-password"'), true)}
+    </div>`,
+    'Simpan',
+    async form => {
+      if (saving) return;
+      saving = true;
+      try {
+        await window.api('/api/accounts', { method: 'POST', body: form });
+        await syncAccounts();
+        done('User ' + form.name + ' berhasil dibuat.');
+      } catch (err) {
+        toast(err.message);
+      } finally {
+        saving = false;
+      }
+    });
 }
 
 function disableAccount(id) {

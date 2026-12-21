@@ -27,10 +27,23 @@ class AccountController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'employee_id' => ['nullable', 'integer', 'exists:employees,id', 'required_without:name'],
+            'name' => ['nullable', 'string', 'max:255', 'required_without:employee_id'],
+            'email' => ['nullable', 'email', 'max:255', 'unique:users,email', 'required_without:employee_id'],
             'role' => ['required', Rule::in(self::ROLES)],
             'password' => ['required', 'string', 'min:8'],
-        ], ['password.min' => 'Password minimal 8 karakter.']);
+        ], [
+            'password.min' => 'Password minimal 8 karakter.',
+            'email.unique' => 'Email ini sudah dipakai akun lain.',
+        ]);
+
+        // Tanpa employee_id: buat user mandiri (tanpa data karyawan) untuk login.
+        if (empty($data['employee_id'])) {
+            $user = new User(['name' => $data['name'], 'email' => $data['email'], 'password' => $data['password']]);
+            $user->forceFill(['role' => $data['role']])->save();
+
+            return response()->noContent();
+        }
 
         $employee = Employee::findOrFail($data['employee_id']);
 
