@@ -627,7 +627,11 @@ function table(cols, rows) {
 function searchBar(extra) {
   return `<div class="toolbar"><input id="rowSearch" class="input" type="search" placeholder="Cari nama, nomor, departemen, atau keterangan..." value="${esc(filterText)}"><div class="toolbar-right">${extra || ''}<button class="btn small" data-action="csv">${icon('download')} Export CSV</button><button class="btn small" data-action="print">${icon('printer')} Cetak</button></div></div>`;
 }
-function filterRows(rows) {
+function employeeDirectoryTools(extra) {
+  const types = ['Semua', 'Tetap', 'Kontrak', 'Magang'];
+  const typeOptions = types.map(v => `<option value="${v}" ${(employeeFilterDraft ?? employeeDirectoryType) === v ? 'selected' : ''}>${v === 'Semua' ? 'Semua tipe karyawan' : v}</option>`).join('');
+  return `<div class="toolbar"><label class="employee-search-field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="rowSearch" type="search" placeholder="Cari nomor, akun, proyek..." value="${esc(filterText)}"></label><div class="toolbar-right employee-directory-actions">${extra || ''}<div class="employee-filter-wrap"><button class="btn small employee-icon-button" type="button" data-action="directory-filter" title="Filter karyawan" aria-label="Filter karyawan" aria-expanded="${employeeFilterOpen}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M7 10h10M10 15h4"/><path d="M19 14v6M16 17h6"/></svg></button>${employeeFilterOpen ? `<div class="employee-filter-menu"><label for="employeeTypeFilter">Tipe Karyawan</label><select id="employeeTypeFilter" class="input">${typeOptions}</select><label for="employeeStatusFilter">Status Karyawan</label><select id="employeeStatusFilter" class="input"><option>Semua status</option><option>Aktif</option><option>Cuti Panjang</option><option>Nonaktif</option></select><label for="employeeSortFilter">Urutkan</label><select id="employeeSortFilter" class="input"><option value="name">Nama karyawan</option><option value="code">Nomor induk</option><option value="join">Tanggal bergabung</option></select><div class="employee-filter-actions"><button type="button" class="btn small" data-action="directory-filter-reset">Reset Filter</button><button type="button" class="btn primary small" data-action="directory-filter-apply">Terapkan</button></div></div>` : ''}</div><div class="employee-download-wrap"><button class="btn small employee-icon-button" type="button" data-action="directory-download" title="Download" aria-label="Download" aria-expanded="${employeeDownloadOpen}">${icon('download')}</button>${employeeDownloadOpen ? `<div class="employee-download-menu"><button type="button" data-action="directory-export-excel">${icon('file')}<span>Export Excel</span></button><button type="button" data-action="directory-export-pdf">${icon('printer')}<span>Export PDF</span></button></div>` : ''}</div></div></div>`;
+}function filterRows(rows) {
   const q = filterText.toLowerCase().trim();
   if (!q) return rows;
   return rows.filter(r => clean(r.join(' ')).toLowerCase().includes(q));
@@ -1257,6 +1261,9 @@ function careersPortal() {
 
 /* ------------------------------------------------------------ list pages */
 let employeeDirectoryType = 'Semua';
+let employeeFilterDraft = null;
+let employeeFilterOpen = false;
+let employeeDownloadOpen = false;
 const LIST_BUILDERS = {};
 function listView(id) {
   const b = LIST_BUILDERS[id];
@@ -1267,7 +1274,11 @@ function listView(id) {
   if (!actions) actions = '<span class="demo-watermark">Data simulasi untuk presentasi</span>';
   let html = header(def.title, def.sub, actions);
   if (def.stats) html += `<div class="statline${id === 'employee-directory' ? ' employee-directory-stats' : ''}">${def.stats.map((s, i) => `<div class="mini${id === 'employee-directory' ? ' employee-directory-stat' : ''}">${id === 'employee-directory' ? `<span class="employee-stat-icon employee-stat-icon-${i}">${icon(['users','briefcase','file','graduation'][i] || 'users')}</span>` : ''}<span class="employee-stat-label">${s.label}</span><b>${s.value}</b>${s.sub ? `<small>${s.sub}</small>` : ''}</div>`).join('')}</div>`;
-  html += panel(def.panelTitle || def.title, def.panelSub || 'Gunakan pencarian untuk memfilter data simulasi.', searchBar(def.extraToolbar) + table(def.cols, filterRows(def.rows)));
+  if (id === 'employee-directory') {
+    html += panel(def.panelTitle || def.title, def.panelSub || '', table(def.cols, filterRows(def.rows)), employeeDirectoryTools(def.extraToolbar));
+  } else {
+    html += panel(def.panelTitle || def.title, def.panelSub || 'Gunakan pencarian untuk memfilter data simulasi.', searchBar(def.extraToolbar) + table(def.cols, filterRows(def.rows)));
+  }
   if (def.note) html += `<p class="footnote">${def.note}</p>`;
   if (def.extraPanels) html += def.extraPanels;
   return html;
@@ -1313,9 +1324,7 @@ Object.assign(LIST_BUILDERS, {
   'employee-directory': () => ({
     title: 'Direktori Karyawan', sub: 'Profil, kontrak, dokumen, dan riwayat kerja karyawan dalam satu direktori.',
     cols: ['Karyawan', 'Departemen', 'Jabatan', 'Tipe', 'Bergabung', 'Status', 'Pengingat Kontrak', ...(canManageEmployees() ? ['Rekening Bank'] : []), 'Aksi'],
-    extraToolbar: `<select id="employeeTypeFilter" class="input" style="max-width:160px">
-      ${['Semua', 'Tetap', 'Kontrak', 'Magang'].map(v => `<option value="${v}" ${employeeDirectoryType === v ? 'selected' : ''}>${v === 'Semua' ? 'Semua Tipe' : v}</option>`).join('')}
-    </select>`,
+    extraToolbar: '',
     rows: state.employees
       .filter(e => employeeDirectoryType === 'Semua' || e.type === employeeDirectoryType)
       .map(e => {
@@ -2045,6 +2054,17 @@ function exportCSV() {
   document.body.appendChild(a); a.click(); a.remove();
   toast('CSV diekspor.');
 }
+function exportEmployeeExcel() {
+  const tableEl = $('#page .data-table');
+  if (!tableEl) return toast('Tidak ada tabel untuk diekspor.');
+  const workbook = '<html><head><meta charset="utf-8"></head><body>' + tableEl.outerHTML + '</body></html>';
+  const blob = new Blob(['\ufeff', workbook], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'direktori-karyawan.xls';
+  document.body.appendChild(link); link.click(); link.remove();
+  URL.revokeObjectURL(link.href);
+}
 function act(a) {
   if (!a) return;
   const p = a.split(':');
@@ -2083,6 +2103,25 @@ function act(a) {
   if (cmd === 'reject') return decide(x, y, 'Ditolak');
   if (cmd === 'stage') return setStage(x, y);
   if (cmd === 'csv' || cmd === 'export') return exportCSV();
+  if (cmd === 'directory-filter') {
+    employeeFilterDraft = employeeDirectoryType;
+    employeeFilterOpen = !employeeFilterOpen;
+    return render();
+  }
+  if (cmd === 'directory-filter-reset') {
+    employeeFilterDraft = 'Semua';
+    employeeDirectoryType = 'Semua';
+    employeeFilterOpen = false;
+    return render();
+  }
+  if (cmd === 'directory-filter-apply') {
+    employeeDirectoryType = employeeFilterDraft || 'Semua';
+    employeeFilterOpen = false;
+    return render();
+  }
+  if (cmd === 'directory-download') { employeeDownloadOpen = !employeeDownloadOpen; employeeFilterOpen = false; return render(); }
+  if (cmd === 'directory-export-excel') { employeeDownloadOpen = false; return exportEmployeeExcel(); }
+  if (cmd === 'directory-export-pdf') { employeeDownloadOpen = false; window.print(); return; }
   if (cmd === 'print') return window.print();
   if (cmd === 'process-payroll') return processPayroll();
   if (cmd === 'payroll-confirm') return createBatch();
@@ -2104,10 +2143,7 @@ function wire() {
     if (ns) { ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
   });
   const employeeType = $('#employeeTypeFilter');
-  if (employeeType) employeeType.addEventListener('change', () => {
-    employeeDirectoryType = employeeType.value;
-    render();
-  });
+  if (employeeType) employeeType.addEventListener('change', () => { employeeFilterDraft = employeeType.value; });
 
   const per = $('#period');
   if (per) per.addEventListener('change', () => { payPeriod = per.value; render(); });
@@ -2301,6 +2337,16 @@ async function employeeForm(code) {
     ${fld('Telepon', txt('phone', r.phone))}
     ${fld('Jenis Kelamin', pick('gender', [['', '—'], ...same(['Laki-laki', 'Perempuan'])], r.gender))}
     ${fld('Tanggal Lahir', txt('birth_date', r.birth_date, 'date'))}
+    ${fld('Perusahaan', txt('company', r.company))}
+    ${fld('PTKP', txt('ptkp', r.ptkp))}
+    ${fld('NIK', txt('nik', r.nik))}
+    ${fld('Tempat Lahir', txt('birth_place', r.birth_place))}
+    ${fld('Alamat', '<textarea class="input" name="address" rows="2">' + esc(r.address || '') + '</textarea>')}
+    ${fld('Pendidikan', txt('education', r.education))}
+    ${fld('Jurusan', txt('major', r.major))}
+    ${fld('Golongan Darah', txt('blood_type', r.blood_type))}
+    ${fld('Karakter DISC', '<textarea class="input" name="disc_character" rows="2">' + esc(r.disc_character || '') + '</textarea>')}
+    ${fld('Keterangan', '<textarea class="input" name="note" rows="2">' + esc(r.note || '') + '</textarea>')}
     ${fld('Jabatan', pick('position_id', [['', 'Pilih jabatan'], ...positions.map(p => [p.id, p.title + ' — ' + p.department.name])], r.position_id, 'required'))}
     ${fld('Atasan', pick('manager_id', [['', 'Tidak ada'], ...state.employees.filter(x => x.id !== code).map(x => [x._id, x.name])], r.manager_id))}
     ${fld('Lokasi Kerja', txt('work_location', r.work_location))}
@@ -2309,6 +2355,7 @@ async function employeeForm(code) {
     ${fld('Tanggal Bergabung', txt('join_date', r.join_date || today, 'date', 'required'))}
     ${fld('Akhir Kontrak (Kontrak/Magang)', txt('contract_end', r.contract_end, 'date'))}
     ${fld('Gaji Pokok (Rp)', txt('base_salary', r.base_salary ?? '', 'number', 'min="0" step="1" required'))}
+    ${fld('Iuran Perusahaan (Rp)', txt('employer_contribution', r.employer_contribution ?? '', 'number', 'min="0" step="1"'))}
     ${fld('NPWP', txt('npwp', r.npwp))}
     ${fld('No. BPJS', txt('bpjs_number', r.bpjs_number))}
     ${fld('Rekening Bank', txt('bank_account', r.bank_account))}
@@ -2581,6 +2628,19 @@ function init() {
   );
 
   document.addEventListener('click', e => {
+    if (employeeFilterOpen && !e.target.closest('.employee-filter-wrap')) {
+      employeeFilterOpen = false;
+      employeeFilterDraft = null;
+      const menu = $('.employee-filter-menu');
+      if (menu) menu.remove();
+      const trigger = $('[data-action="directory-filter"]');
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    }
+    if (employeeDownloadOpen && !e.target.closest('.employee-download-wrap')) {
+      employeeDownloadOpen = false;
+      $('.employee-download-menu')?.remove();
+      $('[data-action="directory-download"]')?.setAttribute('aria-expanded', 'false');
+    }
     const b = e.target.closest('[data-action]');
     if (b) { e.preventDefault(); act(b.dataset.action); return; }
     if (!e.target.closest('.globalsearch')) { const r = $('#searchResults'); if (r) r.hidden = true; }
