@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\EmployeeDraftController;
 use App\Http\Controllers\EmployeeRecordController;
 use App\Http\Controllers\OrganizationController;
 use App\Models\AuditLog;
@@ -22,6 +23,15 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::post('/attendance/clock', [AttendanceController::class, 'clock']);
     Route::post('/corrections', [AttendanceController::class, 'storeCorrection']);
     Route::put('/corrections/{correction}', [AttendanceController::class, 'decide']);
+
+    // Draft form + import spreadsheet. Harus sebelum /employees/{employee} agar tidak tertangkap binding.
+    Route::middleware('role:admin,hrd')->group(function () {
+        Route::get('/employees/draft', [EmployeeDraftController::class, 'show']);
+        Route::put('/employees/draft', [EmployeeDraftController::class, 'store']);
+        Route::delete('/employees/draft', [EmployeeDraftController::class, 'destroy']);
+        Route::post('/employees/import', [EmployeeController::class, 'import']);
+        Route::get('/employees/import-template', [EmployeeController::class, 'importTemplate']);
+    });
 
     Route::middleware('role:admin,hrd,finance,manajemen')->group(function () {
         Route::get('/employees', [EmployeeController::class, 'index']);
