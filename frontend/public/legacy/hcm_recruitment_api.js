@@ -344,4 +344,21 @@
       toast(error?.message || 'Gagal memperbarui tahap seleksi.');
     }
   };
+
+  const prevAct = act;
+  act = function (a) {
+    const cmd = String(a || '').split(':')[0];
+    if (cmd === 'import-recruitment') {
+      if (!window.__recruitApplicantsLive) return toast('Data recruitment server belum tersambung.');
+      if (typeof window.__openImportModal !== 'function') return toast('Menu import belum tersedia.');
+      return window.__openImportModal({
+        title: 'Import Data Recruitment',
+        url: '/api/recruitment-applicants/import',
+        templateUrl: '/api/recruitment-applicants/import-template',
+        help: 'Kolom: name, email, phone, vacancy (kode lowongan), source, score, stage, applied_at. Baris yang gagal tidak menggagalkan baris lain. Maksimal 5 MB / 2000 baris.',
+        onDone: async () => { await loadApplicants(); if (typeof render === 'function') render(); }
+      });
+    }
+    return prevAct(a);
+  };
 })();
