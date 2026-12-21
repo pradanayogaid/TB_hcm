@@ -2161,13 +2161,20 @@ function employeeDetailPage() {
     + `<button class="btn" data-action="add:leave:${esc(d.id)}">${icon('calendar')}Ajukan Cuti</button><button class="btn primary" data-action="detail:payslip:${esc(d.id)}">${icon('file')}Slip Gaji</button>`;
   return header('Profil — ' + esc(d.name), esc(d.id) + ' · ' + esc(d.dept) + ' · ' + esc(d.position), actions)
     + panel('Informasi Karyawan', 'Profil, kontrak, dan data pribadi.', `<div class="formgrid">
-      ${info('ID Karyawan', esc(d.id))}${info('Status', badge(d.status))}
+      ${info('NO INDUK', esc(d.id))}${info('Status', badge(d.status))}
       ${info('Departemen', esc(d.dept))}${info('Jabatan', esc(d.position))}
       ${info('Email', esc(d.email))}${info('Telepon', show(d.phone))}
       ${info('Jenis Kelamin', show(d.gender))}${info('Tanggal Lahir', d.birth ? fmtDate(d.birth) : '—')}
       ${info('Atasan', esc(d.manager))}${info('Lokasi Kerja', show(d.location))}
       ${info('Tipe Kontrak', badge(d.type))}${info('Bergabung', fmtDate(d.join))}
       ${info('Kontrak Berakhir', d.contractEnd === '-' ? 'Permanen' : fmtDate(d.contractEnd))}
+      ${info('Company', show(employeeDetailRow.company))}${info('PTKP', show(employeeDetailRow.ptkp))}
+      ${info('NIK', show(employeeDetailRow.nik))}${info('Tempat Lahir', show(employeeDetailRow.birth_place))}
+      ${info('Pendidikan', show(employeeDetailRow.education))}${info('Jurusan', show(employeeDetailRow.major))}
+      ${info('Golongan Darah', show(employeeDetailRow.blood_type))}
+      ${info('Alamat', show(employeeDetailRow.address))}
+      ${info('Karakter (DISC)', esc(employeeDetailRow.disc_character || '—'))}
+      ${info('Keterangan', show(employeeDetailRow.note))}
       ${secret}
     </div>`)
     + panel('Riwayat Cuti Terakhir', '', leaves.length
@@ -2186,7 +2193,7 @@ function importResultModal(title, result) {
     + (failed.length
       ? `<div class="panel-title" style="margin:18px 0 8px">Baris yang Gagal</div>` + table(['Baris', 'Email', 'Error'], failed.map(f => [esc(String(f.row ?? '—')), esc(f.email || '—'), esc((f.errors || []).join('; '))]))
       : '<p class="muted" style="margin-top:12px">Semua baris berhasil diimport.</p>');
-  modal(title || 'Hasil Import', body, '<button class="btn primary" data-mclose>Tutup</button>');
+  modal(title || 'Hasil Import', body);
 }
 
 function openImportModal(cfg) {
@@ -2267,7 +2274,7 @@ async function employeeForm(code) {
     ${fld('NPWP', txt('npwp', r.npwp))}
     ${fld('No. BPJS', txt('bpjs_number', r.bpjs_number))}
     ${fld('Rekening Bank', txt('bank_account', r.bank_account))}
-  </div>${old ? '' : '</div>'}${old ? '' : `<div id="empModeExcel" style="display:none"><div class="notice warning" style="margin-bottom:16px">Kolom wajib: nama, email, jabatan, tanggal bergabung, gaji pokok. Tanggal format <b>DD/MM/YYYY</b> (contoh 17/05/1995); jabatan &amp; departemen harus sama persis dengan data di sistem. Password kosong dibuatkan <b>Password123</b>. Baris gagal dilaporkan, tidak menggagalkan baris lain. Maksimal 5 MB / 2000 baris. <a href="/api/employees/import-template" target="_blank" rel="noopener">Unduh template CSV</a></div>${fld('File (.xlsx, .xls, .csv · maks 5 MB)', '<input class="input" type="file" id="empImportFile" name="import_file" accept=".xlsx,.xls,.csv">')}<button type="button" class="btn primary" id="empImportBtn">Import Sekarang</button></div>`}${old ? '' : `<div id="empModePelamar" style="display:none"><div class="notice warning" style="margin-bottom:16px">Pilih pelamar dari menu Recruitment/Pelamar — nama, email, telepon (dan jabatan bila judul lowongan cocok dengan jabatan) terisi otomatis, lalu lengkapi di tab Input Manual.</div>${fld('Pilih Pelamar', `<select class="select" id="empApplicantPick">${pelamarOpts}</select>`)}</div>`}`;
+  </div>${old ? '' : '</div>'}${old ? '' : `<div id="empModeExcel" style="display:none"><div class="notice warning" style="margin-bottom:16px">Format mengikuti <b>DATA KARYAWAN.xlsx</b>. Kolom wajib: NAMA, Email, JABATAN. Tanggal bebas: <b>17 Mei 1995</b> atau 17/05/1995. TAHUN/BULAN GABUNG digabung otomatis, BANK + NO REKENING digabung otomatis. Jabatan &amp; departemen harus sama persis dengan data di sistem. Kontrak/Magang butuh kolom <b>Tanggal Berakhir Kontrak</b>. Kolom <b>NO INDUK</b> tidak dibaca dari file — dihitung otomatis (tahun gabung + bulan gabung + nomor urut). Password kosong dibuatkan <b>Password123</b>. Baris gagal dilaporkan, tidak menggagalkan baris lain. Maksimal 5 MB / 2000 baris. <a href="/api/employees/import-template" target="_blank" rel="noopener">Unduh template CSV</a></div>${fld('File (.xlsx, .xls, .csv · maks 5 MB)', '<input class="input" type="file" id="empImportFile" name="import_file" accept=".xlsx,.xls,.csv">')}<button type="button" class="btn primary" id="empImportBtn">Import Sekarang</button></div>`}${old ? '' : `<div id="empModePelamar" style="display:none"><div class="notice warning" style="margin-bottom:16px">Pilih pelamar dari menu Recruitment/Pelamar — nama, email, telepon (dan jabatan bila judul lowongan cocok dengan jabatan) terisi otomatis, lalu lengkapi di tab Input Manual.</div>${fld('Pilih Pelamar', `<select class="select" id="empApplicantPick">${pelamarOpts}</select>`)}</div>`}`;
 
   let saving = false;
   formModal(old ? 'Ubah Karyawan' : 'Tambah Karyawan', body, 'Simpan Karyawan', async form => {
@@ -2276,7 +2283,7 @@ async function employeeForm(code) {
     const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v]));
     delete data.import_file;
     try {
-      await window.api(old ? '/api/employees/' + old._id : '/api/employees', { method: old ? 'PUT' : 'POST', body: data });
+      const result = await window.api(old ? '/api/employees/' + old._id : '/api/employees', { method: old ? 'PUT' : 'POST', body: data });
       if (!old) {
         const ff = $('#appForm'); if (ff) delete ff.dataset.draftForm;
         await window.api('/api/employees/draft', { method: 'DELETE' }).catch(() => {});
@@ -2291,6 +2298,7 @@ async function employeeForm(code) {
         modal('Akun Karyawan Berhasil Dibuat',
           `<div class="formgrid">
             ${info('Nama Karyawan', esc(data.name))}
+            ${info('NO INDUK', esc(result?.code || data.code || '—'))}
             ${info('Email Login', esc(data.email))}
             ${info('Password Login', esc(data.password))}
           </div><p class="muted">Sampaikan informasi login ini kepada karyawan. Password tersimpan dalam bentuk hash.</p>`,
