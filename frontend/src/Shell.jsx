@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { bootLegacy } from './legacy/loader';
 import './profile.css';
@@ -14,6 +15,32 @@ async function logout() {
   }
 }
 
+// Peta halaman legacy <-> URL React Router (legacy go() tetap mesin render).
+const PAGE_PATH = {
+  overview: '/dashboard',
+  'employee-directory': '/direktori-karyawan',
+  applicants: '/pelamar',
+  'job-vacancies': '/lowongan',
+};
+
+function pathFor(page, param) {
+  if (page === 'employee-detail') return param ? '/direktori-karyawan/' + encodeURIComponent(param) : '/direktori-karyawan';
+  return PAGE_PATH[page] || '/' + page;
+}
+
+function pageForPath(path) {
+  const parts = String(path || '/').split('/').filter(Boolean).map(s => {
+    try { return decodeURIComponent(s); } catch { return s; }
+  });
+  if (parts.length === 0 || parts[0] === 'dashboard') return { page: 'overview' };
+  if (parts[0] === 'direktori-karyawan') {
+    return parts[1] ? { page: 'employee-detail', param: parts[1] } : { page: 'employee-directory' };
+  }
+  if (parts[0] === 'pelamar') return { page: 'applicants' };
+  if (parts[0] === 'lowongan') return { page: 'job-vacancies' };
+  return { page: parts[0] };
+}
+
 // Kerangka halaman. Isi #nav dan #page digambar mesin HCM / komponen halaman, jadi jangan beri children di keduanya.
 export default function Shell({ user }) {
   const [profileOpen, setProfileOpen] = useState(false);
@@ -27,9 +54,51 @@ export default function Shell({ user }) {
       setAccountMenuOpen(false);
     };
     window.addEventListener('hcm:page-change', updateTitle);
-    bootLegacy(user).catch(err => alert(err.message));
     return () => window.removeEventListener('hcm:page-change', updateTitle);
+  }, []);
+
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pathRef = useRef(location.pathname);
+  pathRef.current = location.pathname;
+  const syncedRef = useRef('');
+
+  const syncFromPath = (path) => {
+    if (syncedRef.current === path) return;
+    const t = pageForPath(path);
+    if (t.page === 'employee-detail') {
+      if (typeof window.__hcmOpenEmployee !== 'function' || !t.param) return;
+      syncedRef.current = path;
+      window.__hcmOpenEmployee(t.param);
+      return;
+    }
+    if (typeof window.__hcmCurrentPage === 'function' && window.__hcmCurrentPage() === t.page) {
+      syncedRef.current = path;
+      return;
+    }
+    if (typeof window.go === 'function') {
+      syncedRef.current = path;
+      window.go(t.page);
+    }
+  };
+
+  useEffect(() => {
+    window.__hcmNavigate = (page, param) => {
+      const p = pathFor(page, param);
+      if (p && p !== pathRef.current) navigate(p);
+    };
+    return () => { delete window.__hcmNavigate; };
+  }, [navigate]);
+
+  useEffect(() => {
+    bootLegacy(user)
+      .then(() => syncFromPath(pathRef.current))
+      .catch(err => alert(err.message));
   }, [user]);
+
+  useEffect(() => {
+    syncFromPath(location.pathname);
+  }, [location.pathname]);
 
   const initials = String(user.name || '?').split(' ').map(w => w[0]).slice(0, 2).join('');
 

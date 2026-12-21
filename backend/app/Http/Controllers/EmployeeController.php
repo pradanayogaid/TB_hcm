@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\Position;
 use App\Models\User;
+use App\Support\SpreadsheetReader;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -40,21 +41,7 @@ class EmployeeController extends Controller
             'password' => ['required', 'string', 'min:8'],
         ])['password'];
 
-        $employee = DB::transaction(function () use ($data, $password) {
-            $last = Employee::pluck('code')->map(fn ($c) => (int) substr($c, 4))->max() ?? 0;
-
-            $user = new User([
-                'name' => $data['name'],
-                'email' => $data['email'],
-                'password' => $password,
-            ]);
-            $user->forceFill(['role' => 'karyawan'])->save();
-
-            return Employee::create($data + [
-                'code' => sprintf('EMP-%03d', $last + 1),
-                'user_id' => $user->id,
-            ]);
-        });
+        $employee = $this->createEmployee($data, $password);
 
         return response()->json($this->detail($request, $employee), 201);
     }
@@ -95,6 +82,204 @@ class EmployeeController extends Controller
     public function positions()
     {
         return Position::with('department.division')->where('status', 'Aktif')->orderBy('title')->get();
+    }
+
+    // Import karyawan dari .xlsx/.xls/.csv (maks 5 MB). Per baris: sukses dibuat, gagal dilaporkan apa adanya.
+    public function import(Request $request)
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:5120'],
+        ]);
+        $ext = strtolower($request->file('file')->getClientOriginalExtension());
+        if (! in_array($ext, ['xlsx', 'xls', 'csv'], true)) {
+            throw ValidationException::withMessages(['file' => 'Format file harus .xlsx, .xls, atau .csv.']);
+        }
+
+        try {
+            $rows = SpreadsheetReader::toRows($request->file('file'), [
+                'name' => ['nama', 'namalengkap', 'name', 'full_name'],
+                'email' => ['email', 'emailkaryawan'],
+                'password' => ['password', 'kata sandi'],
+                'phone' => ['phone', 'telepon', 'notelp', 'nohp', 'nomortelepon'],
+                'gender' => ['gender', 'jeniskelamin', 'kelamin'],
+                'birth_date' => ['birth_date', 'tanggallahir', 'lahir'],
+                'join_date' => ['join_date', 'tanggalbergabung', 'bergabung'],
+                'employment_type' => ['employment_type', 'tipekontrak', 'jeniskontrak', 'statuskontrak'],
+                'contract_end' => ['contract_end', 'akhirkontrak', 'tanggalakhirkontrak'],
+                'status' => ['status', 'statuskaryawan'],
+                'work_location' => ['work_location', 'lokasikerja', 'lokasi'],
+                'position' => ['position', 'jabatan', 'posisijabatan', 'namaJabatan'],
+                'position_id' => ['position_id', 'idjabatan'],
+                'department' => ['department', 'departemen', 'bagian'],
+                'manager' => ['manager', 'atasan', 'namaatasan', 'emailatasan'],
+                'base_salary' => ['base_salary', 'gajipokok', 'gaji'],
+                'employer_contribution' => ['employer_contribution', 'iuraperusahaan'],
+                'npwp' => ['npwp'],
+                'bpjs_number' => ['bpjs', 'nomorbpjs', 'bpjs_number'],
+                'bank_account' => ['bank_account', 'rekeningbank', 'norekening', 'rekening'],
+            ], ['birth_date', 'join_date', 'contract_end']);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => 'File tidak dapat dibaca: '.$e->getMessage(),
+                'total' => 0, 'imported' => 0, 'failed' => [],
+            ], 422);
+        }
+
+        if (count($rows) > 2000) {
+            return response()->json([
+                'message' => 'Maksimal 2000 baris per import.',
+                'total' => count($rows), 'imported' => 0, 'failed' => [],
+            ], 422);
+        }
+
+        $imported = 0;
+        $failed = [];
+
+        foreach ($rows as $rowNumber => $row) {
+            try {
+                $data = $this->prepareImportRow($row);
+
+                $password = trim((string) ($row['password'] ?? ''));
+                if ($password === '') {
+                    $password = 'password123';
+                } elseif (strlen($password) < 8) {
+                    throw ValidationException::withMessages([
+                        'password' => 'Password minimal 8 karakter (atau kosongkan untuk Password123).',
+                    ]);
+                }
+
+                $validated = $this->validated(Request::create('/', 'POST', $data));
+                $this->createEmployee($validated, $password);
+                $imported++;
+            } catch (ValidationException $e) {
+                $failed[] = [
+                    'row' => $rowNumber,
+                    'email' => $row['email'] ?? null,
+                    'errors' => collect($e->errors())->flatten()->values()->all(),
+                ];
+            } catch (\Throwable $e) {
+                $failed[] = [
+                    'row' => $rowNumber,
+                    'email' => $row['email'] ?? null,
+                    'errors' => [$e->getMessage()],
+                ];
+            }
+        }
+
+        return response()->json([
+            'total' => count($rows),
+            'imported' => $imported,
+            'failed' => $failed,
+        ]);
+    }
+
+    public function importTemplate()
+    {
+        $headers = ['name', 'email', 'password', 'phone', 'gender', 'birth_date', 'join_date', 'employment_type', 'contract_end', 'status', 'work_location', 'position', 'department', 'manager', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account'];
+        $example = ['Contoh Nama', 'contoh@email.com', '', '0812', 'Laki-laki', '1995-01-01', '2026-01-05', 'Tetap', '', 'Aktif', 'Jakarta', 'Nama Jabatan', 'Nama Departemen', '', '5000000', '500000', '', '', ''];
+
+        return response()->streamDownload(function () use ($headers, $example) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, $headers);
+            fputcsv($out, $example);
+            fclose($out);
+        }, 'template-import-karyawan.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    private function createEmployee(array $data, string $password): Employee
+    {
+        return DB::transaction(function () use ($data, $password) {
+            $last = Employee::pluck('code')->map(fn ($c) => (int) substr($c, 4))->max() ?? 0;
+
+            $user = new User([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => $password,
+            ]);
+            $user->forceFill(['role' => 'karyawan'])->save();
+
+            return Employee::create($data + [
+                'code' => sprintf('EMP-%03d', $last + 1),
+                'user_id' => $user->id,
+            ]);
+        });
+    }
+
+    private function prepareImportRow(array $row): array
+    {
+        $positionId = $row['position_id'] ?? null;
+        if ($positionId === null || $positionId === '') {
+            $title = trim((string) ($row['position'] ?? ''));
+            if ($title === '') {
+                throw ValidationException::withMessages(['position' => 'Jabatan wajib diisi.']);
+            }
+
+            $query = Position::query()->whereRaw('LOWER(title) = ?', [mb_strtolower($title)]);
+            $department = trim((string) ($row['department'] ?? ''));
+            if ($department !== '') {
+                $query->whereHas('department', fn ($q) => $q->whereRaw('LOWER(name) = ?', [mb_strtolower($department)]));
+            }
+
+            $matches = $query->get();
+            if ($matches->isEmpty()) {
+                throw ValidationException::withMessages(['position' => "Jabatan '{$title}' tidak ditemukan."]);
+            }
+            if ($matches->count() > 1) {
+                throw ValidationException::withMessages(['position' => "Jabatan '{$title}' ada lebih dari satu; isi kolom department untuk membedakan."]);
+            }
+            $positionId = $matches->first()->id;
+        }
+
+        $managerId = null;
+        $manager = trim((string) ($row['manager'] ?? ''));
+        if ($manager !== '') {
+            $query = str_contains($manager, '@')
+                ? Employee::query()->whereRaw('LOWER(email) = ?', [mb_strtolower($manager)])
+                : Employee::query()->whereRaw('LOWER(name) = ?', [mb_strtolower($manager)]);
+            $match = $query->first();
+            if (! $match) {
+                throw ValidationException::withMessages(['manager' => "Atasan '{$manager}' tidak ditemukan."]);
+            }
+            $managerId = $match->id;
+        }
+
+        $gender = $row['gender'] ?? null;
+        if (is_string($gender) && $gender !== '') {
+            $g = mb_strtolower(trim($gender));
+            $gender = match (true) {
+                in_array($g, ['l', 'm', 'male', 'pria', 'laki', 'laki-laki', 'lakilaki'], true) => 'Laki-laki',
+                in_array($g, ['w', 'f', 'female', 'wanita', 'perempuan'], true) => 'Perempuan',
+                default => $gender,
+            };
+        }
+
+        $salary = function ($v) {
+            if (is_string($v) && preg_match('/^\d{1,3}(\.\d{3})+$/', trim($v))) {
+                return (int) str_replace('.', '', trim($v));
+            }
+            return $v;
+        };
+
+        $fields = ['name', 'email', 'phone', 'birth_date', 'join_date', 'employment_type', 'contract_end', 'status', 'work_location', 'position_id', 'manager_id', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account'];
+        $data = [];
+        foreach ($fields as $field) {
+            $value = match ($field) {
+                'position_id' => $positionId,
+                'manager_id' => $managerId,
+                'gender' => $gender ?? null,
+                'base_salary', 'employer_contribution' => $salary($row[$field] ?? null),
+                'status' => ($row['status'] ?? null) ?: 'Aktif',
+                'employment_type' => ($row['employment_type'] ?? null) ?: 'Tetap',
+                default => $row[$field] ?? null,
+            };
+            $data[$field] = $value === '' ? null : $value;
+        }
+        $data['gender'] = $gender === '' ? null : $gender;
+        if ($data['employer_contribution'] === null) {
+            unset($data['employer_contribution']);
+        }
+
+        return $data;
     }
 
     private function canManage(Request $request): bool
