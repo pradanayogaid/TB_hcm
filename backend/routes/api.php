@@ -71,6 +71,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
 require __DIR__.'/api_leave.php';
 require __DIR__.'/api_timesheet.php';
 require __DIR__.'/api_salary.php';
+require __DIR__.'/api_payroll_settings.php';
 require __DIR__.'/api_hradmin.php';
 
 require __DIR__.'/api_workforce.php';

@@ -36,8 +36,35 @@ class PayrollService
             );
 
             $employees = Employee::where('status', 'Aktif')
+                ->with(['profile', 'position'])
                 ->orderBy('code')
                 ->get();
+
+            abort_unless(
+                Schema::hasTable('payroll_settings')
+                && Schema::hasColumn('employee_profiles', 'bpjs_tk_member'),
+                422,
+                'Pengaturan BPJS Ketenagakerjaan belum tersedia. Terapkan migration payroll_settings terlebih dahulu.'
+            );
+
+            $settings = DB::table('payroll_settings')->pluck('value', 'key');
+            $setting = fn (string $key): ?float => $settings->get($key) === null
+                ? null
+                : (float) $settings->get($key);
+
+            $missingSettings = array_filter(
+                ['jp_wage_cap', 'jkk_rate', 'jkm_rate'],
+                fn (string $key) => $setting($key) === null
+            );
+            if ($missingSettings !== []) {
+                \Illuminate\Support\Facades\Log::warning(
+                    'Payroll: pengaturan BPJS belum diisi admin (tidak dihitung): '
+                    .implode(', ', $missingSettings)
+                );
+            }
+
+            // Tunjangan Leader: hanya jabatan yang diawali "Leader" (Wakil Leader tidak).
+            $leaderAllowance = 350000;
 
             // Periode workbook: tanggal 26 bulan sebelumnya s.d. tanggal 25.
             $startDate = Carbon::create($p->year, $p->month, 1)
@@ -263,6 +290,14 @@ class PayrollService
                     'Komponen'
                 );
 
+                // Tunjangan Leader: tetap tiap bulan, hanya jabatan "Leader ...".
+                $isLeader = str_starts_with(
+                    trim((string) optional($employee->position)->title),
+                    'Leader'
+                );
+                $leaderPay = $isLeader ? (float) $leaderAllowance : 0.0;
+                $addLine('Tunjangan Leader', 'Earning', $leaderPay, 'Komponen');
+
                 // SPR x Rp50.000 dan LP x Rp100.000 (input bilangan bulat).
                 $sprTotal = (float) $employeePayrollInputs->sum('spr');
                 $lpTotal = (float) $employeePayrollInputs->sum('lp');
@@ -318,6 +353,35 @@ class PayrollService
                     }
                 }
 
+                // BPJS Ketenagakerjaan: hanya karyawan Tetap yang ditandai admin.
+                // Dasar upah = Gaji Pokok + Tunjangan Leader + Tunjangan Telepon.
+                // Iuran yang pengaturannya belum diisi admin tidak dihitung.
+                $employerContribution = 0;
+                $isBpjsMember = $employee->employment_type === 'Tetap'
+                    && (bool) optional($employee->profile)->bpjs_tk_member;
+
+                if ($isBpjsMember) {
+                    $wageBase = $exactPay['weekday']
+                        + $leaderPay
+                        + (float) self::TELEPHONE_ALLOWANCE;
+                    $rate = fn (string $key): float => ($setting($key) ?? 0.0) / 100;
+                    $jpCap = $setting('jp_wage_cap');
+                    $employerExact = 0.0;
+
+                    $addLine('BPJS JHT (karyawan)', 'Deduction', $wageBase * $rate('jht_employee'), 'Komponen');
+                    $employerExact += $wageBase * $rate('jht_employer');
+
+                    if ($jpCap !== null) {
+                        $jpBase = min($wageBase, $jpCap);
+                        $addLine('BPJS JP (karyawan)', 'Deduction', $jpBase * $rate('jp_employee'), 'Komponen');
+                        $employerExact += $jpBase * $rate('jp_employer');
+                    }
+
+                    $employerExact += $wageBase * $rate('jkk_rate');
+                    $employerExact += $wageBase * $rate('jkm_rate');
+                    $employerContribution = (int) round($employerExact);
+                }
+
                 $totals = PayrollCalculation::workbookTotals(
                     $exactEarnings,
                     $exactDeductions
@@ -338,7 +402,7 @@ class PayrollService
                     'base' => $weekdayPay,
                     'gross' => $gross,
                     'deduction' => $deduction,
-                    'employer_contribution' => 0,
+                    'employer_contribution' => $employerContribution,
                     'net' => $net,
                     'overtime_hours' => $overtimeHours,
                 ]);
