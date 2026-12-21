@@ -1487,6 +1487,7 @@ Object.assign(LIST_BUILDERS, {
     cols: ['Komponen', 'Tipe', 'Besaran', 'Kena Pajak', 'Status'],
     rows: state.components.map(c => [`<b>${esc(c.name)}</b>`, badge(c.type, c.type === 'Earning' ? 'green' : 'red'), esc(c.amount), esc(c.taxable), badge(c.status)]),
     stats: [{ label: 'Pendapatan', value: state.components.filter(c => c.type === 'Earning').length, sub: 'komponen' }, { label: 'Potongan', value: state.components.filter(c => c.type === 'Deduction').length, sub: 'komponen' }],
+    actions: canManageEmployees() ? `<button class="btn primary" data-action="bpjs-settings">${icon('sliders')}Pengaturan BPJS</button>` : '',
     note: 'Komponen gaji bersifat konfigurasi simulasi. Pajak dan BPJS menggunakan nominal input demo; kebijakan resmi perlu validasi.'
   }),
   'salary-periods': () => ({
@@ -2111,6 +2112,7 @@ function act(a) {
   }
   if (cmd === 'detail') return openDetail(x, y);
   if (cmd === 'edit-employee') return employeeForm(x);
+  if (cmd === 'bpjs-settings') return bpjsSettings();
   if (cmd === 'edit-department') return departmentForm(x);
   if (cmd === 'edit-position') return positionForm(x);
   if (cmd === 'edit-jobdesc') return jobdescForm(x);
@@ -2316,6 +2318,66 @@ async function employeeForm(code) {
     crypto.getRandomValues(bytes);
     $('#employeePassword').value = Array.from(bytes, n => chars[n % chars.length]).join('');
     $('#employeePassword').type = 'text';
+  });
+}
+
+/* --------------------------------------------------------------- pengaturan BPJS Ketenagakerjaan (admin/HRD) */
+async function bpjsSettings() {
+  if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa mengubah pengaturan BPJS.');
+  let data;
+  try { data = await window.api('/api/payroll-settings'); } catch (err) { return toast(err.message); }
+
+  const required = ['jp_wage_cap', 'jkk_rate', 'jkm_rate'];
+  const missing = data.settings.filter(r => required.includes(r.key) && (r.value === null || r.value === ''));
+  const settingRows = data.settings.map(r => `<tr>
+      <td>${esc(r.label)}</td>
+      <td><input class="input" data-bpjs-key="${esc(r.key)}" type="number" min="0" step="any" value="${r.value === null ? '' : esc(String(Number(r.value)))}" placeholder="Belum diisi"></td>
+    </tr>`).join('');
+  const memberRows = data.members.map(m => `<tr>
+      <td><input type="checkbox" data-bpjs-member="${esc(String(m.id))}" data-initial="${m.bpjs_tk_member ? '1' : '0'}" ${m.bpjs_tk_member ? 'checked' : ''} ${m.eligible ? '' : 'disabled'}></td>
+      <td>${esc(m.code)}</td><td>${esc(m.name)}</td><td>${esc(m.position || '—')}</td><td>${esc(m.employment_type)}</td>
+    </tr>`).join('');
+
+  const body = (missing.length
+      ? `<div class="notice warning">Belum diatur: ${missing.map(r => esc(r.label)).join(', ')}. Iuran yang belum diatur tidak dihitung pada payroll.</div>`
+      : '')
+    + `<div class="panel-title" style="margin:12px 0 8px">Tarif dan batas (diisi admin)</div>`
+    + `<table class="data-table"><thead><tr><th>Pengaturan</th><th>Nilai</th></tr></thead><tbody>${settingRows}</tbody></table>`
+    + `<div class="panel-title" style="margin:18px 0 8px">Peserta BPJS Ketenagakerjaan (hanya karyawan Tetap)</div>`
+    + `<div style="max-height:260px;overflow:auto"><table class="data-table"><thead><tr><th>Ikut</th><th>NIK/Kode</th><th>Nama</th><th>Jabatan</th><th>Tipe</th></tr></thead><tbody>${memberRows}</tbody></table></div>`
+    + `<p class="muted">Kosongkan kolom nilai bila belum ada informasi. BPJS Kesehatan ditunda dan belum dihitung.</p>`;
+
+  modal('Pengaturan BPJS Ketenagakerjaan', body,
+    '<button class="btn" data-mclose>Batal</button> <button class="btn primary" id="bpjsSaveBtn">Simpan</button>');
+
+  let saving = false;
+  document.getElementById('bpjsSaveBtn').addEventListener('click', async () => {
+    if (saving) return;
+    saving = true;
+    try {
+      const settings = {};
+      document.querySelectorAll('[data-bpjs-key]').forEach(i => {
+        settings[i.getAttribute('data-bpjs-key')] = i.value === '' ? null : Number(i.value);
+      });
+      const changes = [];
+      document.querySelectorAll('[data-bpjs-member]').forEach(c => {
+        const now = c.checked ? '1' : '0';
+        if (!c.disabled && now !== c.getAttribute('data-initial')) {
+          changes.push({ id: c.getAttribute('data-bpjs-member'), value: c.checked });
+        }
+      });
+      await window.api('/api/payroll-settings', { method: 'PUT', body: { settings } });
+      for (const ch of changes) {
+        await window.api('/api/employees/' + ch.id + '/bpjs-membership', { method: 'PUT', body: { bpjs_tk_member: ch.value } });
+      }
+      const closer = document.querySelector('[data-mclose]');
+      if (closer) closer.click();
+      toast('Pengaturan BPJS tersimpan (' + changes.length + ' perubahan peserta).');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      saving = false;
+    }
   });
 }
 
