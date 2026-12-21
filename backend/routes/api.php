@@ -59,6 +59,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
         Route::put('/processes/{process}', [EmployeeRecordController::class, 'updateProcess']);
         Route::put('/processes/{process}/date', [EmployeeRecordController::class, 'rescheduleProcess']);
         Route::delete('/processes/{process}', [EmployeeRecordController::class, 'cancelProcess']);
+        Route::put('/attendance/payroll-inputs', [AttendanceController::class, 'savePayrollInput']);
         Route::post('/shifts', [AttendanceController::class, 'saveShift']);
         Route::put('/shifts/{shift}', [AttendanceController::class, 'saveShift']);
         Route::put('/location-requests/{locationRequest}', [AttendanceController::class, 'decideLocationRequest']);
@@ -80,6 +81,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
 require __DIR__.'/api_leave.php';
 require __DIR__.'/api_timesheet.php';
 require __DIR__.'/api_salary.php';
+require __DIR__.'/api_payroll_settings.php';
 require __DIR__.'/api_hradmin.php';
 
 require __DIR__.'/api_workforce.php';
