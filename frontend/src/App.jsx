@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { api } from './api';
 import Login from './Login.jsx';
 import Shell from './Shell.jsx';
@@ -12,6 +13,10 @@ export default function App() {
   }, []);
 
   if (user === undefined) return <p style={{ padding: 24 }}>Memuat...</p>;
-  if (!user) return <Login onLogin={setUser} />;
-  return <Shell user={user} />;
+  return (
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login onLogin={setUser} />} />
+      <Route path="/*" element={user ? <Shell user={user} /> : <Navigate to="/login" replace />} />
+    </Routes>
+  );
 }
