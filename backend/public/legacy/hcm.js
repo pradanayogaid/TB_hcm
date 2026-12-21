@@ -166,10 +166,12 @@ LIST_BUILDERS['payroll-batch-approval']=()=>{
 
   return {
     title:'Approval Payroll Batch',
-    sub:'Persetujuan berurutan: HRD → Finance → Manajemen.',
-    actions:picker(),
+    panelTitle:'Approval Payroll Batch',
+    panelSub:'Persetujuan berurutan HRD → Finance → Manajemen. Status dan progres ditampilkan dari server.',
+    actions:btn('export:csv','Export CSV')+btn('print','Cetak'),
+    extraToolbar:picker(),
     cols:['Periode','Status Batch','Tahap Menunggu','Progres Persetujuan','Aksi'],
-    rows:batches.length?batches.map(({period,b})=>{
+    rows:batches.map(({period,b})=>{
       const progress=(b.approvalProgress||[])
         .map(s=>esc(s.label)+': '+badge(s.status))
         .join(' · ')||'Belum ada data tahapan';
@@ -185,10 +187,7 @@ LIST_BUILDERS['payroll-batch-approval']=()=>{
         progress,
         action
       ];
-    }):[],
-    note:batches.length
-      ?'Persetujuan hanya tersedia bagi akun yang berwenang pada tahap berjalan.'
-      :'Belum ada Payroll Batch dari server.'
+    })
   };
 };
 for(const key of ['salary-periods','salary-calc','salary-adjustments','salary-approval','report-payroll']){const original=LIST_BUILDERS[key];LIST_BUILDERS[key]=()=>{const d=original();return {...d,actions:picker()+(d.actions||'')+(key==='salary-approval'?btn('goto:payroll-batch-approval','Approval Payroll Batch',true):''),note:key==='salary-periods'?'Snapshot, approval, posting mock dan pembayaran dicatat terpisah.':d.note};};}
