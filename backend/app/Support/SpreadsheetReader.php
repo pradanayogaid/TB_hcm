@@ -70,6 +70,15 @@ class SpreadsheetReader
             }
         }
 
+        if ($isDate && is_string($value) && preg_match('/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/', $value, $m)) {
+            $year = (int) $m[3];
+            if ($year < 100) {
+                $year += $year <= 30 ? 2000 : 1900;
+            }
+
+            return sprintf('%04d-%02d-%02d', $year, (int) $m[2], (int) $m[1]);
+        }
+
         if ($isDate && is_numeric($value) && (float) $value > 20000) {
             return ExcelDate::excelToDateTimeObject((float) $value)->format('Y-m-d');
         }

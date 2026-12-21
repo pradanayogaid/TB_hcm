@@ -102,10 +102,10 @@ class EmployeeController extends Controller
                 'password' => ['password', 'kata sandi'],
                 'phone' => ['phone', 'telepon', 'notelp', 'nohp', 'nomortelepon'],
                 'gender' => ['gender', 'jeniskelamin', 'kelamin'],
-                'birth_date' => ['birth_date', 'tanggallahir', 'lahir'],
-                'join_date' => ['join_date', 'tanggalbergabung', 'bergabung'],
+                'birth_date' => ['birth_date', 'tanggallahir', 'lahir', 'tangallahirddmmyyyy'],
+                'join_date' => ['join_date', 'tanggalbergabung', 'bergabung', 'tanggalbergabungddmmyyyy'],
                 'employment_type' => ['employment_type', 'tipekontrak', 'jeniskontrak', 'statuskontrak'],
-                'contract_end' => ['contract_end', 'akhirkontrak', 'tanggalakhirkontrak'],
+                'contract_end' => ['contract_end', 'akhirkontrak', 'tanggalakhirkontrak', 'tanggalberakhirkontrakddmmyyyy'],
                 'status' => ['status', 'statuskaryawan'],
                 'work_location' => ['work_location', 'lokasikerja', 'lokasi'],
                 'position' => ['position', 'jabatan', 'posisijabatan', 'namaJabatan'],
@@ -175,13 +175,18 @@ class EmployeeController extends Controller
 
     public function importTemplate()
     {
-        $headers = ['name', 'email', 'password', 'phone', 'gender', 'birth_date', 'join_date', 'employment_type', 'contract_end', 'status', 'work_location', 'position', 'department', 'manager', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account'];
-        $example = ['Contoh Nama', 'contoh@email.com', '', '0812', 'Laki-laki', '1995-01-01', '2026-01-05', 'Tetap', '', 'Aktif', 'Jakarta', 'Nama Jabatan', 'Nama Departemen', '', '5000000', '500000', '', '', ''];
+        $headers = ['Nama', 'Email', 'Password', 'Nomor Telepon', 'Jenis Kelamin', 'Tanggal Lahir (DD/MM/YYYY)', 'Tanggal Bergabung (DD/MM/YYYY)', 'Tipe Kontrak', 'Tanggal Berakhir Kontrak (DD/MM/YYYY)', 'Status', 'Lokasi Kerja', 'Jabatan', 'Departemen', 'Email Atasan', 'Gaji Pokok', 'Iuran Perusahaan', 'NPWP', 'Nomor BPJS', 'Rekening Bank'];
+        $examples = [
+            ['Andi Wijaya (contoh)', 'andi.contoh@example.com', '', '081234567890', 'Laki-laki', '17/05/1995', '05/01/2026', 'Tetap', '', 'Aktif', 'Jakarta', 'Admin HR', 'People & Culture', 'rina.wijaya@tekber.co.id', '5.000.000', '500.000', '01.234.567.8-901.000', '12345678901', 'BCA 1234567890'],
+            ['Siti Rahayu (contoh)', 'siti.contoh@example.com', 'Rahasia123', '089876543210', 'Perempuan', '23/11/1998', '02/02/2026', 'Kontrak', '02/02/2027', 'Aktif', 'Surabaya', 'Accounting Staff', 'Finance & Tax', 'rina.wijaya@tekber.co.id', '6.500.000', '650.000', '', '', 'Mandiri 0987654321'],
+        ];
 
-        return response()->streamDownload(function () use ($headers, $example) {
+        return response()->streamDownload(function () use ($headers, $examples) {
             $out = fopen('php://output', 'w');
             fputcsv($out, $headers);
-            fputcsv($out, $example);
+            foreach ($examples as $example) {
+                fputcsv($out, $example);
+            }
             fclose($out);
         }, 'template-import-karyawan.csv', ['Content-Type' => 'text/csv']);
     }
@@ -275,6 +280,11 @@ class EmployeeController extends Controller
             $data[$field] = $value === '' ? null : $value;
         }
         $data['gender'] = $gender === '' ? null : $gender;
+        foreach (['phone', 'npwp', 'bpjs_number', 'bank_account'] as $stringField) {
+            if (isset($data[$stringField])) {
+                $data[$stringField] = (string) $data[$stringField];
+            }
+        }
         if ($data['employer_contribution'] === null) {
             unset($data['employer_contribution']);
         }
