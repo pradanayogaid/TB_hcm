@@ -1281,7 +1281,6 @@ Object.assign(LIST_BUILDERS, {
          : '—';
        return [avatarCell(e), esc(e.dept), esc(e.position), badge(e.type), fmtDate(e.join), badge(e.status), warning, ...(canManageEmployees() ? [esc(e.bank || '—')] : []), detailBtn('employee', e.id)];
      }),
-    actions: canManageEmployees() ? `<button class="btn" data-action="import-employees">${icon('upload')}Import Excel</button>` : '',
     add: { kind: 'employee', label: 'Tambah Karyawan' },
     stats: [
       { label: 'Total', value: state.employees.length, sub: 'karyawan' },
@@ -2028,7 +2027,6 @@ function act(a) {
   }
   if (cmd === 'detail') return openDetail(x, y);
   if (cmd === 'edit-employee') return employeeForm(x);
-  if (cmd === 'import-employees') return openEmployeeImport();
   if (cmd === 'edit-department') return departmentForm(x);
   if (cmd === 'edit-position') return positionForm(x);
   if (cmd === 'edit-jobdesc') return jobdescForm(x);
@@ -2225,17 +2223,6 @@ function openImportModal(cfg) {
 }
 window.__openImportModal = openImportModal;
 
-function openEmployeeImport() {
-  if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa import karyawan.');
-  openImportModal({
-    title: 'Import Karyawan (Excel/CSV)',
-    url: '/api/employees/import',
-    templateUrl: '/api/employees/import-template',
-    help: 'Kolom wajib: nama, email, jabatan, tanggal bergabung, gaji pokok. Kolom password opsional — kosong akan dibuatkan <b>Password123</b>. Baris yang gagal tidak menggagalkan baris lain. Maksimal 5 MB / 2000 baris.',
-    onDone: async () => { await Promise.all([syncEmployees(), syncOrganization()]); render(); }
-  });
-}
-
 async function employeeForm(code) {
   if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa mengubah data karyawan.');
   const old = code && state.employees.find(x => x.id === code);
@@ -2280,7 +2267,7 @@ async function employeeForm(code) {
     ${fld('NPWP', txt('npwp', r.npwp))}
     ${fld('No. BPJS', txt('bpjs_number', r.bpjs_number))}
     ${fld('Rekening Bank', txt('bank_account', r.bank_account))}
-  </div>${old ? '' : '</div>'}${old ? '' : `<div id="empModeExcel" style="display:none"><div class="notice warning" style="margin-bottom:16px">Kolom wajib: nama, email, jabatan, tanggal bergabung, gaji pokok. Password kosong dibuatkan <b>Password123</b>. Baris gagal dilaporkan, tidak menggagalkan baris lain. Maksimal 5 MB / 2000 baris. <a href="/api/employees/import-template" target="_blank" rel="noopener">Unduh template CSV</a></div>${fld('File (.xlsx, .xls, .csv · maks 5 MB)', '<input class="input" type="file" id="empImportFile" name="import_file" accept=".xlsx,.xls,.csv">')}<button type="button" class="btn primary" id="empImportBtn">Import Sekarang</button></div>`}${old ? '' : `<div id="empModePelamar" style="display:none"><div class="notice warning" style="margin-bottom:16px">Pilih pelamar dari menu Recruitment/Pelamar — nama, email, telepon (dan jabatan bila judul lowongan cocok dengan jabatan) terisi otomatis, lalu lengkapi di tab Input Manual.</div>${fld('Pilih Pelamar', `<select class="select" id="empApplicantPick">${pelamarOpts}</select>`)}</div>`}`;
+  </div>${old ? '' : '</div>'}${old ? '' : `<div id="empModeExcel" style="display:none"><div class="notice warning" style="margin-bottom:16px">Kolom wajib: nama, email, jabatan, tanggal bergabung, gaji pokok. Tanggal format <b>DD/MM/YYYY</b> (contoh 17/05/1995); jabatan &amp; departemen harus sama persis dengan data di sistem. Password kosong dibuatkan <b>Password123</b>. Baris gagal dilaporkan, tidak menggagalkan baris lain. Maksimal 5 MB / 2000 baris. <a href="/api/employees/import-template" target="_blank" rel="noopener">Unduh template CSV</a></div>${fld('File (.xlsx, .xls, .csv · maks 5 MB)', '<input class="input" type="file" id="empImportFile" name="import_file" accept=".xlsx,.xls,.csv">')}<button type="button" class="btn primary" id="empImportBtn">Import Sekarang</button></div>`}${old ? '' : `<div id="empModePelamar" style="display:none"><div class="notice warning" style="margin-bottom:16px">Pilih pelamar dari menu Recruitment/Pelamar — nama, email, telepon (dan jabatan bila judul lowongan cocok dengan jabatan) terisi otomatis, lalu lengkapi di tab Input Manual.</div>${fld('Pilih Pelamar', `<select class="select" id="empApplicantPick">${pelamarOpts}</select>`)}</div>`}`;
 
   let saving = false;
   formModal(old ? 'Ubah Karyawan' : 'Tambah Karyawan', body, 'Simpan Karyawan', async form => {
