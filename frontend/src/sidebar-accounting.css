@@ -1,0 +1,321 @@
+/* Sidebar HCM mengikuti ukuran, warna, dan perilaku ringkas ERP Accounting. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+}
+
+.hcm-sidebar {
+  --side-bg: #fff;
+  --side-border: #e2e8f0;
+  --side-text: #475569;
+  --side-muted: #94a3b8;
+  --side-hover: #f1f5f9;
+  --side-active: #1768bf;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.app > .hcm-sidebar {
+  width: 256px;
+  flex-basis: 256px;
+  background: var(--side-bg);
+  border-right: 1px solid var(--side-border);
+  transition: width .2s ease, flex-basis .2s ease, transform .2s ease;
+}
+
+.app > .hcm-sidebar .brand {
+  height: 64px;
+  min-height: 64px;
+  flex: 0 0 64px;
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 8px 16px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.hcm-sidebar .brand-logo-wrap {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.hcm-sidebar .brand #sidebarBrandLogo {
+  display: block;
+  width: 145px;
+  height: 40px;
+  max-height: 40px;
+  object-fit: contain;
+  object-position: left;
+}
+
+.hcm-sidebar .sidebar-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.hcm-sidebar .sidebar-header-actions .small-icon,
+.hcm-sidebar .sidebar-close {
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 7px;
+  color: #74839a;
+}
+
+.hcm-sidebar .sidebar-header-actions .small-icon:hover,
+.hcm-sidebar .sidebar-close:hover {
+  color: #1768bf;
+  background: #edf3fd;
+}
+
+.hcm-sidebar .sidebar-header-actions svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+
+.hcm-sidebar .sidebar-close { display: none; }
+.sidebar-overlay { display: none; }
+
+.hcm-sidebar .navscroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 16px 8px 18px;
+}
+
+.hcm-sidebar .navgroup { margin-bottom: 18px; }
+
+.hcm-sidebar .group-title {
+  gap: 9px;
+  padding: 8px 12px;
+  margin-bottom: 4px;
+  color: var(--side-muted) !important;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  font-family: inherit;
+}
+
+.hcm-sidebar:not(.collapsed) .group-title .gicon { display: none; }
+.hcm-sidebar .group-title .gicon { color: #64748b; }
+
+.hcm-sidebar .navitem {
+  gap: 12px;
+  min-height: 36px;
+  margin: 2px 0;
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: var(--side-text) !important;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.hcm-sidebar .navitem .ni,
+.hcm-sidebar .navitem .ni .ico {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: #64748b;
+}
+
+.hcm-sidebar .navitem:hover { background: var(--side-hover); }
+.hcm-sidebar .navitem.active {
+  background: var(--side-active) !important;
+  color: #fff !important;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 12%);
+}
+
+.hcm-sidebar .navitem.active .ni { color: #fff; }
+.hcm-sidebar .navitem.active .ni svg { color: #fff; }
+
+.hcm-sidebar .sidebar-search-wrap[hidden] { display: none; }
+.hcm-sidebar .sidebar-search-wrap { padding: 0 4px 12px; }
+.hcm-sidebar .sidebar-menu-search {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid #dce5ef;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12px;
+  outline: none;
+}
+
+.hcm-sidebar .sidebar-menu-search:focus {
+  border-color: #1768bf;
+  box-shadow: 0 0 0 3px rgb(23 104 191 / 10%);
+}
+
+html.dark .hcm-sidebar {
+  --side-bg: #172536;
+  --side-border: #30445d;
+  --side-text: #d4dfec;
+  --side-muted: #93a8bf;
+  --side-hover: #243b56;
+}
+
+html.dark .hcm-sidebar:not(.collapsed) .brand #sidebarBrandLogo {
+  filter: brightness(0) invert(1);
+}
+
+html.dark .hcm-sidebar.collapsed .brand #sidebarBrandLogo { filter: none; }
+
+@media (min-width: 901px) {
+  .app > .hcm-sidebar { width: 256px; }
+  .app > .workspace { margin-left: 256px; }
+
+  .app > .hcm-sidebar.collapsed {
+    width: 64px !important;
+    min-width: 64px !important;
+    flex-basis: 64px !important;
+    transform: none !important;
+    overflow: hidden !important;
+    pointer-events: auto !important;
+  }
+
+  .app:has(> .hcm-sidebar.collapsed) > .workspace {
+    margin-left: 64px !important;
+  }
+
+  .app > .hcm-sidebar.collapsed .brand {
+    height: 64px;
+    min-height: 64px;
+    flex-direction: row;
+    justify-content: center;
+    padding: 8px !important;
+    position: relative;
+  }
+
+  .hcm-sidebar.collapsed .brand-logo-wrap {
+    width: 32px;
+    height: 32px;
+    justify-content: center;
+    opacity: 1;
+    transform: scale(1);
+    transition: opacity .18s ease, transform .22s ease;
+  }
+
+  .hcm-sidebar.collapsed .brand #sidebarBrandLogo {
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    max-height: 32px;
+    object-fit: contain !important;
+  }
+
+  .hcm-sidebar.collapsed .sidebar-search-toggle { display: none; }
+  .hcm-sidebar.collapsed .sidebar-header-actions { margin: 0; }
+  .app > .hcm-sidebar.collapsed #collapseBtn {
+    display: flex !important;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 32px;
+    height: 32px;
+    transform: translate(-50%, -50%) scale(.86) !important;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s ease, transform .22s ease;
+  }
+
+  .hcm-sidebar.collapsed #collapseBtn svg { transform: rotate(180deg); }
+  .hcm-sidebar.collapsed .brand:hover .brand-logo-wrap,
+  .hcm-sidebar.collapsed .brand:focus-within .brand-logo-wrap {
+    opacity: 0;
+    transform: scale(.86);
+  }
+
+  .app > .hcm-sidebar.collapsed .brand:hover #collapseBtn,
+  .app > .hcm-sidebar.collapsed .brand:focus-within #collapseBtn {
+    transform: translate(-50%, -50%) scale(1) !important;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .app > .hcm-sidebar.collapsed .navitem,
+  .app > .hcm-sidebar.collapsed .group-title {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .app > .hcm-sidebar.collapsed .navitem {
+    min-height: 36px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    font-size: 0;
+  }
+
+  .app > .hcm-sidebar.collapsed .group-title {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .app > .hcm-sidebar.collapsed .navitem .ni,
+  .app > .hcm-sidebar.collapsed .navitem .ni .ico,
+  .app > .hcm-sidebar.collapsed .group-title .gicon .ico {
+    width: 16px;
+    height: 16px;
+    flex-basis: 16px;
+  }
+  .hcm-sidebar.collapsed .navitem .nl,
+  .hcm-sidebar.collapsed .group-title .glabel,
+  .hcm-sidebar.collapsed .group-title .arrow { display: none !important; }
+  .hcm-sidebar.collapsed .group-title .gicon { display: inline-flex !important; }
+  .hcm-sidebar.collapsed .navitem .ni { color: #64748b; }
+  .hcm-sidebar.collapsed .navitem.active .ni { color: #fff; }
+}
+
+@media (max-width: 900px) {
+  .app > .hcm-sidebar,
+  .app > .hcm-sidebar.collapsed {
+    width: min(256px, 86vw) !important;
+    max-width: min(256px, 86vw);
+    flex-basis: min(256px, 86vw) !important;
+  }
+
+  .app > .hcm-sidebar .brand,
+  .app > .hcm-sidebar.collapsed .brand {
+    height: 64px;
+    min-height: 64px;
+    flex: 0 0 64px;
+    flex-direction: row;
+    padding: 8px 16px !important;
+  }
+
+  .hcm-sidebar .brand #sidebarBrandLogo,
+  .hcm-sidebar.collapsed .brand #sidebarBrandLogo {
+    display: block !important;
+    width: 145px !important;
+    height: 40px !important;
+    max-height: 40px;
+  }
+
+  .hcm-sidebar .sidebar-header-actions { display: none; }
+  .hcm-sidebar .sidebar-close { display: inline-flex; margin-left: auto; }
+  .hcm-sidebar.collapsed .group-title .glabel,
+  .hcm-sidebar.collapsed .group-title .arrow,
+  .hcm-sidebar.collapsed .navitem .nl { display: inline !important; }
+  .hcm-sidebar .group-title .gicon { display: none !important; }
+  .hcm-sidebar.collapsed .group-title { justify-content: flex-start; }
+  .hcm-sidebar.collapsed .navitem { justify-content: flex-start; }
+
+  .app:has(> .hcm-sidebar.open) > .sidebar-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    border: 0;
+    background: rgb(15 23 42 / 50%);
+  }
+}

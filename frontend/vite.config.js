@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { readdir, rm } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
 
-const backend = 'http://127.0.0.1:8000';
+const backend = 'http://192.168.1.2:8002';
 
 // Arsip backup tetap berada di public sebagai sumber,
 // tetapi tidak disertakan dalam hasil build production.
@@ -51,8 +51,8 @@ const karirPortalPlugin = {
 export default defineConfig({
   plugins: [karirPortalPlugin, react(), tailwindcss(), excludePublicBackupsPlugin],
   server: {
-    host: true,
-    port: 5173,
+    host: '0.0.0.0',
+    port: 3002,
     strictPort: true,
     proxy: { '/api': backend, '/sanctum': backend },
   },

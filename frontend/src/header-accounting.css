@@ -1,0 +1,188 @@
+/* Header HCM mengikuti struktur visual header ERP Accounting. */
+.hcm-topbar {
+  height: 64px !important;
+  min-height: 64px;
+  flex: 0 0 64px;
+  padding: 0 24px !important;
+  gap: 12px;
+  flex-wrap: nowrap !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  background: #fff !important;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.hcm-topbar .top-left {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.hcm-topbar .header-page-title {
+  overflow: hidden;
+  color: #0f172a;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hcm-topbar .header-page-trigger {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.hcm-topbar .header-page-trigger:focus-visible {
+  outline: 2px solid rgb(23 104 191 / 35%);
+  outline-offset: 4px;
+}
+
+.hcm-topbar .topright {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.hcm-topbar .header-icon-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  border-radius: 6px;
+  color: #64748b;
+}
+
+.hcm-topbar .header-icon-button:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.hcm-topbar .header-icon-button .ico,
+.hcm-topbar .header-icon-button .ico svg {
+  width: 16px;
+  height: 16px;
+}
+
+.hcm-topbar .header-icon-button > i {
+  right: 5px;
+  top: 3px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #fff;
+}
+
+.hcm-topbar .account-menu-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border-radius: 6px;
+  color: #0f172a;
+}
+
+.hcm-topbar .account-menu-trigger:hover,
+.hcm-topbar .account-menu-trigger.is-open { background: #f1f5f9; }
+
+.hcm-topbar .account-menu-trigger:focus-visible {
+  outline: 2px solid rgb(23 104 191 / 35%);
+  outline-offset: 2px;
+}
+
+.hcm-topbar .avatar-profile {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 50%;
+  background: #0861df;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hcm-topbar .account-menu-trigger .account {
+  display: block;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.hcm-topbar .account-menu-trigger .account small {
+  display: block;
+  margin-top: 3px;
+  color: #1768bf;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.hcm-topbar .account-menu-chevron {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  color: #94a3b8;
+  transition: transform .2s ease;
+}
+
+.hcm-topbar .account-menu-chevron svg { width: 16px; height: 16px; }
+.hcm-topbar .account-menu-trigger.is-open .account-menu-chevron { transform: rotate(180deg); color: #1768bf; }
+
+.hcm-topbar .account-menu-dropdown {
+  top: calc(100% + 8px);
+  width: 208px;
+  padding: 4px 0;
+  border-color: #e2e8f0;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.hcm-topbar .account-menu-dropdown button {
+  min-height: 32px;
+  padding: 8px 12px;
+  color: #334155;
+  font-size: 12px;
+}
+
+.hcm-topbar .account-menu-dropdown button:hover { background: #f8fafc; }
+.hcm-topbar .account-menu-dropdown .account-menu-logout { color: #e11d48; }
+.hcm-topbar .account-menu-demo-note {
+  padding: 9px 12px 5px;
+  color: #94a3b8;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+html.dark .hcm-topbar {
+  border-bottom-color: #30445d !important;
+  background: #172536 !important;
+}
+
+html.dark .hcm-topbar .header-page-title,
+html.dark .hcm-topbar .account-menu-trigger .account { color: #e6edf6; }
+
+html.dark .hcm-topbar .account-menu-dropdown {
+  border-color: #30445d;
+  background: #172536;
+}
+
+@media (max-width: 900px) {
+  .hcm-topbar { padding: 0 14px !important; }
+}
+
+@media (max-width: 640px) {
+  .hcm-topbar .topright { gap: 4px; }
+  .hcm-topbar .header-page-title { font-size: 15px; }
+  .hcm-topbar .account-menu-trigger .account { display: none; }
+  .hcm-topbar .account-menu-trigger { gap: 4px; }
+  .hcm-topbar .account-menu-chevron { display: none; }
+}

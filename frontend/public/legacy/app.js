@@ -18,6 +18,7 @@ const MONTHS_FULL = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Ju
 const TODAY = '2026-12-07'; // fixed presentation scenario; not live attendance
 const KEY = 'tekber_hcm_offline_demo_v2';
 const THEME_KEY = 'tekber_hcm_theme';
+const SIDEBAR_KEY = 'tekber_hcm_sidebar';
 
 function fmtDate(iso) {
   if (!iso || iso === '-') return '—';
@@ -681,11 +682,18 @@ function formModal(title, body, submitLabel, handler) {
 /* --------------------------------------------------------------- nav / go */
 function nav() {
   let html = '';
+  const collapsed = window.matchMedia('(min-width: 901px)').matches
+    && $('#sidebar')?.classList.contains('collapsed');
+  const search = collapsed ? '' : ($('#sidebarSearchInput')?.value || '').trim().toLowerCase();
   for (const g of GROUPS) {
-    const expanded = openGroups.has(g.id);
-    html += `<div class="navgroup"><button class="group-title" data-group="${g.id}" aria-expanded="${expanded}"><span class="gicon">${icon(g.icon)}</span><span class="glabel">${g.label}</span><span class="arrow">${icon('chevron-down')}</span></button>`;
+    const items = search
+      ? g.items.filter(([, label]) => `${g.label} ${label}`.toLowerCase().includes(search))
+      : g.items;
+    if (!items.length) continue;
+    const expanded = collapsed || !!search || openGroups.has(g.id);
+    html += `<div class="navgroup"><button class="group-title" data-group="${g.id}" aria-expanded="${expanded}" title="${esc(g.label)}"><span class="gicon">${icon(g.icon)}</span><span class="glabel">${g.label}</span><span class="arrow">${icon('chevron-down')}</span></button>`;
     if (expanded) {
-      html += g.items.map(([id, label, ic]) => `<button class="navitem ${id === current ? 'active' : ''}" data-page="${id}" title="${esc(label)}"><span class="ni">${icon(ic)}</span><span class="nl">${esc(label)}</span></button>`).join('');
+      html += items.map(([id, label, ic]) => `<button class="navitem ${id === current ? 'active' : ''}" data-page="${id}" title="${esc(label)}"><span class="ni">${icon(ic)}</span><span class="nl">${esc(label)}</span></button>`).join('');
     }
     html += '</div>';
   }
@@ -693,13 +701,47 @@ function nav() {
   $$('[data-page]').forEach(el => el.addEventListener('click', () => go(el.dataset.page)));
   $$('[data-group]').forEach(el => el.addEventListener('click', () => {
     const g = el.dataset.group;
+    if (collapsed) {
+      $('#sidebar').classList.remove('collapsed');
+      openGroups.add(g);
+      try { localStorage.setItem(SIDEBAR_KEY, 'expanded'); } catch (_) { /* ignore */ }
+      updateSidebarControls();
+      nav();
+      return;
+    }
     openGroups.has(g) ? openGroups.delete(g) : openGroups.add(g);
     nav();
   }));
 }
+function updateSidebarControls() {
+  const collapsed = $('#sidebar')?.classList.contains('collapsed') || false;
+  const compact = collapsed && window.matchMedia('(min-width: 901px)').matches;
+  const logo = $('#sidebarBrandLogo');
+  if (logo) {
+    logo.src = compact ? '/assets/brand/icon.png' : '/assets/brand/Logo ERP Tekber.png';
+  }
+  const button = $('#collapseBtn');
+  if (button) {
+    const label = collapsed ? 'Perluas sidebar' : 'Perkecil sidebar';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-expanded', String(!collapsed));
+  }
+  if (collapsed) {
+    const wrap = $('#sidebarSearchWrap');
+    if (wrap) wrap.hidden = true;
+    const search = $('#sidebarSearchInput');
+    if (search) search.value = '';
+    const searchButton = $('#sidebarSearchBtn');
+    if (searchButton) searchButton.setAttribute('aria-expanded', 'false');
+  }
+}
 function go(id) {
   if (!meta[id]) return;
   current = id;
+  window.dispatchEvent(new CustomEvent('hcm:page-change', {
+    detail: { title: meta[id].title }
+  }));
   filterText = '';
   openGroups.add(meta[id].gid);
   nav();
@@ -2369,6 +2411,12 @@ function init() {
   try { if (localStorage.getItem(THEME_KEY) === 'dark') document.documentElement.classList.add('dark'); } catch (e) { /* ignore */ }
   $$('[data-icon]').forEach(el => { el.innerHTML = iconSvg(el.dataset.icon); });
   updateThemeBtn();
+  try {
+    if (localStorage.getItem(SIDEBAR_KEY) === 'collapsed') {
+      $('#sidebar')?.classList.add('collapsed');
+    }
+  } catch (_) { /* ignore */ }
+  updateSidebarControls();
   nav();
   render();
 
@@ -2401,10 +2449,15 @@ function init() {
     if (!sidebar) return;
 
     if (window.matchMedia('(max-width: 900px)').matches) {
-      sidebar.classList.remove('collapsed');
       sidebar.classList.remove('open');
     } else {
       sidebar.classList.toggle('collapsed');
+      try {
+        localStorage.setItem(SIDEBAR_KEY,
+          sidebar.classList.contains('collapsed') ? 'collapsed' : 'expanded');
+      } catch (_) { /* ignore */ }
+      updateSidebarControls();
+      nav();
     }
   });
   const openMenu = $('#openMenu');
@@ -2414,9 +2467,42 @@ function init() {
 
     if (window.matchMedia('(min-width: 901px)').matches) {
       sidebar.classList.remove('collapsed');
+      try { localStorage.setItem(SIDEBAR_KEY, 'expanded'); } catch (_) { /* ignore */ }
+      updateSidebarControls();
+      nav();
     } else {
       sidebar.classList.toggle('open');
     }
+  });
+  const closeSidebar = () => $('#sidebar')?.classList.remove('open');
+  $('#closeSidebar')?.addEventListener('click', closeSidebar);
+  $('#sidebarOverlay')?.addEventListener('click', closeSidebar);
+  $('#sidebarSearchBtn')?.addEventListener('click', () => {
+    const wrap = $('#sidebarSearchWrap');
+    const button = $('#sidebarSearchBtn');
+    if (!wrap || !button) return;
+    wrap.hidden = !wrap.hidden;
+    button.setAttribute('aria-expanded', String(!wrap.hidden));
+    button.title = wrap.hidden ? 'Cari menu' : 'Tutup pencarian menu';
+    button.setAttribute('aria-label', button.title);
+    if (wrap.hidden) {
+      $('#sidebarSearchInput').value = '';
+      nav();
+    } else {
+      $('#sidebarSearchInput')?.focus();
+    }
+  });
+  $('#sidebarSearchInput')?.addEventListener('input', nav);
+  $('#sidebarSearchInput')?.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      $('#sidebarSearchBtn')?.click();
+      $('#sidebarSearchBtn')?.focus();
+    }
+  });
+  window.addEventListener('resize', () => {
+    updateSidebarControls();
+    nav();
   });
   const notifBtn = $('#notifBtn');
   if (notifBtn) notifBtn.addEventListener('click', async () => {

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import { bootLegacy } from './legacy/loader';
 import './profile.css';
+import './sidebar-accounting.css';
+import './header-accounting.css';
 
 async function logout() {
   try {
@@ -16,9 +18,17 @@ async function logout() {
 export default function Shell({ user }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [pageTitle, setPageTitle] = useState('Dashboard HCM');
 
   useEffect(() => {
+    const updateTitle = event => {
+      setPageTitle(event.detail?.title || 'Dashboard HCM');
+      setProfileOpen(false);
+      setAccountMenuOpen(false);
+    };
+    window.addEventListener('hcm:page-change', updateTitle);
     bootLegacy(user).catch(err => alert(err.message));
+    return () => window.removeEventListener('hcm:page-change', updateTitle);
   }, [user]);
 
   const initials = String(user.name || '?').split(' ').map(w => w[0]).slice(0, 2).join('');
@@ -26,29 +36,37 @@ export default function Shell({ user }) {
   return (
     <>
       <div className="app">
-        <aside className="sidebar" id="sidebar">
+        <aside className="sidebar hcm-sidebar" id="sidebar">
           <div className="brand">
-            <img src="/assets/logo-tekber.png" alt="TekBer ERP" />
-            <button className="small-icon" id="collapseBtn" title="Sembunyikan sidebar" aria-label="Sembunyikan sidebar"><span className="ico" data-icon="chevron-left" /></button>
+            <div className="brand-logo-wrap">
+              <img id="sidebarBrandLogo" src="/assets/brand/Logo ERP Tekber.png" alt="TekBer ERP" />
+            </div>
+            <div className="sidebar-header-actions">
+              <button className="small-icon sidebar-search-toggle" id="sidebarSearchBtn" type="button" title="Cari menu" aria-label="Cari menu" aria-expanded="false"><span className="ico" data-icon="search" /></button>
+              <button className="small-icon sidebar-collapse-toggle" id="collapseBtn" type="button" title="Perkecil sidebar" aria-label="Perkecil sidebar" aria-expanded="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
+              </button>
+            </div>
+            <button className="small-icon sidebar-close" id="closeSidebar" type="button" aria-label="Tutup sidebar"><span className="ico" data-icon="x" /></button>
           </div>
-          <div className="hcm-brand-label">HUMAN CAPITAL MANAGEMENT</div>
-          <div className="navscroll" id="nav" />
-          <div className="sidefoot"><span className="dot" /> HUMAN CAPITAL MANAGEMENT<small>HCM • V2.0</small></div>
+          <div className="navscroll">
+            <div className="sidebar-search-wrap" id="sidebarSearchWrap" hidden>
+              <input id="sidebarSearchInput" className="sidebar-menu-search" type="search" autoComplete="off" placeholder="Cari menu..." aria-label="Cari menu aplikasi" />
+            </div>
+            <div id="nav" />
+          </div>
         </aside>
+        <button className="sidebar-overlay" id="sidebarOverlay" type="button" aria-label="Tutup sidebar" />
         <div className="workspace">
-          <header className="topbar">
+          <header className="topbar hcm-topbar">
             <div className="top-left">
-              <button className="small-icon hamburger" id="openMenu" aria-label="Buka menu"><span className="ico" data-icon="menu" /></button>
-              <div className="globalsearch"><span className="ico" data-icon="search" /><input id="globalSearch" type="search" autoComplete="off" placeholder="Cari karyawan, pengajuan, atau modul..." /><div id="searchResults" className="search-results" hidden /></div>
+              <button className="header-page-title header-page-trigger" id="openMenu" type="button" title="Buka sidebar" aria-label="Buka sidebar">{profileOpen ? 'Profil Saya' : pageTitle}</button>
             </div>
             <div className="topright">
-              <span className="demo-tag">● SEBAGIAN MODUL DEMO</span>
-              <button className="small-icon" id="themeBtn" title="Ganti tema terang / gelap" aria-label="Ganti tema"><span className="ico" data-icon="moon" /></button>
-              <button className="small-icon" id="notifBtn" title="Notifikasi" aria-label="Notifikasi"><span className="ico" data-icon="bell" /><i /></button>
-              <span className="vbar" />
+              <button className="small-icon header-icon-button" id="notifBtn" title="Notifikasi" aria-label="Notifikasi"><span className="ico" data-icon="bell" /><i /></button>
               <div className="account-menu">
                 <button
-                  className="account-menu-trigger"
+                  className={`account-menu-trigger profile-trigger ${accountMenuOpen ? 'is-open' : ''}`}
                   type="button"
                   onClick={() => {
                     if (profileOpen) {
@@ -61,9 +79,9 @@ export default function Shell({ user }) {
                   aria-expanded={accountMenuOpen}
                   aria-label="Menu akun"
                 >
-                  <span className="avatar avatar-profile"><span className="ico" data-icon="user" /></span>
+                  <span className="avatar avatar-profile">{initials.toUpperCase()}</span>
                   <span className="account">{user.name}<small>{user.employee?.position?.title ?? user.role}</small></span>
-                  <span className="account-menu-chevron">⌄</span>
+                  <span className="account-menu-chevron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></span>
                 </button>
                 {accountMenuOpen && (
                   <div className="account-menu-dropdown">
@@ -74,13 +92,17 @@ export default function Shell({ user }) {
                         setProfileOpen(true);
                       }}
                     >
-                      <span className="ico" data-icon="user" />
                       <span>Profil Saya</span>
                     </button>
                     <button type="button" id="apiLogoutBtn" onClick={logout} className="account-menu-logout">
-                      <span className="ico" data-icon="logout" />
                       <span>Logout</span>
                     </button>
+                    <button type="button" title="Ganti tema terang / gelap" onClick={() => {
+                      const dark = document.documentElement.classList.toggle('dark');
+                      localStorage.setItem('tekber_hcm_theme', dark ? 'dark' : 'light');
+                      setAccountMenuOpen(false);
+                    }}><span>Ganti Tema</span></button>
+                    <div className="account-menu-demo-note">Sebagian modul menggunakan data demo</div>
                   </div>
                 )}
               </div>
