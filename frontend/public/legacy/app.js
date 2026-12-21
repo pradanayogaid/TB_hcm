@@ -2071,7 +2071,6 @@ function act(a) {
   }
   if (cmd === 'detail') return openDetail(x, y);
   if (cmd === 'edit-employee') return employeeForm(x);
-  if (cmd === 'import-employees') return openEmployeeImport();
   if (cmd === 'edit-department') return departmentForm(x);
   if (cmd === 'edit-position') return positionForm(x);
   if (cmd === 'edit-jobdesc') return jobdescForm(x);
@@ -2206,13 +2205,20 @@ function employeeDetailPage() {
     + `<button class="btn" data-action="add:leave:${esc(d.id)}">${icon('calendar')}Ajukan Cuti</button><button class="btn primary" data-action="detail:payslip:${esc(d.id)}">${icon('file')}Slip Gaji</button>`;
   return header('Profil — ' + esc(d.name), esc(d.id) + ' · ' + esc(d.dept) + ' · ' + esc(d.position), actions)
     + panel('Informasi Karyawan', 'Profil, kontrak, dan data pribadi.', `<div class="formgrid">
-      ${info('ID Karyawan', esc(d.id))}${info('Status', badge(d.status))}
+      ${info('NO INDUK', esc(d.id))}${info('Status', badge(d.status))}
       ${info('Departemen', esc(d.dept))}${info('Jabatan', esc(d.position))}
       ${info('Email', esc(d.email))}${info('Telepon', show(d.phone))}
       ${info('Jenis Kelamin', show(d.gender))}${info('Tanggal Lahir', d.birth ? fmtDate(d.birth) : '—')}
       ${info('Atasan', esc(d.manager))}${info('Lokasi Kerja', show(d.location))}
       ${info('Tipe Kontrak', badge(d.type))}${info('Bergabung', fmtDate(d.join))}
       ${info('Kontrak Berakhir', d.contractEnd === '-' ? 'Permanen' : fmtDate(d.contractEnd))}
+      ${info('Company', show(employeeDetailRow.company))}${info('PTKP', show(employeeDetailRow.ptkp))}
+      ${info('NIK', show(employeeDetailRow.nik))}${info('Tempat Lahir', show(employeeDetailRow.birth_place))}
+      ${info('Pendidikan', show(employeeDetailRow.education))}${info('Jurusan', show(employeeDetailRow.major))}
+      ${info('Golongan Darah', show(employeeDetailRow.blood_type))}
+      ${info('Alamat', show(employeeDetailRow.address))}
+      ${info('Karakter (DISC)', esc(employeeDetailRow.disc_character || '—'))}
+      ${info('Keterangan', show(employeeDetailRow.note))}
       ${secret}
     </div>`)
     + panel('Riwayat Cuti Terakhir', '', leaves.length
@@ -2231,7 +2237,7 @@ function importResultModal(title, result) {
     + (failed.length
       ? `<div class="panel-title" style="margin:18px 0 8px">Baris yang Gagal</div>` + table(['Baris', 'Email', 'Error'], failed.map(f => [esc(String(f.row ?? '—')), esc(f.email || '—'), esc((f.errors || []).join('; '))]))
       : '<p class="muted" style="margin-top:12px">Semua baris berhasil diimport.</p>');
-  modal(title || 'Hasil Import', body, '<button class="btn primary" data-mclose>Tutup</button>');
+  modal(title || 'Hasil Import', body);
 }
 
 function openImportModal(cfg) {
@@ -2267,17 +2273,6 @@ function openImportModal(cfg) {
   });
 }
 window.__openImportModal = openImportModal;
-
-function openEmployeeImport() {
-  if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa import karyawan.');
-  openImportModal({
-    title: 'Import Karyawan (Excel/CSV)',
-    url: '/api/employees/import',
-    templateUrl: '/api/employees/import-template',
-    help: 'Kolom wajib: nama, email, jabatan, tanggal bergabung, gaji pokok. Kolom password opsional — kosong akan dibuatkan <b>Password123</b>. Baris yang gagal tidak menggagalkan baris lain. Maksimal 5 MB / 2000 baris.',
-    onDone: async () => { await Promise.all([syncEmployees(), syncOrganization()]); render(); }
-  });
-}
 
 async function employeeForm(code) {
   if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa mengubah data karyawan.');
@@ -2345,7 +2340,7 @@ async function employeeForm(code) {
     const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v]));
     delete data.import_file;
     try {
-      await window.api(old ? '/api/employees/' + old._id : '/api/employees', { method: old ? 'PUT' : 'POST', body: data });
+      const result = await window.api(old ? '/api/employees/' + old._id : '/api/employees', { method: old ? 'PUT' : 'POST', body: data });
       if (!old) {
       }
       await Promise.all([syncEmployees(), syncOrganization()]);
@@ -2358,6 +2353,7 @@ async function employeeForm(code) {
         modal('Akun Karyawan Berhasil Dibuat',
           `<div class="formgrid">
             ${info('Nama Karyawan', esc(data.name))}
+            ${info('NO INDUK', esc(result?.code || data.code || '—'))}
             ${info('Email Login', esc(data.email))}
             ${info('Password Login', esc(data.password))}
           </div><p class="muted">Sampaikan informasi login ini kepada karyawan. Password tersimpan dalam bentuk hash.</p>`,

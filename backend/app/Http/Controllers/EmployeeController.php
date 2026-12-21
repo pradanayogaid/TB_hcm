@@ -15,6 +15,9 @@ class EmployeeController extends Controller
 {
     private const RELATIONS = ['position.department.division', 'manager:id,name'];
 
+    // Kolom informasi tambahan dari DATA KARYAWAN.xlsx (tidak divalidasi seperti field inti).
+    private const PROFILE_FIELDS = ['company', 'ptkp', 'nik', 'birth_place', 'address', 'education', 'major', 'blood_type', 'disc_character', 'note'];
+
     public function index(Request $request)
     {
         $employees = Employee::with(self::RELATIONS)->orderBy('code')->get();
@@ -102,10 +105,10 @@ class EmployeeController extends Controller
                 'password' => ['password', 'kata sandi'],
                 'phone' => ['phone', 'telepon', 'notelp', 'nohp', 'nomortelepon'],
                 'gender' => ['gender', 'jeniskelamin', 'kelamin'],
-                'birth_date' => ['birth_date', 'tanggallahir', 'lahir'],
-                'join_date' => ['join_date', 'tanggalbergabung', 'bergabung'],
-                'employment_type' => ['employment_type', 'tipekontrak', 'jeniskontrak', 'statuskontrak'],
-                'contract_end' => ['contract_end', 'akhirkontrak', 'tanggalakhirkontrak'],
+                'birth_date' => ['birth_date', 'tanggallahir', 'lahir', 'tangallahirddmmyyyy'],
+                'join_date' => ['join_date', 'tanggalbergabung', 'bergabung', 'tanggalbergabungddmmyyyy'],
+                'employment_type' => ['employment_type', 'tipekontrak', 'jeniskontrak', 'statuskontrak', 'jeniskaryawan'],
+                'contract_end' => ['contract_end', 'akhirkontrak', 'tanggalakhirkontrak', 'tanggalberakhirkontrakddmmyyyy'],
                 'status' => ['status', 'statuskaryawan'],
                 'work_location' => ['work_location', 'lokasikerja', 'lokasi'],
                 'position' => ['position', 'jabatan', 'posisijabatan', 'namaJabatan'],
@@ -117,6 +120,19 @@ class EmployeeController extends Controller
                 'npwp' => ['npwp'],
                 'bpjs_number' => ['bpjs', 'nomorbpjs', 'bpjs_number'],
                 'bank_account' => ['bank_account', 'rekeningbank', 'norekening', 'rekening'],
+                'bank' => ['bank', 'namabank'],
+                'join_year' => ['tahungabung'],
+                'join_month' => ['bulangabung'],
+                'company' => ['company', 'perusahaan'],
+                'ptkp' => ['ptkp'],
+                'nik' => ['nik'],
+                'birth_place' => ['tempatlahir'],
+                'address' => ['alamat'],
+                'education' => ['pendidikan'],
+                'major' => ['jurusan'],
+                'blood_type' => ['goldar', 'golongandarah'],
+                'disc_character' => ['karakterdisc', 'karakter', 'disc'],
+                'note' => ['keterangan', 'catatan'],
             ], ['birth_date', 'join_date', 'contract_end']);
         } catch (\Throwable $e) {
             return response()->json([
@@ -149,6 +165,11 @@ class EmployeeController extends Controller
                 }
 
                 $validated = $this->validated(Request::create('/', 'POST', $data));
+                foreach (self::PROFILE_FIELDS as $field) {
+                    if (($data[$field] ?? null) !== null) {
+                        $validated[$field] = $data[$field];
+                    }
+                }
                 $this->createEmployee($validated, $password);
                 $imported++;
             } catch (ValidationException $e) {
@@ -175,13 +196,19 @@ class EmployeeController extends Controller
 
     public function importTemplate()
     {
-        $headers = ['name', 'email', 'password', 'phone', 'gender', 'birth_date', 'join_date', 'employment_type', 'contract_end', 'status', 'work_location', 'position', 'department', 'manager', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account'];
-        $example = ['Contoh Nama', 'contoh@email.com', '', '0812', 'Laki-laki', '1995-01-01', '2026-01-05', 'Tetap', '', 'Aktif', 'Jakarta', 'Nama Jabatan', 'Nama Departemen', '', '5000000', '500000', '', '', ''];
+        // Identik dengan DATA KARYAWAN.xlsx: 24 kolom, urutan & nama sama.
+        $headers = ['NO.', 'NAMA', 'company', 'jenis karyawan', 'JABATAN', 'NO INDUK', 'TAHUN GABUNG', 'BULAN GABUNG', 'CEK CORETAX', 'PTKP', 'Gender', 'NIK', 'TEMPAT LAHIR', 'TANGGAL LAHIR', 'ALAMAT', 'NO. HP', 'Email', 'BANK', 'NO REKENING', 'Pendidikan', 'Jurusan', 'goldar', 'KARAKTER (DISC)', 'KETERANGAN'];
+        $examples = [
+            [1, 'Andi Wijaya (contoh)', 'TB', 'Tetap', 'Admin HR', '202601001', 2026, 1, 'ADA', 'K/3', 'Laki-Laki', '3572030310840004', 'Jakarta', '17 Mei 1995', 'Jl. Contoh No. 1, Jakarta', '081234567890', 'andi.contoh@example.com', 'BCA', '1234567890', 'S1', 'Teknik Informatika', 'L', 'Dominance', ''],
+            [2, 'Siti Rahayu (contoh)', 'KKB', 'Tetap', 'Accounting Staff', '202602002', 2026, 2, 'ADA', 'K/2', 'Perempuan', '3578032101690001', 'Surabaya', '23 November 1998', 'Jl. Contoh No. 2, Surabaya', '089876543210', 'siti.contoh@example.com', 'Mandiri', '0987654321', 'S1', 'Akuntansi', 'P', 'Influence', ''],
+        ];
 
-        return response()->streamDownload(function () use ($headers, $example) {
+        return response()->streamDownload(function () use ($headers, $examples) {
             $out = fopen('php://output', 'w');
             fputcsv($out, $headers);
-            fputcsv($out, $example);
+            foreach ($examples as $example) {
+                fputcsv($out, $example);
+            }
             fclose($out);
         }, 'template-import-karyawan.csv', ['Content-Type' => 'text/csv']);
     }
@@ -189,7 +216,10 @@ class EmployeeController extends Controller
     private function createEmployee(array $data, string $password): Employee
     {
         return DB::transaction(function () use ($data, $password) {
-            $last = Employee::pluck('code')->map(fn ($c) => (int) substr($c, 4))->max() ?? 0;
+            // NO INDUK otomatis: tahun gabung + bulan gabung + nomor urut (2017-01 -> 201701001).
+            $prefix = date('Ym', strtotime((string) $data['join_date']));
+            $last = Employee::where('code', 'like', $prefix.'%')->pluck('code')->map(fn ($c) => (int) substr($c, 6))->max() ?? 0;
+            $data['code'] = $prefix.sprintf('%03d', $last + 1);
 
             $user = new User([
                 'name' => $data['name'],
@@ -198,10 +228,7 @@ class EmployeeController extends Controller
             ]);
             $user->forceFill(['role' => 'karyawan'])->save();
 
-            return Employee::create($data + [
-                'code' => sprintf('EMP-%03d', $last + 1),
-                'user_id' => $user->id,
-            ]);
+            return Employee::create($data + ['user_id' => $user->id]);
         });
     }
 
@@ -260,13 +287,29 @@ class EmployeeController extends Controller
             return $v;
         };
 
-        $fields = ['name', 'email', 'phone', 'birth_date', 'join_date', 'employment_type', 'contract_end', 'status', 'work_location', 'position_id', 'manager_id', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account'];
+        // DATA KARYAWAN.xlsx: gabung TAHUN/BULAN GABUNG jadi tanggal, BANK + NO REKENING jadi satu.
+        $joinDate = $row['join_date'] ?? null;
+        if (($joinDate === null || $joinDate === '') && ($row['join_year'] ?? null) !== null && ($row['join_year'] ?? '') !== '') {
+            $joinDate = sprintf('%04d-%02d-01', (int) $row['join_year'], max(1, min(12, (int) (($row['join_month'] ?? null) ?: 1))));
+        }
+
+        $bankAccount = $row['bank_account'] ?? null;
+        $bankName = trim((string) ($row['bank'] ?? ''));
+        if ($bankAccount === null || $bankAccount === '') {
+            $bankAccount = null;
+        } elseif ($bankName !== '') {
+            $bankAccount = $bankName.' '.$bankAccount;
+        }
+
+        $fields = ['name', 'email', 'phone', 'birth_date', 'join_date', 'employment_type', 'contract_end', 'status', 'work_location', 'position_id', 'manager_id', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account', ...self::PROFILE_FIELDS];
         $data = [];
         foreach ($fields as $field) {
             $value = match ($field) {
                 'position_id' => $positionId,
                 'manager_id' => $managerId,
                 'gender' => $gender ?? null,
+                'join_date' => $joinDate,
+                'bank_account' => $bankAccount,
                 'base_salary', 'employer_contribution' => $salary($row[$field] ?? null),
                 'status' => ($row['status'] ?? null) ?: 'Aktif',
                 'employment_type' => ($row['employment_type'] ?? null) ?: 'Tetap',
@@ -274,7 +317,15 @@ class EmployeeController extends Controller
             };
             $data[$field] = $value === '' ? null : $value;
         }
+        if ($data['base_salary'] === null) {
+            $data['base_salary'] = 0; // data tanpa kolom gaji (mis. DATA KARYAWAN.xlsx)
+        }
         $data['gender'] = $gender === '' ? null : $gender;
+        foreach (['phone', 'npwp', 'bpjs_number', 'bank_account', 'nik', 'ptkp', 'company'] as $stringField) {
+            if (isset($data[$stringField])) {
+                $data[$stringField] = (string) $data[$stringField];
+            }
+        }
         if ($data['employer_contribution'] === null) {
             unset($data['employer_contribution']);
         }

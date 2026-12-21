@@ -12,6 +12,7 @@ class Employee extends Model
         'code', 'user_id', 'position_id', 'manager_id', 'name', 'email', 'phone', 'gender',
         'birth_date', 'join_date', 'employment_type', 'contract_end', 'work_location',
         'status', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account',
+        'company', 'ptkp', 'nik', 'birth_place', 'address', 'education', 'major', 'blood_type', 'disc_character', 'note',
     ];
 
     // tidak ikut keluar di response JSON kecuali dibuka dengan sengaja
