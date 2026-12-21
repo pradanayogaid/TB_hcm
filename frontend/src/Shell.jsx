@@ -70,6 +70,9 @@ export default function Shell({ user }) {
 
   useEffect(() => {
     window.__hcmNavigate = (page, param) => {
+      // Pindah menu menutup halaman Profil Saya supaya tidak menutupi halaman lain.
+      setProfileOpen(false);
+      setAccountMenuOpen(false);
       const p = pathFor(page, param);
       if (p && p !== pathRef.current) navigate(p);
     };
@@ -142,6 +145,19 @@ export default function Shell({ user }) {
                       <span className="ico" data-icon="user" />
                       <span>Profil Saya</span>
                     </button>
+                    {['admin', 'hrd'].includes(user.role) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setProfileOpen(false);
+                          if (typeof window.go === 'function') window.go('accounts');
+                        }}
+                      >
+                        <span className="ico" data-icon="users" />
+                        <span>Manajemen User</span>
+                      </button>
+                    )}
                     <button type="button" id="apiLogoutBtn" onClick={logout} className="account-menu-logout">
                       <span className="ico" data-icon="logout" />
                       <span>Logout</span>
