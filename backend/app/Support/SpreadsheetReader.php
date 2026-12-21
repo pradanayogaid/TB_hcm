@@ -25,11 +25,24 @@ class SpreadsheetReader
             }
         }
 
+        // Header tidak harus di baris 1 (mis. DATA KARYAWAN.xlsx: judul 4 baris dulu).
+        // Pilih baris (maks 30 pertama) dengan kolom dikenali terbanyak.
         $columns = [];
-        foreach ($rows[1] ?? [] as $col => $header) {
-            $field = $headerMap[self::normalize((string) ($header ?? ''))] ?? null;
-            if ($field) {
-                $columns[$col] = $field;
+        $headerRow = 0;
+        foreach ($rows as $rowNumber => $row) {
+            if ($rowNumber > 30) {
+                break;
+            }
+            $matched = [];
+            foreach ($row as $col => $header) {
+                $field = $headerMap[self::normalize((string) ($header ?? ''))] ?? null;
+                if ($field) {
+                    $matched[$col] = $field;
+                }
+            }
+            if (count($matched) > count($columns)) {
+                $columns = $matched;
+                $headerRow = $rowNumber;
             }
         }
 
@@ -39,7 +52,7 @@ class SpreadsheetReader
 
         $result = [];
         foreach ($rows as $rowNumber => $row) {
-            if ($rowNumber === 1) {
+            if ($rowNumber <= $headerRow) {
                 continue;
             }
 
@@ -67,6 +80,14 @@ class SpreadsheetReader
             $value = trim($value);
             if ($value === '') {
                 return null;
+            }
+        }
+
+        if ($isDate && is_string($value) && preg_match('/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/', $value, $m)) {
+            $months = ['januari' => 1, 'februari' => 2, 'maret' => 3, 'april' => 4, 'mei' => 5, 'juni' => 6, 'juli' => 7, 'agustus' => 8, 'september' => 9, 'oktober' => 10, 'november' => 11, 'desember' => 12, 'january' => 1, 'february' => 2, 'march' => 3, 'may' => 5, 'june' => 6, 'july' => 7, 'august' => 8, 'october' => 10, 'december' => 12];
+            $month = $months[strtolower($m[2])] ?? null;
+            if ($month) {
+                return sprintf('%04d-%02d-%02d', (int) $m[3], $month, (int) $m[1]);
             }
         }
 
