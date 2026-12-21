@@ -615,7 +615,8 @@ function detailBtn(type, id, label) {
 }
 function header(title, sub, actions) {
   const g = meta[current] ? meta[current].group : '';
-  return `<div class="page-head"><div>${g ? `<div class="crumb">${esc(g)}</div>` : ''}<h1>${title}</h1>${sub ? `<p class="subtitle">${sub}</p>` : ''}</div><div class="head-actions">${actions || '<span class="demo-watermark">Data simulasi untuk presentasi</span>'}</div></div>`;
+  const showGroup = g && current !== 'employee-directory';
+  return `<div class="page-head"><div>${showGroup ? `<div class="crumb">${esc(g)}</div>` : ''}<h1>${title}</h1>${sub ? `<p class="subtitle">${sub}</p>` : ''}</div><div class="head-actions">${actions || '<span class="demo-watermark">Data simulasi untuk presentasi</span>'}</div></div>`;
 }
 function panel(title, sub, body, extra) {
   return `<section class="panel"><div class="section-head"><div><div class="panel-title">${title}</div>${sub ? `<div class="panel-sub">${sub}</div>` : ''}</div>${extra || ''}</div>${body}</section>`;
@@ -665,7 +666,8 @@ function empOptions(selected) {
 /* --------------------------------------------------------------- modal */
 function modal(title, body, footer) {
   const root = $('#modalRoot');
-  root.innerHTML = `<div class="modalback" id="backdrop"><div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h2>${title}</h2><button class="small-icon" data-mclose aria-label="Tutup">${icon('x')}</button></div>${body}<div class="modal-foot"><button class="btn" data-mclose>Tutup</button>${footer || ''}</div></div></div>`;
+  const employeeCreate = title === 'Tambah Karyawan';
+  root.innerHTML = `<div class="modalback" id="backdrop"><div class="modal${employeeCreate ? ' employee-create-modal' : ''}" role="dialog" aria-modal="true"><div class="modal-head"><div class="modal-title-wrap">${employeeCreate ? `<span class="modal-title-icon">${icon('users')}</span>` : ''}<h2>${title}</h2></div><button class="small-icon" data-mclose aria-label="Tutup">${icon('x')}</button></div>${body}<div class="modal-foot">${employeeCreate ? '' : '<button class="btn" data-mclose>Tutup</button>'}${footer || ''}</div></div></div>`;
   root.querySelectorAll('[data-mclose]').forEach(b => b.onclick = closeModal);
   root.querySelectorAll('[data-mact]').forEach(b => b.onclick = () => modalAct(b.dataset.mact));
   // Popup tidak tertutup klik luar; hanya tombol X/Tutup (data-mclose).
@@ -743,7 +745,7 @@ function go(id) {
   if (!meta[id]) return;
   current = id;
   window.dispatchEvent(new CustomEvent('hcm:page-change', {
-    detail: { title: meta[id].title }
+    detail: { title: meta[id].group }
   }));
   filterText = '';
   openGroups.add(meta[id].gid);
@@ -1264,7 +1266,7 @@ function listView(id) {
   if (def.add) actions += `<button class="btn primary" data-action="add:${def.add.kind}">${icon('plus')}${def.add.label}</button>`;
   if (!actions) actions = '<span class="demo-watermark">Data simulasi untuk presentasi</span>';
   let html = header(def.title, def.sub, actions);
-  if (def.stats) html += `<div class="statline">${def.stats.map(s => `<div class="mini">${s.label}<b>${s.value}</b>${s.sub ? `<small>${s.sub}</small>` : ''}</div>`).join('')}</div>`;
+  if (def.stats) html += `<div class="statline${id === 'employee-directory' ? ' employee-directory-stats' : ''}">${def.stats.map((s, i) => `<div class="mini${id === 'employee-directory' ? ' employee-directory-stat' : ''}">${id === 'employee-directory' ? `<span class="employee-stat-icon employee-stat-icon-${i}">${icon(['users','briefcase','file','graduation'][i] || 'users')}</span>` : ''}<span class="employee-stat-label">${s.label}</span><b>${s.value}</b>${s.sub ? `<small>${s.sub}</small>` : ''}</div>`).join('')}</div>`;
   html += panel(def.panelTitle || def.title, def.panelSub || 'Gunakan pencarian untuk memfilter data simulasi.', searchBar(def.extraToolbar) + table(def.cols, filterRows(def.rows)));
   if (def.note) html += `<p class="footnote">${def.note}</p>`;
   if (def.extraPanels) html += def.extraPanels;
@@ -1323,13 +1325,12 @@ Object.assign(LIST_BUILDERS, {
          : '—';
        return [avatarCell(e), esc(e.dept), esc(e.position), badge(e.type), fmtDate(e.join), badge(e.status), warning, ...(canManageEmployees() ? [esc(e.bank || '—')] : []), detailBtn('employee', e.id)];
      }),
-    actions: canManageEmployees() ? `<button class="btn" data-action="import-employees">${icon('upload')}Import Excel</button>` : '',
-    add: { kind: 'employee', label: 'Tambah Karyawan' },
+    add: { kind: 'employee', label: 'Tambah' },
     stats: [
-      { label: 'Total', value: state.employees.length, sub: 'karyawan' },
-      { label: 'Tetap', value: state.employees.filter(e => e.type === 'Tetap').length, sub: 'karyawan' },
-      { label: 'Kontrak', value: state.employees.filter(e => e.type === 'Kontrak').length, sub: 'karyawan' },
-      { label: 'Magang', value: state.employees.filter(e => e.type === 'Magang').length, sub: 'karyawan' }
+      { label: 'Total Karyawan', value: state.employees.length },
+      { label: 'Tetap', value: state.employees.filter(e => e.type === 'Tetap').length },
+      { label: 'Kontrak', value: state.employees.filter(e => e.type === 'Kontrak').length },
+      { label: 'Magang', value: state.employees.filter(e => e.type === 'Magang').length }
     ],
     note: 'Direktori hanya menampilkan data simulasi. Data pribadi pada implementasi produksi dibatasi sesuai kewenangan.'
   }),
@@ -2282,16 +2283,10 @@ async function employeeForm(code) {
   if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa mengubah data karyawan.');
   const old = code && state.employees.find(x => x.id === code);
   let positions, r = {};
-  let draftAt = null;
   try {
     positions = await window.api('/api/positions');
     if (old) {
       r = await window.api('/api/employees/' + old._id);
-    } else {
-      try {
-        const d = await window.api('/api/employees/draft');
-        if (d && d.payload && Object.values(d.payload).some(v => v !== '' && v != null)) { r = { ...d.payload }; draftAt = d.updated_at; }
-      } catch (e) { /* belum ada draft */ }
     }
   } catch (err) { return toast(err.message); }
 
@@ -2304,7 +2299,7 @@ async function employeeForm(code) {
     ? `<option value="">— Pilih pelamar —</option>` + state.applicants.map((a, i) => `<option value="${i}">${esc(a.name)} — ${esc(a.vacancy_title || a.vacancy || '')} (${esc(a.stage || '')})</option>`).join('')
     : `<option value="">— tidak ada data pelamar —</option>`;
 
-  const body = `${draftAt ? `<div class="notice warning" style="margin-bottom:16px">Draft sebelumnya dipulihkan (${esc(new Date(draftAt).toLocaleString('id-ID'))}). Lanjutkan pengisian — perubahan tersimpan otomatis sebagai draft. <button type="button" class="btn small" id="discardEmployeeDraft">Hapus Draft</button></div>` : ''}${old ? '' : `<div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap"><button type="button" class="btn primary emp-mode-btn" data-emp-mode="manual">Input Manual</button><button type="button" class="btn emp-mode-btn" data-emp-mode="excel">Import Excel / CSV</button><button type="button" class="btn emp-mode-btn" data-emp-mode="pelamar">Ambil dari Pelamar</button></div>`}${old ? '<div class="formgrid">' : '<div id="empModeManual"><div class="formgrid">'}
+  const body = `${old ? '' : `<div class="employee-form-tabs" role="tablist" aria-label="Cara menambahkan karyawan"><button type="button" class="emp-mode-btn is-active" role="tab" aria-selected="true" data-emp-mode="manual">Input Manual</button><button type="button" class="emp-mode-btn" role="tab" aria-selected="false" data-emp-mode="excel">Import Excel</button><button type="button" class="emp-mode-btn" role="tab" aria-selected="false" data-emp-mode="pelamar">Data Recruitment</button></div>`}${old ? '<div class="formgrid">' : '<div id="empModeManual"><div class="formgrid">'}
     ${fld('Nama Lengkap', txt('name', r.name, 'text', 'required'))}
     ${fld('Email', txt('email', r.email, 'email', 'required'))}
     ${fld(old ? 'Password Login Baru (opsional)' : 'Password Login', `<div style="display:flex;gap:8px">${txt('password', '', 'password', `id="employeePassword" minlength="8" ${old ? '' : 'required'} autocomplete="new-password" placeholder="${old ? 'Kosongkan jika tidak diubah' : ''}"`)}<button type="button" class="btn small" id="generateEmployeePassword">Generate</button></div>`) }
@@ -2322,19 +2317,36 @@ async function employeeForm(code) {
     ${fld('NPWP', txt('npwp', r.npwp))}
     ${fld('No. BPJS', txt('bpjs_number', r.bpjs_number))}
     ${fld('Rekening Bank', txt('bank_account', r.bank_account))}
-  </div>${old ? '' : '</div>'}${old ? '' : `<div id="empModeExcel" style="display:none"><div class="notice warning" style="margin-bottom:16px">Kolom wajib: nama, email, jabatan, tanggal bergabung, gaji pokok. Password kosong dibuatkan <b>Password123</b>. Baris gagal dilaporkan, tidak menggagalkan baris lain. Maksimal 5 MB / 2000 baris. <a href="/api/employees/import-template" target="_blank" rel="noopener">Unduh template CSV</a></div>${fld('File (.xlsx, .xls, .csv · maks 5 MB)', '<input class="input" type="file" id="empImportFile" name="import_file" accept=".xlsx,.xls,.csv">')}<button type="button" class="btn primary" id="empImportBtn">Import Sekarang</button></div>`}${old ? '' : `<div id="empModePelamar" style="display:none"><div class="notice warning" style="margin-bottom:16px">Pilih pelamar dari menu Recruitment/Pelamar — nama, email, telepon (dan jabatan bila judul lowongan cocok dengan jabatan) terisi otomatis, lalu lengkapi di tab Input Manual.</div>${fld('Pilih Pelamar', `<select class="select" id="empApplicantPick">${pelamarOpts}</select>`)}</div>`}`;
+  </div>${old ? '' : '</div>'}${old ? '' : `<div id="empModeExcel" class="employee-import-panel" style="display:none"><section class="employee-template-card"><div class="employee-import-heading"><strong>Download Template Standar Impor (.xlsx)</strong><span>Format Resmi ERP</span></div><p>Gunakan template resmi agar format data karyawan terbaca dengan sempurna oleh sistem.</p><a class="employee-template-link" href="/api/employees/import-template" target="_blank" rel="noopener"><span><b>Template Import Karyawan</b><small>Kolom data karyawan sesuai format ERP</small></span><span aria-hidden="true">↓</span></a></section><label class="employee-upload-label" for="empImportFile">UPLOAD FILE EXCEL (FORMAT: .XLSX, .XLS, .CSV) <b>*</b></label><label class="employee-dropzone" for="empImportFile"><span class="employee-upload-icon">${icon('upload')}</span><strong id="employeeImportFilename">Klik atau geser file Excel ke area ini</strong><small>Format yang didukung: .xlsx, .xls, .csv (Maksimal 5 MB)</small><input type="file" id="empImportFile" name="import_file" accept=".xlsx,.xls,.csv"></label><div class="employee-import-note">${icon('info')}<span>Sistem akan membaca data karyawan dari file. Pastikan kolom nama, email, jabatan, tanggal bergabung, dan gaji pokok terisi.</span></div></div>`}${old ? '' : `<div id="empModePelamar" class="employee-recruitment-panel" style="display:none"><div class="employee-recruitment-intro"><span class="employee-recruitment-icon">${icon('users')}</span><div><h3>Ambil Data Kandidat</h3><p>Pilih kandidat dari data recruitment untuk mengisi informasi dasar karyawan secara otomatis.</p></div></div><div class="employee-recruitment-select">${fld('Pilih kandidat', `<select class="select" id="empApplicantPick">${pelamarOpts}</select>`)}</div><p class="employee-recruitment-hint">${icon('info')} Data nama, email, telepon, dan jabatan yang cocok akan disalin ke tab Input Manual untuk dilengkapi sebelum disimpan.</p></div>`}`;
 
   let saving = false;
   formModal(old ? 'Ubah Karyawan' : 'Tambah Karyawan', body, 'Simpan Karyawan', async form => {
     if (saving) return;
+    if (!old && document.querySelector('.employee-form-tabs .emp-mode-btn.is-active')?.dataset.empMode === 'excel') {
+      const file = $('#empImportFile')?.files?.[0];
+      if (!file) return toast('Pilih file Excel atau CSV terlebih dahulu.');
+      if (!/\.(xlsx|xls|csv)$/i.test(file.name)) return toast('Format file harus .xlsx, .xls, atau .csv.');
+      if (file.size > 5 * 1024 * 1024) return toast('Ukuran file maksimal 5 MB.');
+      const submitButton = $('#formSubmit');
+      submitButton.disabled = true;
+      try {
+        const fd = new FormData(); fd.append('file', file);
+        const result = await window.api('/api/employees/import', { method: 'POST', body: fd });
+        importResultModal('Import Karyawan (Excel/CSV)', result);
+        await Promise.all([syncEmployees(), syncOrganization()]);
+        render();
+      } catch (err) {
+        if (err.data && typeof err.data.imported === 'number') importResultModal('Import Karyawan (Excel/CSV)', err.data);
+        else toast(err.message);
+      } finally { submitButton.disabled = false; }
+      return;
+    }
     saving = true;
     const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v]));
     delete data.import_file;
     try {
       await window.api(old ? '/api/employees/' + old._id : '/api/employees', { method: old ? 'PUT' : 'POST', body: data });
       if (!old) {
-        const ff = $('#appForm'); if (ff) delete ff.dataset.draftForm;
-        await window.api('/api/employees/draft', { method: 'DELETE' }).catch(() => {});
       }
       await Promise.all([syncEmployees(), syncOrganization()]);
       if (old) {
@@ -2366,54 +2378,17 @@ async function employeeForm(code) {
     $('#employeePassword').type = 'text';
   });
 
-  // Draft Tambah Karyawan: autosave saat mengetik / menekan tombol tutup,
-  // sehingga progres tidak hilang walau form ditutup sebelum disimpan.
   if (!old) {
     const f = $('#appForm');
-    if (f) {
-      f.dataset.draftForm = 'employee-create';
-      let draftTimer = null;
-      const saveDraftNow = () => {
-        const ff = $('#appForm');
-        if (!ff || ff.dataset.draftForm !== 'employee-create') return;
-        const d = Object.fromEntries(new FormData(ff).entries());
-        delete d.password;
-        delete d.import_file;
-        window.api('/api/employees/draft', { method: 'PUT', body: { payload: d } }).catch(() => {});
-      };
-      const scheduleDraft = () => { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraftNow, 600); };
-      f.addEventListener('input', scheduleDraft);
-      f.addEventListener('change', scheduleDraft);
-      const mr = $('#modalRoot');
-      if (mr && !mr.dataset.draftWired) {
-        mr.dataset.draftWired = '1';
-        mr.addEventListener('click', e => {
-          if (e.target.id === 'backdrop' || (e.target.closest && e.target.closest('[data-mclose]'))) saveDraftNow();
-        }, true);
-      }
-    }
-    const discard = $('#discardEmployeeDraft');
-    if (discard) discard.addEventListener('click', async () => {
-      await window.api('/api/employees/draft', { method: 'DELETE' }).catch(() => {});
-      const ff = $('#appForm');
-      if (ff) {
-        ff.reset();
-        ff.querySelectorAll('input, select, textarea').forEach(el => {
-          if (el.type === 'checkbox' || el.type === 'radio') el.checked = false;
-          else el.value = '';
-        });
-        const join = ff.querySelector('[name="join_date"]'); if (join) join.value = new Date().toLocaleDateString('en-CA');
-        const type = ff.querySelector('[name="employment_type"]'); if (type) type.selectedIndex = 0;
-        const status = ff.querySelector('[name="status"]'); if (status) status.selectedIndex = 0;
-      }
-      discard.closest('.notice')?.remove();
-      toast('Draft dihapus.');
-    });
     // Pilihan cara isi di atas form: Manual / Excel / ambil dari Pelamar.
     const modeBtns = $$('.emp-mode-btn');
     const panels = { manual: $('#empModeManual'), excel: $('#empModeExcel'), pelamar: $('#empModePelamar') };
     const showMode = mode => {
-      modeBtns.forEach(b => b.classList.toggle('primary', b.dataset.empMode === mode));
+      modeBtns.forEach(b => {
+        const active = b.dataset.empMode === mode;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
       Object.entries(panels).forEach(([k, el]) => { if (el) el.style.display = k === mode ? '' : 'none'; });
     };
     modeBtns.forEach(b => b.addEventListener('click', () => showMode(b.dataset.empMode)));
@@ -2430,24 +2405,11 @@ async function employeeForm(code) {
       toast(`Data pelamar ${a.name} terisi. Lengkapi jabatan & gaji, lalu Simpan Karyawan.`);
     });
     const importBtn = $('#empImportBtn');
-    if (importBtn) importBtn.addEventListener('click', async () => {
-      const file = $('#empImportFile')?.files?.[0];
-      if (!file) return toast('Pilih file dulu.');
-      if (!/\.(xlsx|xls|csv)$/i.test(file.name)) return toast('Format file harus .xlsx, .xls, atau .csv.');
-      if (file.size > 5 * 1024 * 1024) return toast('Ukuran file maksimal 5 MB.');
-      importBtn.disabled = true;
-      try {
-        const fd = new FormData(); fd.append('file', file);
-        const result = await window.api('/api/employees/import', { method: 'POST', body: fd });
-        const ff = $('#appForm'); if (ff) delete ff.dataset.draftForm;
-        await window.api('/api/employees/draft', { method: 'DELETE' }).catch(() => {});
-        importResultModal('Import Karyawan (Excel/CSV)', result);
-        await Promise.all([syncEmployees(), syncOrganization()]);
-        render();
-      } catch (err) {
-        if (err.data && typeof err.data.imported === 'number') importResultModal('Import Karyawan (Excel/CSV)', err.data);
-        else toast(err.message);
-      } finally { importBtn.disabled = false; }
+    if (importBtn) importBtn.addEventListener('change', () => {});
+    const importFile = $('#empImportFile');
+    if (importFile) importFile.addEventListener('change', () => {
+      const filename = $('#employeeImportFilename');
+      if (filename && importFile.files?.[0]) filename.textContent = importFile.files[0].name;
     });
   }
 }

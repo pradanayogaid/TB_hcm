@@ -1,0 +1,55 @@
+/* ERP TekBer HCM shared design tokens and typography. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+}
+
+:root {
+  --font: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-head: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --blue: #1768bf;
+  --blue-2: #1768bf;
+  --blue-strong: #1257a5;
+  --primary-soft: #edf5ff;
+  --active-soft: #e8f1fc;
+  --line: #e2e8f0;
+  --line-2: #edf1f6;
+  --bg: #f8fafc;
+  --surface-2: #f8fafc;
+  --surface-3: #f1f5f9;
+  --hover: #f1f6fc;
+  --radius: 5px;
+}
+
+html, body, #root, button, input, select, textarea {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+h1, h2, h3, h4, .kpi-value, .kpi-number {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+/* Keep the legacy HCM modules on the shared TekBer palette and typography. */
+html:not(.dark) {
+  --blue: #1768bf;
+  --blue-2: #1768bf;
+  --blue-strong: #1257a5;
+  --bg: #f8fafc;
+  --surface-2: #f8fafc;
+  --surface-3: #f1f5f9;
+  --line: #e2e8f0;
+  --line-2: #edf1f6;
+  --hover: #f1f6fc;
+  --radius: 5px;
+}
+
+.ico svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+

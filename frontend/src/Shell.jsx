@@ -156,22 +156,31 @@ export default function Shell({ user }) {
                   <div className="account-menu-dropdown">
                     <button
                       type="button"
+                      className="account-menu-item"
                       onClick={() => {
                         setAccountMenuOpen(false);
                         setProfileOpen(true);
                       }}
                     >
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.6-3.5 2.9-5.5 7-5.5s6.4 2 7 5.5"/></svg>
                       <span>Profil Saya</span>
                     </button>
-                    <button type="button" id="apiLogoutBtn" onClick={logout} className="account-menu-logout">
+                    <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); window.go?.('accounts'); }}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c.5-3.2 2.5-5 6-5 2.1 0 3.7.7 4.8 2M16 11a3 3 0 1 0 0-6M17 14c2.5.6 3.8 2.2 4 5"/></svg><span>Users Management</span>
+                    </button>
+                    <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); window.go?.('settings-roles'); }}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.6-2.8 7.7-7 10-4.2-2.3-7-5.4-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg><span>Roles &amp; Permissions</span>
+                    </button>
+                    <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); window.go?.('settings-hr'); }}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 13.5 20 15l-2 3-2-.5-2 1-.5 2h-3L10 19l-2-1-2 .5-2-3 1-1.5v-3L4 10l2-3 2 .5 2-1 .5-2h3L14 6.5l2 1 2-.5 2 3-1 1.5v2Z"/></svg><span>Pengaturan System</span>
+                    </button>
+                    <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); window.go?.('ess'); }}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 6h4M11 18h2"/></svg><span>TB Mobile</span>
+                    </button>
+                    <button type="button" id="apiLogoutBtn" onClick={logout} className="account-menu-item account-menu-logout">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9"/></svg>
                       <span>Logout</span>
                     </button>
-                    <button type="button" title="Ganti tema terang / gelap" onClick={() => {
-                      const dark = document.documentElement.classList.toggle('dark');
-                      localStorage.setItem('tekber_hcm_theme', dark ? 'dark' : 'light');
-                      setAccountMenuOpen(false);
-                    }}><span>Ganti Tema</span></button>
-                    <div className="account-menu-demo-note">Sebagian modul menggunakan data demo</div>
                   </div>
                 )}
               </div>
