@@ -12,6 +12,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
+// Link berbagi dokumen (WhatsApp) memakai signed URL berbatas waktu, tanpa login.
+Route::get('/documents/{document}/share', [EmployeeRecordController::class, 'view'])
+    ->middleware('signed')->name('documents.share');
+
 Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::get('/contract-reminders', [\App\Http\Controllers\ContractReminderController::class, 'index']);
@@ -50,7 +54,8 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::middleware('role:admin,hrd')->group(function () {
         Route::get('/records', [EmployeeRecordController::class, 'index']);
         Route::post('/documents', [EmployeeRecordController::class, 'storeDocument']);
-        Route::get('/documents/{document}/download', [EmployeeRecordController::class, 'download']);
+            Route::get('/documents/{document}/download', [EmployeeRecordController::class, 'download']);
+            Route::get('/documents/{document}/view', [EmployeeRecordController::class, 'view']);
         Route::put('/documents/{document}', [EmployeeRecordController::class, 'documentStatus']);
         Route::delete('/documents/{document}', [EmployeeRecordController::class, 'destroyDocument']);
         Route::post('/contracts', [EmployeeRecordController::class, 'storeContract']);
