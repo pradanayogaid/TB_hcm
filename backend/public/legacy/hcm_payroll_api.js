@@ -65,7 +65,7 @@
       // Ambil detail slip agar tanggal dan referensi pembayaran akurat.
       await Promise.all(itemsByPeriod[p.name].map(async item => {
         const slip = await send('GET', `/api/payroll-items/${item.id}`);
-        item.payment = slip && slip.payment ? slip.payment : null;
+        if (slip && slip.id) Object.assign(item, slip);
       }));
     }
 
@@ -125,8 +125,12 @@
         state.batches[name] = {
           ...(state.batches[name] || {}),
           pk: batch.id,
+          periodName: name,
           status: batch.status,
           journal: batch.posting_status,
+          approvalProgress: Array.isArray(batch.approval_progress) ? batch.approval_progress : [],
+          pendingApproval: batch.pending_approval || null,
+          canDecide: batch.can_decide === true,
           rows,
           paid,
           allocation: []
@@ -139,10 +143,14 @@
       if (lp) {
         lp.status = p.status;
         lp.payDate = p.pay_date;
+      } else {
+        // periode baru dari server (mis. hasil Tambah Periode) belum ada di data lokal
+        state.periods.unshift({ period: name, payDate: p.pay_date, status: p.status });
       }
     }
 
     live = true;
+    window.__payrollItemsByPeriod = itemsByPeriod;
     window.__payrollLive = true;
     console.info('[hcm_payroll_api] payroll dimuat:', data.periods.length, 'periode');
     return data;
@@ -173,15 +181,41 @@
     return p;
   }
 
+  // Periode demo HCM bisa belum ada di server; buat otomatis dari namanya
+  // (contoh 'Desember 2026') lalu pakai data server yang baru.
+  const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  async function ensureServerPeriod() {
+    let p = periodsByName[payPeriod];
+    if (p) return p;
+    const lp = localPeriod(payPeriod);
+    const parts = String(payPeriod).trim().split(/\s+/);
+    const month = MONTH_NAMES.indexOf(parts[0]) + 1;
+    const year = Number(parts[1] || String((lp && lp.payDate) || '').slice(0, 4));
+    if (!month || !year) throw new Error('Nama periode ' + payPeriod + ' tidak dikenali.');
+    const payDate = lp && /^\d{4}-\d{2}-\d{2}$/.test(lp.payDate || '')
+      ? lp.payDate
+      : year + '-' + String(month).padStart(2, '0') + '-26';
+    try {
+      await send('POST', '/api/payroll-periods', { year, month, pay_date: payDate });
+      toast('Periode ' + payPeriod + ' dibuat otomatis di server.');
+    } catch (e) {
+      // 422 'Periode tersebut sudah ada.' -> lanjut pakai periode yang ada.
+      if (!(e && e.data && /sudah ada/i.test(String(e.data.message || '')))) throw e;
+    }
+    await refreshPayroll();
+    p = periodsByName[payPeriod];
+    if (!p) throw new Error('Periode ' + payPeriod + ' gagal dibuat di server.');
+    return p;
+  }
+
   // Tetap gunakan modal proses payroll asli dari HCM.
   // Konfirmasi modal memanggil createBatch(); bagian ini mengalihkan penyimpanan.
   const previousCreateBatch = createBatch;
   createBatch = function () {
     if (!live) return previousCreateBatch();
-    const p = periodsByName[payPeriod];
-    if (!p) return toast('Periode belum tersinkron. Muat ulang halaman.');
 
     return run(async () => {
+      const p = await ensureServerPeriod();
       // Backend membutuhkan status Dihitung sebelum snapshot.
       if (p.status === 'Draft') {
         await send('POST', `/api/payroll-periods/${p.id}/calculate`);
@@ -236,16 +270,33 @@
     const batch = state.batches[payPeriod];
 
     if (cmd === 'approvepay') {
-      if (!batch || batch.status !== 'Direview' || !batch.pk) {
-        return toast('Batch belum tersedia atau belum tersinkron.');
+      const target = id
+        ? Object.values(state.batches || {}).find(
+            item => String(item.pk) === String(id)
+          )
+        : batch;
+
+      if (
+        !target ||
+        target.status !== 'Direview' ||
+        !target.pk ||
+        target.canDecide !== true
+      ) {
+        return toast('Batch ini belum menunggu persetujuan Anda.');
       }
+
+      const targetPeriod = target.periodName || payPeriod;
+      const total = Object.values(target.rows || {}).reduce(
+        (sum, row) => sum + Number(row.net || 0),
+        0
+      );
 
       return formModal(
         'Approval Payroll',
-        `<p>Periode ${esc(payPeriod)} · ${FMT(Object.values(batch.rows).reduce((sum, row) => sum + Number(row.net || 0), 0))} netto.</p>${fld('Konfirmasi review', '<input type="checkbox" required>')}`,
+        `<p>Periode ${esc(targetPeriod)} · Tahap ${esc(target.pendingApproval || 'Persetujuan')} · ${FMT(total)} netto.</p>${fld('Konfirmasi review', '<input type="checkbox" required>')}`,
         'Setujui',
         () => run(
-          () => send('PUT', `/api/payroll-batches/${batch.pk}/decision`, { approve: true }),
+          () => send('PUT', `/api/payroll-batches/${target.pk}/decision`, { approve: true }),
           'Persetujuan payroll berhasil dicatat.'
         )
       );

@@ -17,8 +17,6 @@
     const pendingAdj = (state.adjustments || []).filter(x => x.status === 'Menunggu');
 
     const result = { failedTs: [], failedOt: [], failedAdj: [], sent: 0 };
-    const blockedTs = new Set(['TS-2026-065', 'TS-2026-067']);
-
     async function send(kind, row, payload, failed) {
       try {
         await window.api('/api/hcm-sync/pending', {
@@ -33,11 +31,6 @@
     }
 
     for (const row of pendingTs) {
-      if (blockedTs.has(row.id)) {
-        result.failedTs.push(row);
-        console.warn('[hcm_ts_api] ditahan karena pemetaan approver:', row.id);
-        continue;
-      }
       await send('timesheet', row, {
         timesheets: [{
           id: row.id, status: row.status, date: row.date,

@@ -18,6 +18,8 @@ Route::middleware(['auth:sanctum', 'active.user', 'role:admin,hrd'])->group(func
     Route::put('/recruitment-vacancies/{vacancy}', [RecruitmentVacancyController::class, 'update']);
 
     Route::get('/recruitment-applicants', [RecruitmentApplicantController::class, 'index']);
+    Route::get('/recruitment-applicants/import-template', [RecruitmentApplicantController::class, 'importTemplate']);
+    Route::post('/recruitment-applicants/import', [RecruitmentApplicantController::class, 'import']);
     Route::post('/recruitment-applicants', [RecruitmentApplicantController::class, 'store']);
     Route::put('/recruitment-applicants/{applicant}/stage', [RecruitmentApplicantController::class, 'updateStage']);
 });

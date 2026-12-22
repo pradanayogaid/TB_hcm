@@ -143,6 +143,9 @@
       if (lp) {
         lp.status = p.status;
         lp.payDate = p.pay_date;
+      } else {
+        // periode baru dari server (mis. hasil Tambah Periode) belum ada di data lokal
+        state.periods.unshift({ period: name, payDate: p.pay_date, status: p.status });
       }
     }
 
@@ -178,15 +181,41 @@
     return p;
   }
 
+  // Periode demo HCM bisa belum ada di server; buat otomatis dari namanya
+  // (contoh 'Desember 2026') lalu pakai data server yang baru.
+  const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  async function ensureServerPeriod() {
+    let p = periodsByName[payPeriod];
+    if (p) return p;
+    const lp = localPeriod(payPeriod);
+    const parts = String(payPeriod).trim().split(/\s+/);
+    const month = MONTH_NAMES.indexOf(parts[0]) + 1;
+    const year = Number(parts[1] || String((lp && lp.payDate) || '').slice(0, 4));
+    if (!month || !year) throw new Error('Nama periode ' + payPeriod + ' tidak dikenali.');
+    const payDate = lp && /^\d{4}-\d{2}-\d{2}$/.test(lp.payDate || '')
+      ? lp.payDate
+      : year + '-' + String(month).padStart(2, '0') + '-26';
+    try {
+      await send('POST', '/api/payroll-periods', { year, month, pay_date: payDate });
+      toast('Periode ' + payPeriod + ' dibuat otomatis di server.');
+    } catch (e) {
+      // 422 'Periode tersebut sudah ada.' -> lanjut pakai periode yang ada.
+      if (!(e && e.data && /sudah ada/i.test(String(e.data.message || '')))) throw e;
+    }
+    await refreshPayroll();
+    p = periodsByName[payPeriod];
+    if (!p) throw new Error('Periode ' + payPeriod + ' gagal dibuat di server.');
+    return p;
+  }
+
   // Tetap gunakan modal proses payroll asli dari HCM.
   // Konfirmasi modal memanggil createBatch(); bagian ini mengalihkan penyimpanan.
   const previousCreateBatch = createBatch;
   createBatch = function () {
     if (!live) return previousCreateBatch();
-    const p = periodsByName[payPeriod];
-    if (!p) return toast('Periode belum tersinkron. Muat ulang halaman.');
 
     return run(async () => {
+      const p = await ensureServerPeriod();
       // Backend membutuhkan status Dihitung sebelum snapshot.
       if (p.status === 'Draft') {
         await send('POST', `/api/payroll-periods/${p.id}/calculate`);

@@ -67,6 +67,9 @@ Buka `http://127.0.0.1:8000` untuk HCM dan `http://127.0.0.1:8000/karir/` untuk 
 Pakai alamat yang sama dengan yang tertulis di `SANCTUM_STATEFUL_DOMAINS`, karena login
 memakai cookie sesi.
 
+Alternatif cepat untuk coba-coba lokal tanpa PostgreSQL: dari root project jalankan
+`./setup-local.sh` (memakai SQLite, bukan untuk produksi), lalu `php artisan serve`.
+
 Akun contoh (password semuanya `password`):
 
 - `rina.wijaya@tekber.co.id`: HRD
@@ -83,6 +86,13 @@ npm run dev        # http://localhost:5173, proxy /api dan /sanctum ke port 8000
 npm run build      # hasil build ada di frontend/dist
 ```
 
+Setelah `npm run build`, salin hasilnya ke backend supaya disajikan oleh `php artisan serve`:
+
+```bash
+cp -r dist/* ../backend/public/
+cp dist/index.html ../backend/public/app.html
+```
+
 ## Catatan
 
 - Jangan commit `.env`.
@@ -92,5 +102,5 @@ npm run build      # hasil build ada di frontend/dist
 
 ## Status
 
-Sudah ada: login/logout, role, daftar karyawan (API).
-Modul lain di frontend masih memakai data dummy.
+Sudah ada: login/logout, role, direktori karyawan, payroll, recruitment, dan manajemen user.
+Sebagian halaman frontend masih memakai data dummy sampai data server dimuat.
