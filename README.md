@@ -102,5 +102,5 @@ cp dist/index.html ../backend/public/app.html
 
 ## Status
 
-Sudah ada: login/logout, role, daftar karyawan (API).
-Modul lain di frontend masih memakai data dummy.
+Sudah ada: login/logout, role, direktori karyawan, payroll, recruitment, dan manajemen user.
+Sebagian halaman frontend masih memakai data dummy sampai data server dimuat.
