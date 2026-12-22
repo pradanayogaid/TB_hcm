@@ -2132,6 +2132,38 @@ function exportCSV() {
   document.body.appendChild(a); a.click(); a.remove();
   toast('CSV diekspor.');
 }
+let sharingDoc = false;
+async function shareDocument(id) {
+  if (sharingDoc) return;
+  const d = (records.documents || []).find(x => String(x.id) === String(id));
+  sharingDoc = true;
+  try {
+    const res = await fetch('/api/documents/' + id + '/download', { credentials: 'include' });
+    if (!res.ok) throw new Error('Gagal mengambil dokumen.');
+    const blob = await res.blob();
+    const cd = res.headers.get('Content-Disposition') || '';
+    const match = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+    const filename = match ? decodeURIComponent(match[1]) : ((d && d.type) || 'dokumen');
+    const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'Dokumen ' + ((d && d.type) || ''), text: 'Dokumen karyawan' });
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
+    }
+    const digits = String((d && d.employee && d.employee.phone) || '').replace(/\D/g, '');
+    const wa = digits.startsWith('0') ? '62' + digits.slice(1) : digits.startsWith('62') ? digits : digits.startsWith('8') ? '62' + digits : '';
+    const shareText = d ? 'Dokumen ' + d.type + (d.number ? ' (' + d.number + ')' : '') + (d.employee ? ' - ' + d.employee.name : '') + (d.share_url ? ': ' + d.share_url : '') : '';
+    window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(shareText), '_blank', 'noopener');
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    toast((err && err.message) || 'Gagal membagikan dokumen.');
+  } finally {
+    sharingDoc = false;
+  }
+}
 function act(a) {
   if (!a) return;
   const p = a.split(':');
@@ -2171,6 +2203,7 @@ function act(a) {
   if (cmd === 'approve') return decide(x, y, 'Disetujui');
   if (cmd === 'reject') return decide(x, y, 'Ditolak');
   if (cmd === 'stage') return setStage(x, y);
+  if (cmd === 'share-doc') return shareDocument(x);
   if (cmd === 'offering-detail') return openOfferingLetter(x);
   if (cmd === 'offering-send') return sendOfferingLetter(x);
   if (cmd === 'offering-delete') return deleteOfferingLetter(x);
@@ -2294,7 +2327,7 @@ function employeeDetailPage() {
     ? info('Gaji Pokok', FMT(d.base)) + info('Bank', show(employeeDetailRow.bank_account)) + info('NPWP', show(employeeDetailRow.npwp)) + info('No. BPJS', show(employeeDetailRow.bpjs_number))
     : '';
   const actions = back
-    + (canManageEmployees() ? `<button class="btn" data-action="edit-employee:${esc(d.id)}">${icon('edit')}Ubah</button>` : '')
+    + (canManageEmployees() ? `<button class="btn" data-action="edit-employee:${esc(d.id)}">${icon('edit')}Lengkapi Data</button>` : '')
     + `<button class="btn" data-action="add:leave:${esc(d.id)}">${icon('calendar')}Ajukan Cuti</button><button class="btn primary" data-action="detail:payslip-emp:${esc(d.id)}">${icon('file')}Slip Gaji</button>`;
   return header('Profil — ' + esc(d.name), esc(d.id) + ' · ' + esc(d.dept) + ' · ' + esc(d.position), actions)
     + panel('Informasi Karyawan', 'Profil, kontrak, dan data pribadi.', `<div class="formgrid">
@@ -2555,23 +2588,6 @@ async function employeeForm(code) {
     ${fld('goldar', txt('blood_type', r.blood_type))}
     ${fld('KARAKTER (DISC)', txt('disc_character', r.disc_character))}
     ${fld('KETERANGAN', `<textarea class="textarea" name="note">${esc(r.note || '')}</textarea>`, true)}
-    ${old ? `
-    ${fld('Password Login Baru (opsional)', `<div style="display:flex;gap:8px">${txt('password', '', 'password', 'id="employeePassword" minlength="8" autocomplete="new-password" placeholder="Kosongkan jika tidak diubah"')}<button type="button" class="btn small" id="generateEmployeePassword">Generate</button></div>`) }
-    ${fld('Atasan', pick('manager_id', [['', 'Tidak ada'], ...state.employees.filter(x => x.id !== code).map(x => [x._id, x.name])], r.manager_id))}
-    ${fld('Lokasi Kerja', txt('work_location', r.work_location))}
-    ${fld('Status', pick('status', same(['Aktif', 'Cuti Panjang', 'Nonaktif']), r.status))}
-    ${fld('Akhir Kontrak (Kontrak/Magang)', txt('contract_end', r.contract_end, 'date'))}
-    ${fld('Gaji Pokok (Rp)', txt('base_salary', r.base_salary ?? '', 'number', 'min="0" step="1" required'))}
-    ${fld('NPWP', txt('npwp', r.npwp))}
-    ${fld('No. BPJS', txt('bpjs_number', r.bpjs_number))}
-    <div class="panel-title" style="grid-column:1/-1;margin:8px 0 0">Payroll</div>
-    ${fld('Skema Payroll', pick('payroll_scheme', [['', 'Pilih skema'], ...same(['Kontrak 1 Tahun', 'Kontrak 3 Bulan'])], r.payroll_scheme))}
-    ${fld('Kategori Payroll', pick('payroll_category', [['', 'Pilih kategori'], ...same(['KKB', 'TB'])], r.payroll_category))}
-    ${fld('Lokasi Payroll', pick('payroll_location', [['', 'Pilih lokasi'], ...same(['WS', 'LK'])], r.payroll_location))}
-    ${fld('Tarif Harian KKB (Rp)', txt('payroll_kkb_daily_rate', r.payroll_kkb_daily_rate ?? '', 'number', 'min="0" step="1" placeholder="Kosong = tarif standar skema"'))}
-    ${fld('Tarif Harian TB (Rp)', txt('payroll_tb_daily_rate', r.payroll_tb_daily_rate ?? '', 'number', 'min="0" step="1" placeholder="Kosong = tarif standar skema"'))}
-    ` : ''}
-    ${old ? '' : `<div id="contractEndWrap" style="display:none">${fld('Akhir Kontrak (Kontrak/Magang)', txt('contract_end', r.contract_end, 'date', 'id="contractEnd"'))}</div>`}
   </div>${old ? '' : '</div>'}${old ? '' : `<div id="empModeExcel" style="display:none"><div class="notice warning" style="margin-bottom:16px">Format mengikuti <b>DATA KARYAWAN.xlsx</b>. Kolom wajib: NAMA, Email, JABATAN. Tanggal bebas: <b>17 Mei 1995</b> atau 17/05/1995. TAHUN/BULAN GABUNG digabung otomatis, BANK + NO REKENING digabung otomatis. Jabatan &amp; departemen harus sama persis dengan data di sistem. Kontrak/Magang butuh kolom <b>Tanggal Berakhir Kontrak</b>. Kolom <b>NO INDUK</b> tidak dibaca dari file — dihitung otomatis (tahun gabung + bulan gabung + nomor urut). Password kosong dibuatkan <b>Password123</b>. Baris gagal dilaporkan, tidak menggagalkan baris lain. Maksimal 5 MB / 2000 baris. <a href="/api/employees/import-template" target="_blank" rel="noopener">Unduh template CSV</a></div>${fld('File (.xlsx, .xls, .csv · maks 5 MB)', '<input class="input" type="file" id="empImportFile" name="import_file" accept=".xlsx,.xls,.csv">')}<button type="button" class="btn primary" id="empImportBtn">Import Sekarang</button></div>`}${old ? '' : `<div id="empModePelamar" style="display:none"><div class="notice warning" style="margin-bottom:16px">Pilih pelamar dari menu Recruitment/Pelamar — nama, email, telepon (dan jabatan bila judul lowongan cocok dengan jabatan) terisi otomatis, lalu lengkapi di tab Input Manual.</div>${fld('Pilih Pelamar', `<select class="select" id="empApplicantPick">${pelamarOpts}</select>`)}</div>`}`;
 
   let saving = false;
@@ -2620,20 +2636,6 @@ async function employeeForm(code) {
     } finally {
       saving = false;
     }
-  });
-
-  const employmentSelect = $('#employmentType');
-  const contractWrap = $('#contractEndWrap');
-  if (employmentSelect && contractWrap) {
-    const syncContractEnd = () => { contractWrap.style.display = employmentSelect.value === 'Tetap' ? 'none' : ''; };
-    employmentSelect.addEventListener('change', syncContractEnd);
-    syncContractEnd();
-  }
-
-  const generateBtn = $('#generateEmployeePassword');
-  if (generateBtn) generateBtn.addEventListener('click', () => {
-    $('#employeePassword').value = randomPassword();
-    $('#employeePassword').type = 'text';
   });
 
   // Draft Tambah Karyawan: autosave saat mengetik / menekan tombol tutup,
@@ -3120,20 +3122,24 @@ function contractRemaining(endDate) {
 
 LIST_BUILDERS['employee-documents'] = () => ({
   title: 'Dokumen Karyawan', sub: 'Dokumen karyawan dan status verifikasi.',
-  cols: ['Karyawan', 'Dokumen', 'Nomor', 'Diunggah', 'Status', 'Aksi'],
-  rows: records.documents.map(d => [who(d), esc(d.type), esc(d.number || '—'), day(d.created_at), badge(d.status),
-    `<a class="link" href="/api/documents/${d.id}/download">Unduh</a> ${recBtn('status:' + d.id, 'Status')} ${recBtn('delete:' + d.id, 'Hapus')}`]),
+  cols: ['Karyawan', 'Dokumen', 'Nomor', 'Diunggah', 'Aksi'],
+  rows: records.documents.map(d => [who(d), esc(d.type), esc(d.number || '—'), day(d.created_at),
+    `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <a class="btn small" href="/api/documents/${d.id}/view" target="_blank" rel="noopener" title="Lihat dokumen">${icon('eye')}Lihat</a>
+      <a class="btn small" href="/api/documents/${d.id}/download" title="Unduh dokumen">${icon('download')}Unduh</a>
+      <button class="btn small" data-action="share-doc:${d.id}" title="Kirim dokumen lewat WhatsApp">${icon('phone')}Bagikan WA</button>
+      <button class="btn small" data-action="rec-delete:${d.id}" title="Hapus dokumen">Hapus</button>
+    </div>`]),
   actions: addBtn('document', 'Unggah Dokumen'),
   note: 'File PDF/JPG/PNG maksimal 2 MB, hanya untuk admin dan HRD.'
 });
 LIST_BUILDERS['employee-contracts'] = () => ({
   title: 'Kontrak Kerja', sub: 'Riwayat kontrak dan sisa masa berlaku setiap karyawan.',
-  cols: ['Karyawan', 'Nomor', 'Tipe', 'Mulai', 'Berakhir', 'Sisa Masa Kontrak'],
+  cols: ['Karyawan', 'Tipe', 'Mulai', 'Berakhir', 'Sisa Masa Kontrak'],
   rows: records.contracts.map(c => {
     const remaining = contractRemaining(c.end_date);
     return [
       who(c),
-      esc(c.number),
       badge(c.employment_type),
       day(c.start_date),
       day(c.end_date),
@@ -3211,13 +3217,58 @@ function recordAct(kind, id) {
   if (kind === 'document' || kind === 'document-paklaring' || kind === 'document-offering') {
     const fixedType = kind === 'document-paklaring' ? 'Paklaring'
       : kind === 'document-offering' ? 'Offering Letter' : '';
+    const DEFAULT_DOC_TYPES = ['KTP', 'KARTU KELUARGA', 'NPWP', 'BPJS KETENAGAKERJAAN', 'BPJS KESEHATAN'];
+    const readCustomTypes = () => { try { return JSON.parse(localStorage.getItem('hcm_doc_types') || '[]'); } catch (e) { return []; } };
+    const saveCustomTypes = list => { try { localStorage.setItem('hcm_doc_types', JSON.stringify(list)); } catch (e) { /* storage diblokir: abaikan */ } };
+    const allDocTypes = () => [...DEFAULT_DOC_TYPES, ...readCustomTypes().filter(t => !DEFAULT_DOC_TYPES.includes(t))];
+    const docTypeOptions = () => [...allDocTypes().map(t => [t, t]), ['__new', 'EDIT TAMBAH MENU BARU'], ['__del', 'HAPUS JENIS DOKUMEN']];
+    let typedNewType = false;
+
     const typeField = fixedType
       ? `<input type="hidden" name="type" value="${fixedType}">${field('Jenis Dokumen', `<b>${fixedType}</b>`)}`
-      : field('Jenis Dokumen', input('type', 'text', 'required'));
-    return recordForm('Unggah Dokumen' + (fixedType ? ' ' + fixedType : ''),
-      employee + typeField + field('Nomor', input('number'))
+      : field('Jenis Dokumen', `<div id="docTypeWrap">${selectHtml('type', docTypeOptions(), '', 'required id="docTypeSelect"')}</div>`);
+
+    const result = recordForm('Unggah Dokumen' + (fixedType ? ' ' + fixedType : ''),
+      employee + typeField
         + field('File', input('file', 'file', 'required accept=".pdf,.jpg,.jpeg,.png"')),
-      '/api/documents', 'POST', () => new FormData($('#appForm')));
+      '/api/documents', 'POST', () => {
+        const fd = new FormData($('#appForm'));
+        const type = String(fd.get('type') || '').trim().toUpperCase();
+        if (!type || type.startsWith('__')) throw new Error('Pilih jenis dokumen atau ketik jenis baru.');
+        if (typedNewType && allDocTypes().includes(type)) throw new Error('Jenis dokumen "' + type + '" sudah ada di daftar.');
+        fd.set('type', type);
+        if (typedNewType && !DEFAULT_DOC_TYPES.includes(type)) saveCustomTypes([...readCustomTypes().filter(t => t !== type), type]);
+        return fd;
+      });
+
+    const attachTypeSelect = () => {
+      const typeSelect = $('#docTypeSelect');
+      if (!typeSelect) return;
+      typeSelect.addEventListener('change', () => {
+        const wrap = $('#docTypeWrap');
+        if (!wrap) return;
+        if (typeSelect.value === '__new') {
+          typedNewType = true;
+          wrap.innerHTML = input('type', 'text', 'id="docTypeInput" placeholder="Ketik jenis dokumen baru" required');
+          const typeInput = $('#docTypeInput');
+          if (typeInput) typeInput.focus();
+        } else if (typeSelect.value === '__del') {
+          const customs = readCustomTypes();
+          if (!customs.length) { toast('Belum ada jenis dokumen kustom yang bisa dihapus.'); typeSelect.value = DEFAULT_DOC_TYPES[0]; return; }
+          wrap.innerHTML = `<div style="display:flex;gap:8px"><select class="select" id="docTypeDel">${customs.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select><button type="button" class="btn small" id="docTypeDelBtn">Hapus</button></div>`;
+          $('#docTypeDelBtn').addEventListener('click', () => {
+            const v = $('#docTypeDel').value;
+            if (!confirm('Hapus jenis dokumen "' + v + '" dari daftar?')) return;
+            saveCustomTypes(readCustomTypes().filter(t => t !== v));
+            toast('Jenis dokumen "' + v + '" dihapus.');
+            wrap.innerHTML = selectHtml('type', docTypeOptions(), '', 'required id="docTypeSelect"');
+            attachTypeSelect();
+          });
+        }
+      });
+    };
+    attachTypeSelect();
+    return result;
   }
   if (kind === 'status') {
     return recordForm('Status Dokumen', field('Status', selectHtml('status', options(['Menunggu', 'Terverifikasi', 'Perlu Perbarui']))), '/api/documents/' + id, 'PUT');
