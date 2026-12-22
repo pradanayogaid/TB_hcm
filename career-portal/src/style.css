@@ -1,0 +1,31 @@
+/* React page layout using the original HCM Karir styles. */
+.split{display:grid}
+.header .brand{padding:0;border:0;background:none;display:block}
+.header .brand .logo{height:40px;width:auto;max-width:230px}
+.header .auth{margin-left:auto;display:flex;gap:10px;align-items:center}
+.main{padding-top:72px;padding-bottom:72px;min-height:40vh}
+.main .bar select{width:auto;min-width:210px}
+.main .jc{margin-top:20px}
+.main form{display:grid;gap:14px}
+.main form .btn,.modal form .btn{justify-self:start}
+.formcard{max-width:680px}
+.overlay{position:fixed;inset:0;background:rgba(15,47,74,.6);display:grid;place-items:center;z-index:50;padding:16px}
+.modal{width:min(460px,100%);max-height:90vh;overflow:auto;box-shadow:0 24px 60px rgba(0,10,30,.3)}
+.modal form{display:grid;gap:14px;margin:16px 0}
+.modal .close{float:right;border:0;background:none;color:var(--mut);font-size:14px;cursor:pointer}
+.modal button:not(.btn):not(.close){border:0;background:none;color:var(--blue-d);font-weight:700;cursor:pointer}
+.notice{padding:12px 16px;border-radius:12px;background:var(--soft);color:var(--blue-d);margin-bottom:16px}
+.pre{white-space:pre-wrap}
+@media(max-width:900px){
+  header .wrap.header{height:auto;min-height:76px;flex-wrap:wrap;gap:8px;padding-top:10px;padding-bottom:10px}
+  header .portal-nav{display:flex;position:static;flex-direction:row;box-shadow:none;padding:0;margin:0}
+  .header .auth{flex-wrap:wrap;gap:6px}
+  .main{padding-top:44px;padding-bottom:44px}
+}
+@media(max-width:560px){
+  .header .brand .logo{height:32px;max-width:160px}
+  .header .auth .btn{padding:8px 12px;font-size:13px}
+  header .portal-nav{order:3;width:100%}
+  .hero{min-height:480px}
+  .hero .wrap{padding-top:48px;padding-bottom:72px}
+}
