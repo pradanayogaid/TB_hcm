@@ -337,7 +337,7 @@ const defaultData = {
   ],
   applicants: [
     { id: 'APL-2026-081', name: 'Rangga Aditya', vacancy: 'VAC-2026-011', email: 'rangga.aditya@example.invalid', phone: 'DEMO-PHONE', applied: '2026-12-02', stage: 'Interview', score: 82, status: 'Proses' },
-    { id: 'APL-2026-080', name: 'Nadia Safitri', vacancy: 'VAC-2026-011', email: 'nadia.safitri@example.invalid', phone: 'DEMO-PHONE', applied: '2026-12-01', stage: 'Test Teknis', score: 78, status: 'Proses' },
+    { id: 'APL-2026-080', name: 'Nadia Safitri', vacancy: 'VAC-2026-011', email: 'nadia.safitri@example.invalid', phone: 'DEMO-PHONE', applied: '2026-12-01', stage: 'Interview', score: 78, status: 'Proses' },
     { id: 'APL-2026-079', name: 'Bayu Kurniawan', vacancy: 'VAC-2026-010', email: 'bayu.kurniawan@example.invalid', phone: 'DEMO-PHONE', applied: '2026-11-28', stage: 'Screening', score: 70, status: 'Proses' },
     { id: 'APL-2026-078', name: 'Citra Dewi', vacancy: 'VAC-2026-010', email: 'citra.dewi@example.invalid', phone: 'DEMO-PHONE', applied: '2026-11-27', stage: 'Offering', score: 88, status: 'Proses' },
     { id: 'APL-2026-077', name: 'Dimas Prakoso', vacancy: 'VAC-2026-009', email: 'dimas.prakoso@example.invalid', phone: 'DEMO-PHONE', applied: '2026-11-10', stage: 'Diterima', score: 85, status: 'Selesai' },
@@ -441,6 +441,7 @@ const GROUPS = [
   ] },
   { id: 'employee', label: 'EMPLOYEE MANAGEMENT', icon: 'users', items: [
     ['employee-directory', 'Direktori Karyawan', 'users'],
+    ['offering-letters', 'Offering Letter', 'file'],
     ['employee-contracts', 'Kontrak Kerja', 'file'],
     ['employee-documents', 'Dokumen Karyawan', 'folder'],
     ['employee-history', 'Riwayat Kerja', 'history'],
@@ -713,6 +714,7 @@ function go(id) {
   if (id.startsWith('employee-')) syncRecords().then(render).catch(err => toast(err.message));
   if (id.startsWith('attendance-')) syncAttendance().then(render).catch(err => toast(err.message));
   if (id === 'accounts') syncAccounts().then(render).catch(err => toast(err.message));
+  if (id === 'offering-letters') syncOfferingLetters().then(render).catch(err => toast(err.message));
   if (id === 'audit-log') {
     window.api('/api/audit-logs').then(rows => { state.auditLogs = rows; render(); }).catch(err => toast(err.message));
   }
@@ -867,7 +869,7 @@ function dashRecruitment() {
       ${kpi('DITERIMA', NUM(hired), 'check', 'Selesai', 'kandidat lolos', 'green')}
     </div>`
     + `<div class="cards-row">
-      ${panel('Pipeline Rekrutmen', 'Jumlah kandidat per tahap.', `<div style="display:grid;gap:10px">${['Screening', 'Interview', 'Test Teknis', 'Offering', 'Diterima'].map(st => { const n = state.applicants.filter(a => a.stage === st).length; const pct = totalApp ? Math.round(n / totalApp * 100) : 0; return `<div><div class="listrow" style="padding:6px 0"><strong>${st}</strong><b>${n}</b></div><div class="progress"><i style="width:${pct}%"></i></div></div>`; }).join('')}</div>`)}
+      ${panel('Pipeline Rekrutmen', 'Jumlah kandidat per tahap.', `<div style="display:grid;gap:10px">${['Screening', 'Interview', 'Offering', 'Diterima'].map(st => { const n = state.applicants.filter(a => a.stage === st).length; const pct = totalApp ? Math.round(n / totalApp * 100) : 0; return `<div><div class="listrow" style="padding:6px 0"><strong>${st}</strong><b>${n}</b></div><div class="progress"><i style="width:${pct}%"></i></div></div>`; }).join('')}</div>`)}
       ${panel('Lowongan Aktif', 'Posisi yang sedang dibuka.', `<div style="display:grid;gap:12px">${open.map(v => `<div><div class="listrow" style="padding:6px 0"><div><strong>${esc(v.title)}</strong><small>${esc(v.dept)} · ${esc(v.location)}</small></div>${badge(v.status)}</div><div class="progress"><i style="width:${Math.min(100, Math.round(v.applicants / 30 * 100))}%"></i></div></div>`).join('') || '<div class="muted">Belum ada lowongan dibuka.</div>'}</div>`, `<button class="link" data-action="goto:job-vacancies">Kelola →</button>`)}
       ${panel('Pelamar Terbaru', 'Kandidat yang baru masuk.', state.applicants.slice(0, 5).map(a => `<div class="listrow"><span class="avatar-sm p${(a.id.charCodeAt(a.id.length - 1) % 6) + 1}">${initials(a.name)}</span><div style="flex:1"><strong>${esc(a.name)}</strong><small>${esc((vac(a.vacancy) || {}).title || '')} · ${a.stage}</small></div>${badge(a.status)}</div>`).join(''))}
     </div>`
@@ -1055,7 +1057,7 @@ function orgStructure() {
     + `<p class="footnote">Struktur ini adalah representasi sederhana. Pada implementasi produksi, hierarki mengikuti data jabatan dan aturan approval.</p>`;
 }
 function selectionPipeline() {
-  const stages = ['Screening', 'Interview', 'Test Teknis', 'Offering', 'Diterima', 'Ditolak'];
+  const stages = ['Screening', 'Interview', 'Offering', 'Diterima', 'Ditolak'];
   const panels = stages.map(st => {
     const list = state.applicants.filter(a => a.stage === st);
     return panel(st + ` <span class="badge gray">${list.length}</span>`, '',
@@ -1630,6 +1632,27 @@ Object.assign(LIST_BUILDERS, {
     stats: [{ label: 'Total', value: state.applicants.length, sub: 'pelamar' }, { label: 'Proses', value: state.applicants.filter(a => a.status === 'Proses').length, sub: 'kandidat' }, { label: 'Selesai', value: state.applicants.filter(a => a.status === 'Selesai').length, sub: 'kandidat' }],
     note: 'Pelamar dapat berasal dari input manual HRD atau portal publik simulasi.'
   }),
+  'offering-letters': () => ({
+    title: 'Offering Letter', sub: 'Penawaran kerja untuk pelamar yang lolos seleksi.',
+    cols: ['Nomor', 'Pelamar', 'Posisi', 'Tanggal Surat', 'Bergabung', 'Gaji', 'Status', 'Aksi'],
+    rows: (state.offeringLetters || []).map(o => [
+      `<b>${esc(o.number)}</b>`,
+      esc((o.applicant || {}).name || '-'),
+      esc(o.position_title),
+      fmtDate(o.letter_date),
+      fmtDate(o.join_date),
+      'Rp ' + Number(o.salary || 0).toLocaleString('id-ID'),
+      badge(o.status),
+      `<button class="link" data-action="offering-detail:${o.id}">Detail</button>` + (o.status === 'Draft' ? ` <button class="link" data-action="offering-send:${o.id}">Kirim</button>` : '')
+    ]),
+    add: { kind: 'offering', label: 'Buat Offering Letter' },
+    stats: [
+      { label: 'Total', value: (state.offeringLetters || []).length, sub: 'surat' },
+      { label: 'Terkirim', value: (state.offeringLetters || []).filter(o => o.status === 'Terkirim').length, sub: 'menunggu jawaban' },
+      { label: 'Disetujui', value: (state.offeringLetters || []).filter(o => o.status === 'Disetujui').length, sub: 'diterima' }
+    ],
+    note: 'Surat yang dikirim dapat dikonfirmasi setuju/tolak oleh pelamar pada portal karier.'
+  }),
   'recruitment-history': () => ({
     title: 'Riwayat Rekrutmen', sub: 'Kandidat yang diterima, ditolak, dan sumber lamaran.',
     cols: ['Kandidat', 'Posisi', 'Kode Lowongan', 'Tanggal Gabung', 'Sumber', 'Status'],
@@ -1784,6 +1807,8 @@ function openForm(kind, prefill) {
   let title, body, label, handler;
   if (kind === 'employee') {
     return employeeForm();
+  } else if (kind === 'offering') {
+    return offeringLetterForm();
   } else if (kind === 'department') {
     return departmentForm();
   } else if (kind === 'position') {
@@ -2012,13 +2037,26 @@ function openDetail(type, id) {
         )
       : '';
 
-    const footer = waLink
-      ? `<a class="btn primary" href="${waLink}" target="_blank" rel="noopener noreferrer">Hubungi via WhatsApp</a>`
+    const emailLink = a.email
+      ? 'mailto:' + a.email + '?subject=' + encodeURIComponent('Seleksi Rekrutmen - ' + ((vac(a.vacancy) || {}).title || 'TekBer'))
+      : '';
+
+    const footer = [
+      waLink ? `<a class="btn primary" href="${waLink}" target="_blank" rel="noopener noreferrer">Hubungi via WhatsApp</a>` : '',
+      emailLink ? `<a class="btn" href="${esc(emailLink)}">Hubungi via Email</a>` : ''
+    ].join('');
+
+    const stageOrder = ['Screening', 'Interview', 'Offering', 'Diterima'];
+    const stageIdx = stageOrder.indexOf(a.stage);
+    const nextStage = stageIdx >= 0 ? stageOrder[stageIdx + 1] : undefined;
+    const flow = nextStage
+      ? `<div class="panel-title" style="margin:18px 0 8px">Keputusan Tahap Ini</div><div class="row-actions" style="flex-wrap:wrap"><button class="btn primary" data-action="stage:${a.id}:${nextStage}">Lolos ke ${nextStage}</button><button class="btn" data-action="stage:${a.id}:Ditolak">Tidak Lolos</button></div>`
       : '';
 
     return modal('Pelamar — ' + esc(a.name),
       `<div class="formgrid">${info('ID', esc(a.id))}${info('Lowongan', esc((vac(a.vacancy) || {}).title || a.vacancy))}${info('Email', esc(a.email))}${info('Telepon', esc(a.phone || '-'))}${info('Melamar', fmtDate(a.applied))}${info('Skor', a.score)}${info('Tahap', badge(a.stage, 'purple'))}${info('Status', badge(a.status))}</div>`
-      + `<div class="panel-title" style="margin:18px 0 8px">Ubah Tahap Seleksi</div><div class="row-actions" style="flex-wrap:wrap">${['Screening', 'Interview', 'Test Teknis', 'Offering', 'Diterima', 'Ditolak'].map(st => `<button class="btn mini ${st === a.stage ? 'primary' : ''}" data-action="stage:${a.id}:${st}">${st}</button>`).join('')}</div>`,
+      + `<div class="panel-title" style="margin:18px 0 8px">Ubah Tahap Seleksi</div><div class="row-actions" style="flex-wrap:wrap">${['Screening', 'Interview', 'Offering', 'Diterima', 'Ditolak'].map(st => `<button class="btn mini ${st === a.stage ? 'primary' : ''}" data-action="stage:${a.id}:${st}">${st}</button>`).join('')}</div>`
+      + flow,
       footer);
   }
   if (type === 'vacancy') {
@@ -2133,6 +2171,9 @@ function act(a) {
   if (cmd === 'approve') return decide(x, y, 'Disetujui');
   if (cmd === 'reject') return decide(x, y, 'Ditolak');
   if (cmd === 'stage') return setStage(x, y);
+  if (cmd === 'offering-detail') return openOfferingLetter(x);
+  if (cmd === 'offering-send') return sendOfferingLetter(x);
+  if (cmd === 'offering-delete') return deleteOfferingLetter(x);
   if (cmd === 'csv' || cmd === 'export') return exportCSV();
   if (cmd === 'print') return window.print();
   if (cmd === 'add-period') return addPayrollPeriod();
@@ -2326,6 +2367,132 @@ function openImportModal(cfg) {
   });
 }
 window.__openImportModal = openImportModal;
+
+/* ------------------------------------------------------- offering letter (API) */
+async function syncOfferingLetters() {
+  if (!canManageEmployees()) return;
+  const data = await window.api('/api/offering-letters');
+  state.offeringLetters = data.offering_letters || [];
+}
+
+function offeringLetterForm() {
+  if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa membuat offering letter.');
+  const candidates = (state.applicants || []).filter(a => a.serverId && a.stage === 'Offering');
+  if (!candidates.length) return toast('Belum ada pelamar di tahap Offering. Set tahap pelamar ke Offering dulu di menu Pelamar.');
+
+  const today = new Date().toLocaleDateString('en-CA');
+  const parseDmy = v => {
+    v = String(v || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    const m = v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+    if (!m) return null;
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    const d = new Date(y, Number(m[2]) - 1, Number(m[1]));
+    if (d.getFullYear() !== y || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[1])) return null;
+    return y + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0');
+  };
+  const opts = candidates.map(a => `<option value="${a.serverId}">${esc(a.name)} — ${esc((vac(a.vacancy) || {}).title || a.vacancy)} (${esc(a.stage || '')})</option>`).join('');
+
+  const body = `<div class="formgrid">
+    ${fld('Pelamar', `<select class="select" name="applicant_id" id="offeringApplicant" required>${opts}</select>`)}
+    ${fld('Tanggal Bergabung', txt('join_date', today, 'date', 'id="offeringJoinDate" required'))}
+    ${fld('Gaji (Rp)', txt('salary', '', 'text', 'inputmode="numeric" autocomplete="off" placeholder="8.500.000" required'))}
+    ${fld('PKWT', `<select class="select" name="contract_type">${['3 Bulan', '6 Bulan', '1 Tahun', '2 Tahun'].map(v => `<option value="${v}">${v}</option>`).join('')}</select>`)}
+    ${fld('Lokasi Kerja', `<select class="select" name="work_location"><option value="WFA (Work From Anywhere)">WFA (Work From Anywhere)</option></select>`)}
+    ${fld('Waktu Kerja', `<select class="select" name="work_time">${['Half Time', 'Full Time', 'Freelance'].map(v => `<option value="${v}">${v}</option>`).join('')}</select>`)}
+  </div><p class="muted">Nomor surat, posisi (dari lowongan), tunjangan, tanggal surat, dan masa berlaku digenerate otomatis. Gaji diisi manual. Pelamar melihat surat ini di portal karier dan bisa setuju/tolak.</p>`;
+
+  let saving = false;
+  formModal('Buat Offering Letter', body, 'Simpan Offering Letter', async form => {
+    if (saving) return;
+    saving = true;
+    const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v]));
+    data.applicant_id = Number(data.applicant_id);
+    data.salary = Number(String(data.salary || '').replace(/\D/g, '') || 0);
+    data.join_date = parseDmy(data.join_date);
+    if (!data.join_date) { saving = false; return toast('Format Tanggal Bergabung: dd/mm/yy.'); }
+    try {
+      const letter = await window.api('/api/offering-letters', { method: 'POST', body: data });
+      closeModal();
+      await syncOfferingLetters();
+      render();
+      toast('Offering letter ' + (letter.number || '') + ' dibuat (Draft). Kirim dari halaman Offering Letter.');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      saving = false;
+    }
+  });
+
+
+  const salaryInput = $('input[name="salary"]');
+  if (salaryInput) {
+    salaryInput.addEventListener('input', () => {
+      const digits = salaryInput.value.replace(/\D/g, '');
+      salaryInput.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+    });
+  }
+
+}
+
+function openOfferingLetter(id) {
+  const o = (state.offeringLetters || []).find(x => String(x.id) === String(id));
+  if (!o) return toast('Offering letter tidak ditemukan.');
+  const a = o.applicant || {};
+  const digits = String(a.phone || '').replace(/\D/g, '');
+  const waPhone = digits.startsWith('0') ? '62' + digits.slice(1) : digits.startsWith('62') ? digits : digits.startsWith('8') ? '62' + digits : '';
+  const waLink = /^62[1-9][0-9]{7,12}$/.test(waPhone)
+    ? 'https://wa.me/' + waPhone + '?text=' + encodeURIComponent('Halo ' + a.name + ', ada offering letter untuk posisi ' + o.position_title + '. Silakan cek portal karier.')
+    : '';
+  const actions = [
+    `<a class="btn" href="${esc(o.document_url)}" target="_blank" rel="noopener">Lihat Surat</a>`,
+    o.has_signature ? `<a class="btn" href="${esc(o.document_url)}?signed=0" target="_blank" rel="noopener">Surat Sebelum TTD</a>` : '',
+    o.status === 'Draft' ? `<button class="btn primary" data-action="offering-send:${o.id}">Kirim ke Pelamar</button>` : '',
+    o.status === 'Draft' ? `<button class="btn" data-action="offering-delete:${o.id}">Hapus</button>` : '',
+    waLink ? `<a class="btn" href="${waLink}" target="_blank" rel="noopener noreferrer">WhatsApp Pelamar</a>` : '',
+    a.email ? `<a class="btn" href="mailto:${esc(a.email)}">Email Pelamar</a>` : ''
+  ].join('');
+  modal('Offering Letter — ' + esc(o.number), `<div class="formgrid">
+    ${info('Pelamar', esc(a.name || '-'))}
+    ${info('Lowongan', esc(o.vacancy_title || '-'))}
+    ${info('Posisi', esc(o.position_title))}
+    ${info('Tanggal Surat', fmtDate(o.letter_date))}
+    ${info('Bergabung', fmtDate(o.join_date))}
+    ${info('Gaji', 'Rp ' + Number(o.salary || 0).toLocaleString('id-ID'))}
+    ${info('Tunjangan', esc(o.allowance || '-'))}
+    ${info('Kontrak', esc(o.contract_type || '-'))}
+    ${info('Lokasi', esc(o.work_location || '-'))}
+    ${info('Waktu Kerja', esc(o.work_time || '-'))}
+    ${info('Berlaku Hingga', fmtDate(o.valid_until))}
+    ${info('Status', badge(o.status))}
+    ${o.rejection_reason ? info('Alasan Ditolak', esc(o.rejection_reason)) : ''}
+    ${o.responded_at ? info('Direspons', fmtDateTime(o.responded_at)) : ''}
+  </div>`, actions);
+}
+
+async function sendOfferingLetter(id) {
+  const letter = (state.offeringLetters || []).find(o => String(o.id) === String(id));
+  const name = letter?.applicant?.name || 'pelamar';
+  const email = letter?.applicant?.email || '';
+  if (!confirm('Kirim offering letter ini ke ' + name + (email ? ' (' + email + ')' : '') + '? Pelamar bisa setuju atau menolak di portal karier.')) return;
+  try {
+    await window.api('/api/offering-letters/' + id + '/send', { method: 'POST' });
+    closeModal();
+    await syncOfferingLetters();
+    render();
+    toast('Offering letter dikirim. Pelamar bisa konfirmasi di portal karier.');
+  } catch (err) { toast(err.message); }
+}
+
+async function deleteOfferingLetter(id) {
+  try {
+    await window.api('/api/offering-letters/' + id, { method: 'DELETE' });
+    closeModal();
+    await syncOfferingLetters();
+    render();
+    toast('Offering letter dihapus.');
+  } catch (err) { toast(err.message); }
+}
 
 async function employeeForm(code) {
   if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa mengubah data karyawan.');

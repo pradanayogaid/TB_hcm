@@ -353,7 +353,7 @@ function normalizeVacancy(v){const lines=x=>Array.isArray(x)?x:String(x||"").spl
 
 async function loadVacancies(){const rows=await request("/vacancies");JOBS=(Array.isArray(rows)?rows:[]).map(normalizeVacancy);render();}
 
-async function loadApplications(){if(!token){myApps=[];return;}const rows=await request("/applications/mine");myApps=(Array.isArray(rows)?rows:[]).map(a=>({no:a.code,jobId:a.vacancy_code,position:a.vacancy_title,at:a.applied,stage:a.stage,history:[{at:a.applied,status:a.stage,note:a.status}]}));}
+async function loadApplications(){if(!token){myApps=[];return;}const rows=await request("/applications/mine");myApps=(Array.isArray(rows)?rows:[]).map(a=>({no:a.code,jobId:a.vacancy_code,position:a.vacancy_title,at:a.applied,stage:a.stage,offering:a.offering||null,history:[{at:a.applied,status:a.stage,note:a.status}]}));}
 
 async function loadAccount(){const u=await request("/me");user=normalizeUser(u);await loadApplications();renderAuth();if(location.hash==="#profil")route();}
 
@@ -361,7 +361,7 @@ async function loadAccount(){const u=await request("/me");user=normalizeUser(u);
 
 const REQ=[["phone","Telepon"],["dob","Tanggal lahir"],["city","Kota domisili"],["edu","Pendidikan terakhir"],["school","Institusi"],["major","Jurusan"],["exp","Pengalaman"],["cv","CV"]];
 
-const STAGES=["Screening","Interview","Test Teknis","Offering","Diterima","Ditolak"];
+const STAGES=["Screening","Interview","Offering","Diterima","Ditolak"];
 
 const fmt=d=>new Date(d).toLocaleString("id-ID",{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"});
 
@@ -485,9 +485,13 @@ function renderApps(){const e=$("#apps");if(!e)return;
 
   e.innerHTML=`<div class="lock"><b>Lamaran saya terkunci.</b> Lengkapi data diri sampai 100% untuk melihat lamaran. Data yang masih kosong:<ul>${miss.map(m=>`<li>${esc(m)}</li>`).join("")}</ul></div>`;return}
 
+ const pendingOffer=myApps.filter(x=>x.offering&&x.offering.status==="Terkirim").length;
+
  e.innerHTML=(flash?`<div class="msg ${flash.c} show" style="margin:0 0 14px">${flash.h}</div>`:"")
 
- +(myApps.length?myApps.map(x=>{const n=x.history.length>1;return `<div class="app"><div><b>${esc(x.position)}</b>${esc(x.no)}</div><div><button class="btn o s" data-v="${x.jobId}">Lihat detail</button><span class="upd${n?" n":""}">${n?"Ada pembaruan status":"Belum ada perubahan"}</span></div></div>`}).join(""):'<p class="note">Belum ada lamaran. Untuk melamar, pilih posisi di halaman <a href="#lowongan" style="color:var(--blue-d);font-weight:700">Lowongan Kerja</a>.</p>')}
+ +(pendingOffer?`<div class="msg in show" style="margin:0 0 14px">Kamu punya ${pendingOffer} offering letter yang menunggu konfirmasi. Konfirmasi langsung pada daftar lamaran di bawah.</div>`:"")
+
+ +(myApps.length?myApps.map(x=>{const n=x.history.length>1;const o=x.offering;const off=o&&o.status==="Terkirim";const offCard=o?`<div class="offering-card" style="margin-top:10px;padding:12px;border:1px solid #e2e8f0;border-radius:10px"><b>Offering Letter ${esc(o.number||"")}</b> · ${esc(o.status)}<dl class="dl" style="margin:8px 0"><dt>Posisi</dt><dd>${esc(o.position_title||"-")}</dd><dt>Tanggal bergabung</dt><dd>${fmtD(o.join_date)}</dd><dt>Gaji</dt><dd>Rp ${Number(o.salary||0).toLocaleString("id-ID")}</dd>${o.contract_type?`<dt>Kontrak</dt><dd>${esc(o.contract_type)}</dd>`:""}${o.work_location?`<dt>Lokasi kerja</dt><dd>${esc(o.work_location)}</dd>`:""}${o.work_time?`<dt>Waktu kerja</dt><dd>${esc(o.work_time)}</dd>`:""}<dt>Berlaku hingga</dt><dd>${fmtD(o.valid_until)}</dd>${o.rejection_reason?`<dt>Alasan penolakan</dt><dd>${esc(o.rejection_reason)}</dd>`:""}</dl><div class="acts" style="justify-content:flex-start;margin-top:8px">${letterButtons(o)}</div>${off?`<label style="font-size:13px">Tanda tangan digital (.png/.jpg - otomatis transparan)</label><input type="file" class="signFile" accept=".png,.jpg,.jpeg" style="display:block;margin:6px 0"><div class="signPreview" style="margin:4px 0 8px"></div><label style="font-size:13px">Alasan (wajib jika menolak)</label><textarea class="offReason" rows="2" style="width:100%;margin:6px 0 10px"></textarea><div class="acts" style="justify-content:flex-start"><button class="btn b s" data-off="${o.id}" data-decision="terima">Setuju &amp; Tanda Tangan Kontrak</button><button class="btn o s" data-off="${o.id}" data-decision="tolak">Tolak Penawaran</button></div>`:""}</div>`:"";return `<div class="app"><div><b>${esc(x.position)}</b>${esc(x.no)}</div><div><button class="btn o s" data-v="${x.jobId}">Lihat detail</button><span class="upd${n||off?" n":""}">${off?"Offering letter menunggu konfirmasi":n?"Ada pembaruan status":"Belum ada perubahan"}</span></div>${offCard}</div>`}).join(""):'<p class="note">Belum ada lamaran. Untuk melamar, pilih posisi di halaman <a href="#lowongan" style="color:var(--blue-d);font-weight:700">Lowongan Kerja</a>.</p>')}
 
 function openApp(id){
 
@@ -495,7 +499,7 @@ function openApp(id){
 
  const job=JOBS.find(j=>j.id===id)||{},u=a.history.length>1;
 
- $("#dAppBody").innerHTML=`<dl class="dl"><dt>Posisi dilamar</dt><dd>${esc(a.position)}</dd><dt>Divisi dan lokasi</dt><dd>${esc(job.dept||"-")}, ${esc(job.loc||"-")}</dd><dt>Nomor lamaran</dt><dd>${esc(a.no)}</dd><dt>Tanggal dan waktu daftar</dt><dd>${fmt(a.at)}</dd><dt>Lowongan dibuka</dt><dd>${fmtD(job.open)}</dd><dt>Lowongan ditutup</dt><dd>${fmtD(job.close)}</dd><dt>Status lamaran</dt><dd>${esc(a.stage)}</dd></dl>
+ $("#dAppBody").innerHTML=`<dl class="dl"><dt>Posisi dilamar</dt><dd>${esc(a.position)}</dd><dt>Divisi dan lokasi</dt><dd>${esc(job.dept||"-")}, ${esc(job.loc||"-")}</dd><dt>Nomor lamaran</dt><dd>${esc(a.no)}</dd><dt>Tanggal dan waktu daftar</dt><dd>${fmt(a.at)}</dd><dt>Lowongan dibuka</dt><dd>${fmtD(job.open)}</dd><dt>Lowongan ditutup</dt><dd>${fmtD(job.close)}</dd><dt>Status lamaran</dt><dd>${esc(a.stage)}</dd></dl>${a.offering?`<div class="offering-card" style="margin-top:18px;padding:14px;border:1px solid #e2e8f0;border-radius:12px"><b>Offering Letter ${esc(a.offering.number||"")}</b><dl class="dl"><dt>Posisi</dt><dd>${esc(a.offering.position_title||"-")}</dd><dt>Tanggal bergabung</dt><dd>${fmtD(a.offering.join_date)}</dd><dt>Gaji</dt><dd>Rp ${Number(a.offering.salary||0).toLocaleString("id-ID")}</dd>${a.offering.allowance?`<dt>Tunjangan / fasilitas</dt><dd>${esc(a.offering.allowance)}</dd>`:""}${a.offering.contract_type?`<dt>Kontrak</dt><dd>${esc(a.offering.contract_type)}</dd>`:""}${a.offering.work_location?`<dt>Lokasi kerja</dt><dd>${esc(a.offering.work_location)}</dd>`:""}${a.offering.work_time?`<dt>Waktu kerja</dt><dd>${esc(a.offering.work_time)}</dd>`:""}<dt>Berlaku hingga</dt><dd>${fmtD(a.offering.valid_until)}</dd><dt>Status penawaran</dt><dd>${esc(a.offering.status)}</dd>${a.offering.rejection_reason?`<dt>Alasan penolakan</dt><dd>${esc(a.offering.rejection_reason)}</dd>`:""}</dl><div class="acts" style="justify-content:flex-start;margin-top:8px"><div class="acts" style="justify-content:flex-start;margin-top:8px">${letterButtons(a.offering)}</div>${a.offering.status==="Terkirim"?`<label style="font-size:13px">Tanda tangan digital (.png/.jpg - otomatis transparan)</label><input type="file" class="signFile" accept=".png,.jpg,.jpeg" style="display:block;margin:6px 0"><div class="signPreview" style="margin:4px 0 8px"></div><label style="font-size:13px">Alasan (wajib jika menolak)</label><textarea class="offReason" rows="2" style="width:100%;margin:6px 0 10px"></textarea><div class="acts" style="justify-content:flex-start"><button class="btn b s" data-off="${a.offering.id}" data-decision="terima">Setuju &amp; Tanda Tangan Kontrak</button><button class="btn o s" data-off="${a.offering.id}" data-decision="tolak">Tolak Penawaran</button></div>`:""}</div>`:""}
 
  <div class="acts" style="justify-content:flex-end;margin-top:22px"><button class="btn b s" id="printApp">Cetak bukti</button><button class="btn o s" id="closeApp">Tutup</button></div>`;
 
@@ -574,6 +578,10 @@ document.addEventListener("click",e=>{
  if(e.target.id==="out"){request("/logout",{method:"POST"}).catch(()=>{});try{sessionStorage.removeItem("tb_applicant_token")}catch{} user=null;token=null;myApps=[];pendingJob=0;flash=null;renderAuth();location.hash="#beranda";route()}
 
  const v=e.target.closest("[data-v]");if(v)openApp(v.dataset.v);
+
+ const lb=e.target.closest("[data-letter]");if(lb){const w=window.open("","_blank");fetch(API_BASE+"/applications/offering-document?offering_id="+encodeURIComponent(lb.dataset.letter)+"&signed="+(lb.dataset.signed==="0"?"0":"1"),{headers:authHeaders(),credentials:"same-origin"}).then(async res=>{if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error(j.message||"Gagal memuat surat ("+res.status+").")}return res.text()}).then(html=>{if(!w){alert("Popup diblokir. Izinkan popup untuk melihat surat.");return}w.document.open();w.document.write(html);w.document.close()}).catch(err=>{if(w)w.close();alert(err.message)})}
+
+ const ob=e.target.closest("[data-off]");if(ob){const decision=ob.dataset.decision,card=ob.closest(".offering-card"),signFile=card&&card.querySelector(".signFile"),reasonEl=card&&card.querySelector(".offReason"),reason=((reasonEl||{}).value||"").trim();if(decision==="terima"&&signFile&&signFile.files.length&&!card.dataset.signReady){alert("Tanda tangan masih diproses, coba lagi sebentar.");return}if(decision==="tolak"&&!reason){if(reasonEl)reasonEl.focus();return}if(!confirm(decision==="terima"?"Setuju dengan penawaran dan tanda tangan kontrak?":"Tolak penawaran ini?"))return;const fd=new FormData();fd.append("offering_id",ob.dataset.off);fd.append("decision",decision);fd.append("reason",reason);if(decision==="terima"&&card&&card.__signFile)fd.append("signature",card.__signFile);ob.disabled=true;request("/applications/offering-response",{method:"POST",form:true,body:fd}).then(async()=>{await loadApplications();const d=$("#dApp");if(d&&d.open)d.close();flash={c:"ok",h:decision==="terima"?"Offering letter disetujui. Selamat!":"Penolakan offering letter tersimpan."};renderApps()}).catch(err=>{ob.disabled=false;alert(err.message)})}
 
  if(e.target.id==="printApp")printProof(curApp);
 
@@ -654,6 +662,12 @@ document.addEventListener("submit",async e=>{
 try{if(!localStorage.getItem("tb_ck"))$("#ck").classList.add("show")}catch{$("#ck").classList.add("show")}
 
 const ckx=()=>{$("#ck").classList.remove("show");try{localStorage.setItem("tb_ck","1")}catch{}};$("#ckok").onclick=ckx;$("#ckno").onclick=ckx;
+
+function letterButtons(o){if(!o||!o.id)return "";if(!o.has_signature)return `<button class="btn o s" data-letter="${o.id}" data-signed="0">Lihat surat</button>`;return `<button class="btn o s" data-letter="${o.id}" data-signed="0">Surat sebelum ttd</button><button class="btn o s" data-letter="${o.id}">Surat bertanda tangan</button>`}
+
+function makeTransparent(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{try{const canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;const ctx=canvas.getContext("2d");ctx.drawImage(img,0,0);const data=ctx.getImageData(0,0,canvas.width,canvas.height),p=data.data;for(let i=0;i<p.length;i+=4){const lum=(p[i]+p[i+1]+p[i+2])/3;if(lum>228)p[i+3]=Math.max(0,Math.round(p[i+3]*(255-lum)/(255-228)))}ctx.putImageData(data,0,0);canvas.toBlob(blob=>{URL.revokeObjectURL(url);if(!blob)return reject(new Error("Gagal membuat PNG transparan."));resolve(new File([blob],(file.name||"ttd").replace(/\.[^.]+$/,"")+".png",{type:"image/png"}))},"image/png")}catch(err){URL.revokeObjectURL(url);reject(err)}};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("File bukan gambar yang valid."))};img.src=url})}
+
+document.addEventListener("change",event=>{const input=event.target.closest(".signFile");if(!input||!input.files[0])return;const card=input.closest(".offering-card"),preview=card&&card.querySelector(".signPreview");if(card){delete card.dataset.signReady;card.__signFile=null}makeTransparent(input.files[0]).then(file=>{if(card){card.__signFile=file;card.dataset.signReady="1"}if(preview)preview.innerHTML=`<img src="${URL.createObjectURL(file)}" alt="Tanda tangan" style="height:48px;background:#fff;border:1px dashed #cbd5e1;padding:4px">`}).catch(err=>{if(preview)preview.textContent="Gagal memproses tanda tangan: "+err.message})});
 
 render();renderAuth();route();
 
