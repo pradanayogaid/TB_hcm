@@ -29,6 +29,10 @@ class ApplicantPortalController extends Controller
             'phone' => ['required', 'string', 'max:50'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'privacy' => ['accepted'],
+        ], [
+            'email.unique' => 'Email sudah terdaftar. Silakan masuk atau gunakan email lain.',
+            'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
+            'privacy.accepted' => 'Setujui kebijakan privasi terlebih dahulu.',
         ]);
 
         $account = DB::transaction(function () use ($data) {
