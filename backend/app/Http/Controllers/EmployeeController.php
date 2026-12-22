@@ -40,6 +40,9 @@ class EmployeeController extends Controller
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        // Form Tambah Karyawan hanya mengisi kolom Excel; nilai lain pakai default aman.
+        $data['status'] ??= 'Aktif';
+        $data['base_salary'] ??= 0;
         $password = $request->validate([
             'password' => ['required', 'string', 'min:8'],
         ])['password'];
@@ -362,8 +365,8 @@ class EmployeeController extends Controller
             'birth_date' => ['nullable', 'date', 'before:today'],
             'join_date' => ['required', 'date'],
             'employment_type' => ['required', Rule::in(['Tetap', 'Kontrak', 'Magang'])],
-            'contract_end' => ['nullable', 'required_unless:employment_type,Tetap', 'date', 'after:join_date'],
-            'status' => ['required', Rule::in(['Aktif', 'Cuti Panjang', 'Nonaktif'])],
+            'contract_end' => ['nullable', 'date', 'after:join_date'],
+            'status' => ['sometimes', Rule::in(['Aktif', 'Cuti Panjang', 'Nonaktif'])],
             'work_location' => ['nullable', 'string', 'max:255'],
             'payroll_scheme' => ['nullable', Rule::in(['Kontrak 1 Tahun', 'Kontrak 3 Bulan'])],
             'payroll_category' => ['nullable', Rule::in(['KKB', 'TB'])],
@@ -372,7 +375,7 @@ class EmployeeController extends Controller
             'payroll_tb_daily_rate' => ['nullable', 'numeric', 'min:0', 'max:9999999999', 'decimal:0,2'],
             'position_id' => ['required', 'integer', 'exists:positions,id'],
             'manager_id' => ['nullable', 'integer', 'exists:employees,id'],
-            'base_salary' => ['required', 'integer', 'min:0'],
+            'base_salary' => ['sometimes', 'integer', 'min:0'],
             'employer_contribution' => ['sometimes', 'integer', 'min:0'],
             'npwp' => ['nullable', 'string', 'max:50'],
             'bpjs_number' => ['nullable', 'string', 'max:50'],

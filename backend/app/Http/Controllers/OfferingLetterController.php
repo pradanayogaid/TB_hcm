@@ -2,9 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ApplicantAccount;
+use App\Models\Employee;
+use App\Models\EmployeeContract;
 use App\Models\OfferingLetter;
+use App\Models\Position;
 use App\Models\RecruitmentApplicant;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 // Offering letter: dibuat HRD/admin, dikonfirmasi pelamar lewat portal /karir.
@@ -196,9 +203,18 @@ class OfferingLetterController extends Controller
         ]);
         $applicant->refresh();
 
+        // Pelamar yang menyetujui offering otomatis menjadi karyawan baru.
+        if ($accepted) {
+            try {
+                $this->provisionEmployee($letter->fresh());
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         return [
             'message' => $accepted
-                ? 'Selamat! Konfirmasi diterima. Tim HRD akan menghubungi kamu untuk proses selanjutnya.'
+                ? 'Selamat! Konfirmasi diterima. Data kamu sudah masuk sebagai karyawan; tim HRD akan melengkapi proses selanjutnya.'
                 : 'Konfirmasi penolakan tersimpan. Terima kasih atas respons kamu.',
             'application_code' => $applicant->code,
             'name' => $applicant->name,
@@ -208,6 +224,90 @@ class OfferingLetterController extends Controller
             'status' => $applicant->status,
             'offering' => $this->publicOffering($letter->fresh()),
         ];
+    }
+
+    // Buat karyawan + akun login + kontrak kerja dari offering yang disetujui.
+    private function provisionEmployee(OfferingLetter $letter): ?Employee
+    {
+        $applicant = $letter->applicant;
+        if (! $applicant) {
+            return null;
+        }
+
+        if ($existing = Employee::where('email', $applicant->email)->first()) {
+            return $existing;
+        }
+
+        $vacancyTitle = $applicant->vacancy?->title;
+        $position = $vacancyTitle
+            ? Position::whereRaw('LOWER(title) = ?', [mb_strtolower($vacancyTitle)])->first()
+            : null;
+        $position ??= Position::where('status', 'Aktif')->orderBy('id')->first();
+        if (! $position) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($letter, $applicant, $position) {
+            // Data yang sudah diisi pelamar di portal karier ikut diambil.
+            $profile = $applicant->applicant_account_id
+                ? ApplicantAccount::find($applicant->applicant_account_id)?->profile
+                : null;
+
+            $user = User::where('email', $applicant->email)->first();
+            if (! $user) {
+                $user = new User([
+                    'name' => $applicant->name,
+                    'email' => $applicant->email,
+                    'password' => Str::random(20),
+                ]);
+                $user->forceFill(['role' => 'karyawan'])->save();
+            }
+
+            $joinDate = $letter->join_date?->format('Y-m-d') ?? now()->toDateString();
+            $prefix = date('Ym', strtotime($joinDate));
+            $last = Employee::where('code', 'like', $prefix.'%')->pluck('code')->map(fn ($c) => (int) substr($c, 6))->max() ?? 0;
+
+            $months = $this->contractMonths($letter->contract_type) ?? 3;
+            $contractEnd = date('Y-m-d', strtotime($joinDate.' +'.$months.' months'));
+
+            $employee = Employee::create([
+                'code' => $prefix.sprintf('%03d', $last + 1),
+                'user_id' => $user->id,
+                'position_id' => $position->id,
+                'name' => $applicant->name,
+                'email' => $applicant->email,
+                'phone' => $applicant->phone,
+                'join_date' => $joinDate,
+                'employment_type' => 'Kontrak',
+                'contract_end' => $contractEnd,
+                'work_location' => $letter->work_location,
+                'status' => 'Aktif',
+                'base_salary' => (int) $letter->salary,
+                'birth_date' => $profile?->dob,
+                'education' => $profile?->edu,
+                'major' => $profile?->major,
+                'note' => 'Karyawan baru dari offering letter '.$letter->number.'. Lengkapi data lewat Detail > Lengkapi Data.',
+            ]);
+
+            EmployeeContract::create([
+                'employee_id' => $employee->id,
+                'number' => 'KTR/'.$letter->number,
+                'employment_type' => 'Kontrak',
+                'start_date' => $joinDate,
+                'end_date' => $contractEnd,
+            ]);
+
+            return $employee;
+        });
+    }
+
+    private function contractMonths(?string $contractType): ?int
+    {
+        if (! preg_match('/(\d+)\s*(bulan|tahun)/i', (string) $contractType, $m)) {
+            return null;
+        }
+
+        return strtolower($m[2]) === 'tahun' ? ((int) $m[1]) * 12 : (int) $m[1];
     }
 
     // Data offering untuk halaman lacak status /karir (tanpa data internal).
