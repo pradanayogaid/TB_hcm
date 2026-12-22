@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\OfferingLetterController;
 use App\Http\Controllers\RecruitmentApplicantController;
 use App\Http\Controllers\RecruitmentVacancyController;
 use Illuminate\Support\Facades\Route;
@@ -9,6 +10,7 @@ Route::prefix('public/recruitment')->middleware('throttle:10,1')->group(function
     Route::get('/vacancies', [RecruitmentApplicantController::class, 'publicVacancies']);
     Route::post('/applications', [RecruitmentApplicantController::class, 'publicApply']);
     Route::post('/application-status', [RecruitmentApplicantController::class, 'publicStatus']);
+    Route::post('/offering-response', [OfferingLetterController::class, 'respond']);
 });
 
 // Endpoint internal HCM.
@@ -22,6 +24,13 @@ Route::middleware(['auth:sanctum', 'active.user', 'role:admin,hrd'])->group(func
     Route::post('/recruitment-applicants/import', [RecruitmentApplicantController::class, 'import']);
     Route::post('/recruitment-applicants', [RecruitmentApplicantController::class, 'store']);
     Route::put('/recruitment-applicants/{applicant}/stage', [RecruitmentApplicantController::class, 'updateStage']);
+
+    Route::get('/offering-letters', [OfferingLetterController::class, 'index']);
+    Route::post('/offering-letters', [OfferingLetterController::class, 'store']);
+    Route::put('/offering-letters/{offeringLetter}', [OfferingLetterController::class, 'update']);
+    Route::post('/offering-letters/{offeringLetter}/send', [OfferingLetterController::class, 'send']);
+    Route::delete('/offering-letters/{offeringLetter}', [OfferingLetterController::class, 'destroy']);
+    Route::get('/offering-letters/{offeringLetter}/document', [OfferingLetterController::class, 'document']);
 });
 
 
@@ -42,5 +51,7 @@ Route::prefix('public/recruitment')->middleware('throttle:10,1')->group(function
         Route::get('/profile/cv', [\App\Http\Controllers\ApplicantPortalController::class, 'downloadCv']);
         Route::get('/applications/mine', [\App\Http\Controllers\ApplicantPortalController::class, 'applications']);
         Route::post('/applications', [\App\Http\Controllers\ApplicantPortalController::class, 'apply']);
+        Route::post('/applications/offering-response', [OfferingLetterController::class, 'respondAccount']);
+        Route::get('/applications/offering-document', [OfferingLetterController::class, 'documentAccount']);
     });
 });

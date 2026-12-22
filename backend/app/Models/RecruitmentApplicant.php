@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class RecruitmentApplicant extends Model
 {
@@ -26,5 +27,10 @@ class RecruitmentApplicant extends Model
     public function vacancy(): BelongsTo
     {
         return $this->belongsTo(RecruitmentVacancy::class, 'vacancy_id');
+    }
+
+    public function offeringLetters(): HasMany
+    {
+        return $this->hasMany(OfferingLetter::class, 'applicant_id');
     }
 }

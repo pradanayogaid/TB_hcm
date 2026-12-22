@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ApplicantAccount;
 use App\Models\ApplicantProfile;
+use App\Models\OfferingLetter;
 use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentVacancy;
 use Illuminate\Http\Request;
@@ -16,7 +17,7 @@ use Illuminate\Validation\Rule;
 class ApplicantPortalController extends Controller
 {
     private const STAGES = [
-        'Screening', 'Interview', 'Test Teknis',
+        'Screening', 'Interview',
         'Offering', 'Diterima', 'Ditolak',
     ];
 
@@ -318,6 +319,7 @@ class ApplicantPortalController extends Controller
             'stage' => $applicant->stage,
             'status' => $applicant->status,
             'stages' => self::STAGES,
+            'offering' => $applicant->offeringLetters()->latest('id')->first()?->toPublic(),
         ];
     }
 
