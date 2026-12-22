@@ -19,7 +19,7 @@
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Times New Roman', Times, serif; font-size: 11pt; color: #000; margin: 0; background: #f1f1f1; }
-  .sheet { background: #fff; width: 100%; max-width: 1200px; min-height: 100vh; margin: 0 auto; padding: 24mm 60mm 16mm; display: flex; flex-direction: column; }
+  .sheet { background: #fff; width: 100%; max-width: 1200px; min-height: 100vh; margin: 0 auto; padding: 14mm 16mm 10mm; display: flex; flex-direction: column; }
   .kop { margin-bottom: 12pt; }
   .kop img { width: 100%; height: auto; display: block; }
   .body { flex: 1; }
@@ -40,15 +40,15 @@
   .ttd-table p { margin: 0; line-height: 1.25; }
   .ttd-space { height: 52pt; display: flex; align-items: flex-end; }
   .ttd-space img { max-height: 52pt; max-width: 95%; }
-  .footer { margin-top: auto; padding-top: 14pt; }
+  .footer { margin-top: 14pt; }
   .footer img { width: 100%; display: block; }
-  .toolbar { max-width: 1200px; margin: 12px auto 0; padding: 0 60mm; text-align: right; }
+  .toolbar { max-width: 1200px; margin: 12px auto 0; padding: 0 16mm; text-align: right; }
   .toolbar button { font-family: sans-serif; font-size: 11pt; padding: 6px 14px; cursor: pointer; }
   @media print {
     body { background: #fff; }
-    .sheet { margin: 0; width: auto; max-width: none; min-height: auto; padding: 15mm 25mm 8mm; }
+    .sheet { margin: 0; width: auto; max-width: none; min-height: auto; padding: 8mm 10mm 6mm; }
     .toolbar { display: none; }
-    .footer { position: fixed; bottom: 6mm; left: 25mm; right: 25mm; padding: 0; }
+    .footer { position: fixed; bottom: 6mm; left: 10mm; right: 10mm; padding: 0; }
     @page { size: A4; margin: 0; }
   }
 </style>

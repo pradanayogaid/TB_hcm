@@ -257,7 +257,7 @@ class OfferingLetterController extends Controller
     {
         $year = now()->year;
         $month = now()->month;
-        $suffix = '/HRD-TYP/OL/'.self::ROMAN[$month - 1].'/'.$year;
+        $suffix = '/HC-TB/OL/'.self::ROMAN[$month - 1].'/'.$year;
         $count = OfferingLetter::where('number', 'like', '%'.$suffix)->count() + 1;
 
         return $count.$suffix;
