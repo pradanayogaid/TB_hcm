@@ -316,7 +316,7 @@ footer .cp{margin-top:28px;padding-top:16px;border-top:1px solid #25506f;font-si
 
 // Endpoint: /register, /login, /profile, /vacancies, /applications, /applications/mine.
 
-const API_BASE="/api/public/recruitment";
+const API_BASE=document.documentElement.dataset.apiBase||"/api/public/recruitment";
 
 let JOBS=[];
 
@@ -338,10 +338,11 @@ async function ensureCsrfToken(){
 
 async function request(path,{method="GET",body=null,form=false}={}){
  const verb=method.toUpperCase();
+ const sameOrigin=API_BASE.startsWith("/");
  const headers={...authHeaders()};
  if(body&&!form)headers["Content-Type"]="application/json";
- if(!["GET","HEAD","OPTIONS"].includes(verb))headers["X-XSRF-TOKEN"]=await ensureCsrfToken();
- const r=await fetch(API_BASE+path,{method:verb,headers,credentials:"same-origin",body:body?(form?body:JSON.stringify(body)):undefined});
+ if(!["GET","HEAD","OPTIONS"].includes(verb)&&sameOrigin)headers["X-XSRF-TOKEN"]=await ensureCsrfToken();
+ const r=await fetch(API_BASE+path,{method:verb,headers,credentials:sameOrigin?"same-origin":"omit",body:body?(form?body:JSON.stringify(body)):undefined});
  const j=r.status===204?{}:await r.json().catch(()=>({}));
  if(!r.ok)throw new Error(j.message||`Permintaan gagal (${r.status}).`);
  return j;
