@@ -715,6 +715,7 @@ function go(id) {
   if (id.startsWith('attendance-')) syncAttendance().then(render).catch(err => toast(err.message));
   if (id === 'accounts') syncAccounts().then(render).catch(err => toast(err.message));
   if (id === 'offering-letters') syncOfferingLetters().then(render).catch(err => toast(err.message));
+  if (id === 'employee-offboarding') syncPaklarings().then(render).catch(err => toast(err.message));
   if (id === 'audit-log') {
     window.api('/api/audit-logs').then(rows => { state.auditLogs = rows; render(); }).catch(err => toast(err.message));
   }
@@ -2220,6 +2221,8 @@ function act(a) {
   if (cmd === 'offering-detail') return openOfferingLetter(x);
   if (cmd === 'offering-send') return sendOfferingLetter(x);
   if (cmd === 'offering-delete') return deleteOfferingLetter(x);
+  if (cmd === 'paklaring-send') return sendPaklaring(x);
+  if (cmd === 'paklaring-delete') return deletePaklaring(x);
   if (cmd === 'csv' || cmd === 'export') return exportCSV();
   if (cmd === 'print') return window.print();
   if (cmd === 'add-period') return addPayrollPeriod();
@@ -2419,6 +2422,34 @@ async function syncOfferingLetters() {
   if (!canManageEmployees()) return;
   const data = await window.api('/api/offering-letters');
   state.offeringLetters = data.offering_letters || [];
+}
+
+async function syncPaklarings() {
+  if (!canManageEmployees()) return;
+  const data = await window.api('/api/paklarings');
+  paklarings = data.paklarings || [];
+}
+
+async function sendPaklaring(id) {
+  const p = paklarings.find(x => String(x.id) === String(id));
+  if (!p) return;
+  if (!confirm('Kirim paklaring ' + p.number + ' ke portal /karir ' + (p.employee?.name || '') + ' (email ' + (p.employee?.email || '-') + ')?')) return;
+  try {
+    await window.api('/api/paklarings/' + id + '/send', { method: 'PUT' });
+    await syncPaklarings();
+    render();
+    toast('Paklaring dikirim ke /karir.');
+  } catch (err) { toast(err.message); }
+}
+
+async function deletePaklaring(id) {
+  if (!confirm('Hapus paklaring ini?')) return;
+  try {
+    await window.api('/api/paklarings/' + id, { method: 'DELETE' });
+    await syncPaklarings();
+    render();
+    toast('Paklaring dihapus.');
+  } catch (err) { toast(err.message); }
 }
 
 function offeringLetterForm() {
@@ -3095,6 +3126,7 @@ document.addEventListener('DOMContentLoaded', init);
 
 /* ------------------------------------- dokumen, kontrak, riwayat, on/offboarding (API) */
 let records = { documents: [], contracts: [], histories: [], processes: [] };
+let paklarings = [];
 
 async function syncRecords() {
   if (!canManageEmployees()) return;
@@ -3197,8 +3229,22 @@ LIST_BUILDERS['employee-history'] = () => ({
           addBtn(action, 'Unggah ' + docType)
         );
       };
-      result.extraPanels = documentPanel('Paklaring', 'document-paklaring')
-        + documentPanel('Offering Letter', 'document-offering');
+      result.extraPanels = documentPanel('Offering Letter', 'document-offering')
+        + (() => {
+          const rows = paklarings.map(p => [
+            `<b>${esc(p.employee?.name || '-')}</b><div class="muted">${esc(p.employee?.code || '')}</div>`,
+            esc(p.number),
+            day(p.issue_date),
+            esc(p.masa_kerja),
+            badge(p.status),
+            `<a class="link" href="${esc(p.document_url)}" target="_blank" rel="noopener">Lihat Surat</a> `
+              + (p.status === 'Draft' ? `<button class="link" data-action="paklaring-send:${p.id}">Kirim ke /karir</button> ` : '')
+              + `<button class="link" data-action="paklaring-delete:${p.id}">Hapus</button>`
+          ]);
+          return panel('Paklaring', 'Surat keterangan kerja; kirim manual ke portal /karir karyawan.',
+            table(['Karyawan', 'Nomor', 'Tanggal', 'Masa Kerja', 'Status', 'Aksi'], rows),
+            addBtn('paklaring', 'Buat Paklaring'));
+        })();
     }
     return result;
   };
@@ -3297,8 +3343,17 @@ function recordAct(kind, id) {
   }
   if (kind === 'history') {
     return recordForm('Tambah Riwayat', employee + field('Tanggal', input('date', 'date', 'required'))
-      + field('Jenis', selectHtml('type', options(['Penempatan', 'Promosi', 'Rotasi', 'Mutasi']))) + field('Catatan', input('note')),
+      + field('Jenis', selectHtml('type', options(['Penempatan', 'Promosi', 'Rotasi', 'Mutasi'])))
+      + field('Catatan (bebas)', `<textarea class="input" name="note" rows="2" maxlength="500" placeholder="Isi catatan apa saja"></textarea>`),
     '/api/histories', 'POST');
+  }
+  if (kind === 'paklaring') {
+    const today = new Date().toLocaleDateString('en-CA');
+    return recordForm('Buat Paklaring', employee
+      + field('Tanggal Surat', input('issue_date', 'date', 'value="' + today + '"'))
+      + field('Tanggal Akhir Kerja', input('end_date', 'date', 'value="' + today + '"'))
+      + field('Masa Kerja (kosongkan = otomatis dari tanggal bergabung s.d. tanggal akhir)', input('masa_kerja', 'text', 'placeholder="contoh: 1 September 2026 s.d. 1 Desember 2026"')),
+    '/api/paklarings', 'POST');
   }
   if (kind === 'onboarding' || kind === 'offboarding') {
     const exit = kind === 'offboarding';
