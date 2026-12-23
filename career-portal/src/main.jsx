@@ -10,7 +10,8 @@ const fields = [
   ['major','Jurusan','text'], ['cert','Sertifikasi','text'], ['exp','Pengalaman','textarea'],
 ];
 
-const slides = ['/hcm-image-2.jpg','/hcm-image-3.jpg','/hcm-image-4.jpg'];
+const asset = name => import.meta.env.BASE_URL + name;
+const slides = [asset('hcm-image-2.jpg'),asset('hcm-image-3.jpg'),asset('hcm-image-4.jpg')];
 function HomeIntro({onRegister}) {
   const [slide,setSlide] = useState(0);
   useEffect(() => {
@@ -36,7 +37,7 @@ function HomeIntro({onRegister}) {
           <li><i />Tim bersertifikasi seperti AK3 Listrik, K3 Listrik, dan TKBT2.</li>
           <li><i />Workshop fabrikasi dan alat uji sendiri untuk hasil kerja yang presisi.</li>
         </ul><a className="btn" href="#lowongan">Cari kesempatan berkarir</a>
-      </div><img src="/hcm-image-5.jpg" alt="Teknisi Teknologi Berjaya memeriksa transformator" />
+      </div><img src={asset('hcm-image-5.jpg')} alt="Teknisi Teknologi Berjaya memeriksa transformator" />
     </div></div></section>
   </>;
 }
@@ -103,7 +104,7 @@ function App() {
   return <>
     <header><div className="wrap header">
       <button className="brand" aria-label="Teknologi Berjaya" onClick={() => {setPage('jobs');setNotice('');window.scrollTo(0,0);}}>
-        <img className="logo" src="/hcm-image-1.png" alt="Teknologi Berjaya" /></button>
+        <img className="logo" src={asset('hcm-image-1.png')} alt="Teknologi Berjaya" /></button>
       <nav className="portal-nav"><a href="#lowongan" onClick={() => setPage('jobs')}>Lowongan Kerja</a></nav>
       <div className="auth">{token ? <>
         <button className="btn o s" onClick={() => {setPage('profile');setNotice('');}}>Profil</button>
@@ -141,7 +142,7 @@ function App() {
         <article className="card" key={a.id}><h3>{a.vacancy_title}</h3><p>{a.code} · {a.stage} · {a.status}</p></article>) : <p>Belum ada lamaran.</p>}</section>}
     </main></div>
     <footer><div className="wrap"><div className="cols">
-      <div><span className="lg"><img src="/hcm-image-1.png" alt="Teknologi Berjaya" /></span>
+      <div><span className="lg"><img src={asset('hcm-image-1.png')} alt="Teknologi Berjaya" /></span>
         <p>Portal karir resmi CV Teknologi Berjaya. Kami tidak memungut biaya apa pun dalam proses rekrutmen.</p></div>
       <div><h4>Karir</h4><a href="#lowongan" onClick={() => setPage('jobs')}>Lowongan Kerja</a></div>
       <div><h4>Informasi</h4><a href="https://www.tekber.co.id/" target="_blank" rel="noopener">tekber.co.id</a>
