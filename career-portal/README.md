@@ -17,6 +17,3 @@ Belum dilakukan build.
 ## Menjalankan source
 
 Gunakan Node.js 20.19+ atau 22.12+ dan pnpm. Jalankan pnpm install lalu pnpm dev. Buka /beranda.html pada alamat Vite. Akses API langsung memerlukan izin CORS dari HCM untuk origin lokal.
-## Developer
-
-Maintainer career portal — [@Ilhamard7](https://github.com/Ilhamard7).
