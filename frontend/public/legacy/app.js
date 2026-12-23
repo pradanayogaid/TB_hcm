@@ -2430,16 +2430,20 @@ async function syncPaklarings() {
   paklarings = data.paklarings || [];
 }
 
-async function sendPaklaring(id) {
+function sendPaklaring(id) {
   const p = paklarings.find(x => String(x.id) === String(id));
   if (!p) return;
-  if (!confirm('Kirim paklaring ' + p.number + ' ke portal /karir ' + (p.employee?.name || '') + ' (email ' + (p.employee?.email || '-') + ')?')) return;
-  try {
-    await window.api('/api/paklarings/' + id + '/send', { method: 'PUT' });
-    await syncPaklarings();
-    render();
-    toast('Paklaring dikirim ke /karir.');
-  } catch (err) { toast(err.message); }
+  formModal('Kirim Paklaring ke /karir',
+    `<div class="formgrid">
+      <label>Email akun /karir<div class="muted">Paklaring akan muncul di akun /karir dengan email ini.</div><input class="input" type="email" name="recipient_email" value="${esc(p.employee?.email || '')}" required></label>
+    </div>`,
+    'Kirim', async form => {
+      try {
+        await window.api('/api/paklarings/' + id + '/send', { method: 'PUT', body: form });
+        await syncPaklarings();
+        done('Paklaring dikirim ke /karir.');
+      } catch (err) { toast(err.message); }
+    });
 }
 
 async function deletePaklaring(id) {
@@ -3237,7 +3241,7 @@ LIST_BUILDERS['employee-history'] = () => ({
             day(p.issue_date),
             esc(p.masa_kerja),
             badge(p.status),
-            `<a class="link" href="${esc(p.document_url)}" target="_blank" rel="noopener">Lihat Surat</a> `
+            `<a class="link" href="${esc(p.document_url)}" target="_blank" rel="noopener">Lihat Paklaring</a> `
               + (p.status === 'Draft' ? `<button class="link" data-action="paklaring-send:${p.id}">Kirim ke /karir</button> ` : '')
               + `<button class="link" data-action="paklaring-delete:${p.id}">Hapus</button>`
           ]);
@@ -3271,7 +3275,7 @@ function recordAct(kind, id) {
   const field = (label, html) => `<label>${label}<br>${html}</label>`;
   const input = (name, type, extra) => `<input class="input" name="${name}" type="${type || 'text'}" ${extra || ''}>`;
   const options = list => list.map(v => [v, v]);
-  const employee = field('Karyawan', selectHtml('employee_id', state.employees.map(e => [e._id, e.id + ' - ' + e.name]), '', 'required'));
+  const employee = field('Karyawan', selectHtml('employee_id', state.employees.filter(e => e._id).map(e => [e._id, e.id + ' - ' + e.name]), '', 'required'));
 
   if (kind === 'document' || kind === 'document-paklaring' || kind === 'document-offering') {
     const fixedType = kind === 'document-paklaring' ? 'Paklaring'
