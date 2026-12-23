@@ -1627,7 +1627,7 @@ Object.assign(LIST_BUILDERS, {
   'applicants': () => ({
     title: 'Pelamar', sub: 'Data pelamar, tahapan seleksi, dan skor penilaian.',
     cols: ['ID', 'Nama Kandidat', 'Lowongan', 'Email', 'Melamar', 'Tahap', 'Skor', 'Status', 'Aksi'],
-    rows: state.applicants.map(a => [`<b>${esc(a.id)}</b>`, esc(a.name), esc((vac(a.vacancy) || {}).title || a.vacancy), esc(a.email), fmtDate(a.applied), badge(a.stage, 'purple'), a.score, badge(a.status), detailBtn('applicant', a.id)]),
+    rows: state.applicants.map(a => [`<b>${esc(a.id)}</b>`, `${a.photo_url ? `<img src="${esc(a.photo_url)}" alt="" style="width:22px;height:22px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:6px">` : ''}${esc(a.name)}`, esc((vac(a.vacancy) || {}).title || a.vacancy), esc(a.email), fmtDate(a.applied), badge(a.stage, 'purple'), a.score, badge(a.status), detailBtn('applicant', a.id)]),
     add: { kind: 'applicant', label: 'Tambah Pelamar' },
     stats: [{ label: 'Total', value: state.applicants.length, sub: 'pelamar' }, { label: 'Proses', value: state.applicants.filter(a => a.status === 'Proses').length, sub: 'kandidat' }, { label: 'Selesai', value: state.applicants.filter(a => a.status === 'Selesai').length, sub: 'kandidat' }],
     note: 'Pelamar dapat berasal dari input manual HRD atau portal publik simulasi.'
@@ -2053,10 +2053,23 @@ function openDetail(type, id) {
       ? `<div class="panel-title" style="margin:18px 0 8px">Keputusan Tahap Ini</div><div class="row-actions" style="flex-wrap:wrap"><button class="btn primary" data-action="stage:${a.id}:${nextStage}">Lolos ke ${nextStage}</button><button class="btn" data-action="stage:${a.id}:Ditolak">Tidak Lolos</button></div>`
       : '';
 
+    const docs = Array.isArray(a.documents) ? a.documents : [];
+    const pdocs = Array.isArray(a.profile_documents) ? a.profile_documents : [];
+    const docRow = d => `<div class="listrow" style="padding:6px 0"><div><strong>${esc(d.type)}</strong><small>${esc(d.name)} · ${Math.max(1, Math.round((d.size || 0) / 1024))} KB</small></div><div class="row-actions"><a class="btn mini" href="${esc(d.view_url)}" target="_blank" rel="noopener">Lihat</a><a class="btn mini" href="${esc(d.download_url)}">Unduh</a></div></div>`;
+    const docPanel = `<div class="panel-title" style="margin:18px 0 8px">Dokumen Pelamar</div>`
+      + (docs.length || pdocs.length
+        ? `${pdocs.length ? '<div class="muted" style="margin:4px 0">Dokumen profil</div><div style="display:grid;gap:6px">' + pdocs.map(docRow).join('') + '</div>' : ''}${docs.length ? '<div class="muted" style="margin:8px 0 4px">Dokumen lamaran</div><div style="display:grid;gap:6px">' + docs.map(docRow).join('') + '</div>' : ''}`
+        : '<div class="muted">Belum ada dokumen.</div>');
+
+    const photo = a.photo_url
+      ? `<div style="margin-bottom:12px"><img src="${esc(a.photo_url)}" alt="Foto pelamar" style="width:72px;height:72px;object-fit:cover;border-radius:50%;border:1px solid #e2e8f0"></div>`
+      : '';
+
     return modal('Pelamar — ' + esc(a.name),
-      `<div class="formgrid">${info('ID', esc(a.id))}${info('Lowongan', esc((vac(a.vacancy) || {}).title || a.vacancy))}${info('Email', esc(a.email))}${info('Telepon', esc(a.phone || '-'))}${info('Melamar', fmtDate(a.applied))}${info('Skor', a.score)}${info('Tahap', badge(a.stage, 'purple'))}${info('Status', badge(a.status))}</div>`
+      photo + `<div class="formgrid">${info('ID', esc(a.id))}${info('Lowongan', esc((vac(a.vacancy) || {}).title || a.vacancy))}${info('Email', esc(a.email))}${info('Telepon', esc(a.phone || '-'))}${info('Melamar', fmtDate(a.applied))}${info('Skor', a.score)}${info('Tahap', badge(a.stage, 'purple'))}${info('Status', badge(a.status))}</div>`
       + `<div class="panel-title" style="margin:18px 0 8px">Ubah Tahap Seleksi</div><div class="row-actions" style="flex-wrap:wrap">${['Screening', 'Interview', 'Offering', 'Diterima', 'Ditolak'].map(st => `<button class="btn mini ${st === a.stage ? 'primary' : ''}" data-action="stage:${a.id}:${st}">${st}</button>`).join('')}</div>`
-      + flow,
+      + flow
+      + docPanel,
       footer);
   }
   if (type === 'vacancy') {
