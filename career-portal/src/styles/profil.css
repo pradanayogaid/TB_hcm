@@ -1,0 +1,99 @@
+.pg {
+  display: grid;
+  grid-template-columns: 290px 1fr;
+  gap: 24px;
+  margin-top: 24px;
+  align-items: start;
+}
+
+.side {
+  position: sticky;
+  top: 96px;
+  text-align: center;
+}
+
+.side .av {
+  width: 72px;
+  height: 72px;
+  font-size: 26px;
+  margin: 0 auto 12px;
+}
+
+.side b {
+  display: block;
+  font-size: 17px;
+}
+
+.side small {
+  color: var(--mut);
+  word-break: break-all;
+}
+
+.prog {
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 99px;
+  margin: 16px 0 6px;
+  overflow: hidden;
+}
+
+.prog i {
+  display: block;
+  height: 100%;
+  background: var(--red);
+  border-radius: 99px;
+}
+
+.side .pc {
+  font-size: 13px;
+  color: var(--mut);
+  font-weight: 600;
+}
+
+.sn {
+  display: grid;
+  gap: 2px;
+  margin-top: 16px;
+  text-align: left;
+}
+
+.sn a {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.sn a:hover {
+  background: var(--soft);
+  color: var(--blue-d);
+}
+
+#profile-form {
+  display: grid;
+  gap: 12px;
+}
+
+#profile-form h3 {
+  margin: 12px 0 0;
+}
+
+#profile-form label, .auth-form label, #offering-form label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+
+#profile-form input, #profile-form select, #profile-form textarea,
+.auth-form input:not([type="checkbox"]), #offering-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font: inherit;
+}
+
+#profile-form .btn {
+  justify-self: start;
+}
