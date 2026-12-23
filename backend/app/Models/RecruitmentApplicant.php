@@ -33,4 +33,14 @@ class RecruitmentApplicant extends Model
     {
         return $this->hasMany(OfferingLetter::class, 'applicant_id');
     }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(ApplicantDocument::class, 'applicant_id');
+    }
+
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(ApplicantAccount::class, 'applicant_account_id');
+    }
 }
