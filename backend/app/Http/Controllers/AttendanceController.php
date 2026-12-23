@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Attendance;
+use App\Models\AttendancePayrollInput;
 use App\Models\AttendanceCorrection;
 use App\Models\Employee;
 use App\Models\Holiday;
@@ -37,6 +38,13 @@ class AttendanceController extends Controller
             'attendances' => $scope(Attendance::query())
                 ->whereBetween('date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
                 ->orderByDesc('date')->get(),
+            'daily_payroll_inputs' => AttendancePayrollInput::with('employee:id,code,name,manager_id')
+                ->whereBetween('date', [
+                    $start->copy()->subMonth()->day(26)->toDateString(),
+                    $start->copy()->addDays(24)->toDateString(),
+                ])
+                ->when(! $all, fn ($q) => $q->whereIn('employee_id', $ids))
+                ->orderBy('date')->get(),
             'corrections' => $scope(AttendanceCorrection::query())->latest('id')->limit(200)->get(),
             'shifts' => Shift::orderBy('id')->get(),
             'locations' => WorkLocation::orderBy('name')->get(),
@@ -44,6 +52,32 @@ class AttendanceController extends Controller
                 ->when(! in_array($user->role, ['admin', 'hrd'], true),
                     fn ($q) => $q->where('employee_id', $me?->id ?? 0))
                 ->latest('id')->limit(200)->get(),
+        ];
+    }
+
+    public function savePayrollInput(Request $request)
+    {
+        $data = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'date' => ['required', 'date'],
+            'spr' => ['required', 'integer', 'min:0'],
+            'lp' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $input = AttendancePayrollInput::updateOrCreate(
+            [
+                'employee_id' => $data['employee_id'],
+                'date' => $data['date'],
+            ],
+            [
+                'spr' => (int) $data['spr'],
+                'lp' => (int) $data['lp'],
+            ]
+        );
+
+        return [
+            'message' => 'Input SPR dan LP berhasil disimpan.',
+            'input' => $input->load('employee:id,code,name'),
         ];
     }
 

@@ -16,7 +16,7 @@ class EmployeeController extends Controller
     private const RELATIONS = ['position.department.division', 'manager:id,name'];
 
     // Kolom informasi tambahan dari DATA KARYAWAN.xlsx (tidak divalidasi seperti field inti).
-    private const PROFILE_FIELDS = ['company', 'ptkp', 'nik', 'birth_place', 'address', 'education', 'major', 'blood_type', 'disc_character', 'note'];
+    private const PROFILE_FIELDS = ['company', 'ptkp', 'nik', 'birth_place', 'address', 'education', 'major', 'blood_type', 'disc_character', 'note', 'coretax'];
 
     public function index(Request $request)
     {
@@ -40,6 +40,9 @@ class EmployeeController extends Controller
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        // Form Tambah Karyawan hanya mengisi kolom Excel; nilai lain pakai default aman.
+        $data['status'] ??= 'Aktif';
+        $data['base_salary'] ??= 0;
         $password = $request->validate([
             'password' => ['required', 'string', 'min:8'],
         ])['password'];
@@ -133,6 +136,7 @@ class EmployeeController extends Controller
                 'blood_type' => ['goldar', 'golongandarah'],
                 'disc_character' => ['karakterdisc', 'karakter', 'disc'],
                 'note' => ['keterangan', 'catatan'],
+                'coretax' => ['cekcoretax', 'coretax'],
             ], ['birth_date', 'join_date', 'contract_end']);
         } catch (\Throwable $e) {
             return response()->json([
@@ -321,7 +325,7 @@ class EmployeeController extends Controller
             $data['base_salary'] = 0; // data tanpa kolom gaji (mis. DATA KARYAWAN.xlsx)
         }
         $data['gender'] = $gender === '' ? null : $gender;
-        foreach (['phone', 'npwp', 'bpjs_number', 'bank_account', 'nik', 'ptkp', 'company'] as $stringField) {
+        foreach (['phone', 'npwp', 'bpjs_number', 'bank_account', 'nik', 'ptkp', 'company', 'coretax'] as $stringField) {
             if (isset($data[$stringField])) {
                 $data[$stringField] = (string) $data[$stringField];
             }
@@ -361,16 +365,32 @@ class EmployeeController extends Controller
             'birth_date' => ['nullable', 'date', 'before:today'],
             'join_date' => ['required', 'date'],
             'employment_type' => ['required', Rule::in(['Tetap', 'Kontrak', 'Magang'])],
-            'contract_end' => ['nullable', 'required_unless:employment_type,Tetap', 'date', 'after:join_date'],
-            'status' => ['required', Rule::in(['Aktif', 'Cuti Panjang', 'Nonaktif'])],
+            'contract_end' => ['nullable', 'date', 'after:join_date'],
+            'status' => ['sometimes', Rule::in(['Aktif', 'Cuti Panjang', 'Nonaktif'])],
             'work_location' => ['nullable', 'string', 'max:255'],
+            'payroll_scheme' => ['nullable', Rule::in(['Kontrak 1 Tahun', 'Kontrak 3 Bulan'])],
+            'payroll_category' => ['nullable', Rule::in(['KKB', 'TB'])],
+            'payroll_location' => ['nullable', Rule::in(['WS', 'LK'])],
+            'payroll_kkb_daily_rate' => ['nullable', 'numeric', 'min:0', 'max:9999999999', 'decimal:0,2'],
+            'payroll_tb_daily_rate' => ['nullable', 'numeric', 'min:0', 'max:9999999999', 'decimal:0,2'],
             'position_id' => ['required', 'integer', 'exists:positions,id'],
             'manager_id' => ['nullable', 'integer', 'exists:employees,id'],
-            'base_salary' => ['required', 'integer', 'min:0'],
+            'base_salary' => ['sometimes', 'integer', 'min:0'],
             'employer_contribution' => ['sometimes', 'integer', 'min:0'],
             'npwp' => ['nullable', 'string', 'max:50'],
             'bpjs_number' => ['nullable', 'string', 'max:50'],
             'bank_account' => ['nullable', 'string', 'max:100'],
+            'company' => ['nullable', 'string', 'max:100'],
+            'ptkp' => ['nullable', 'string', 'max:20'],
+            'nik' => ['nullable', 'string', 'max:50'],
+            'birth_place' => ['nullable', 'string', 'max:255'],
+            'address' => ['nullable', 'string', 'max:1000'],
+            'education' => ['nullable', 'string', 'max:100'],
+            'major' => ['nullable', 'string', 'max:100'],
+            'blood_type' => ['nullable', 'string', 'max:10'],
+            'disc_character' => ['nullable', 'string', 'max:100'],
+            'note' => ['nullable', 'string', 'max:1000'],
+            'coretax' => ['nullable', 'string', 'max:50'],
         ], [
             'email.unique' => 'Email sudah dipakai karyawan lain.',
             'contract_end.required_unless' => 'Tanggal akhir kontrak wajib untuk Kontrak/Magang.',

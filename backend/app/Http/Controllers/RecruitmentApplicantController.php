@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 class RecruitmentApplicantController extends Controller
 {
     private const STAGES = [
-        'Screening', 'Interview', 'Test Teknis',
+        'Screening', 'Interview',
         'Offering', 'Diterima', 'Ditolak',
     ];
 
@@ -348,6 +348,7 @@ class RecruitmentApplicantController extends Controller
             'stage' => $applicant->stage,
             'status' => $applicant->status,
             'applied' => $applicant->applied_at?->format('Y-m-d'),
+            'offering' => $applicant->offeringLetters()->latest('id')->first()?->toPublic(),
         ]);
     }
 

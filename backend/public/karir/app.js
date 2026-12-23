@@ -14,6 +14,7 @@
 
   let vacancies = [];
   let activeDepartment = 'Semua';
+  let lastTrackingToken = '';
   let searchText = '';
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -24,12 +25,29 @@
     "'": '&#39;'
   })[char]);
 
+  async function ensureCsrfToken() {
+    await fetch('/sanctum/csrf-cookie', {
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json' }
+    });
+    const cookie = document.cookie.split('; ').find(v => v.startsWith('XSRF-TOKEN='));
+    return cookie ? decodeURIComponent(cookie.substring('XSRF-TOKEN='.length)) : '';
+  }
+
   async function request(path, options = {}) {
+    const method = (options.method || 'GET').toUpperCase();
+    const headers = options.body
+      ? { 'Content-Type': 'application/json', 'Accept': 'application/json' }
+      : { 'Accept': 'application/json' };
+
+    if (options.body && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+      const token = await ensureCsrfToken();
+      if (token) headers['X-XSRF-TOKEN'] = token;
+    }
+
     const response = await fetch(API + path, {
-      method: options.method || 'GET',
-      headers: options.body
-        ? { 'Content-Type': 'application/json', 'Accept': 'application/json' }
-        : { 'Accept': 'application/json' },
+      method,
+      headers,
       body: options.body ? JSON.stringify(options.body) : undefined,
       credentials: 'same-origin'
     });
@@ -233,7 +251,7 @@
   });
 
   function renderTrackingResult(result) {
-    const stages = ['Screening', 'Interview', 'Test Teknis', 'Offering', 'Diterima'];
+    const stages = ['Screening', 'Interview', 'Offering', 'Diterima'];
     const currentStage = String(result.stage || '');
     const isRejected = currentStage === 'Ditolak';
     const currentIndex = stages.indexOf(currentStage);
@@ -242,6 +260,29 @@
       const done = isRejected ? false : currentIndex >= index;
       return `<li class="${done ? 'done' : ''}">${stage}</li>`;
     }).join('');
+
+    const offering = result.offering;
+    const offeringCard = offering ? `
+      <div class="status-card" id="offering-card">
+        <h3>Offering Letter ${escapeHtml(offering.number || '')}</h3>
+        <p>Posisi: <strong>${escapeHtml(offering.position_title || '')}</strong></p>
+        <p>Tanggal bergabung: <strong>${escapeHtml(formatDate(offering.join_date))}</strong></p>
+        <p>Gaji: <strong>Rp ${Number(offering.salary || 0).toLocaleString('id-ID')}</strong></p>
+        ${offering.allowance ? `<p>Tunjangan / fasilitas: <strong>${escapeHtml(offering.allowance)}</strong></p>` : ''}
+        ${offering.contract_type ? `<p>Kontrak: <strong>${escapeHtml(offering.contract_type)}</strong></p>` : ''}
+        ${offering.work_location ? `<p>Lokasi kerja: <strong>${escapeHtml(offering.work_location)}</strong></p>` : ''}
+        ${offering.work_time ? `<p>Waktu kerja: <strong>${escapeHtml(offering.work_time)}</strong></p>` : ''}
+        <p>Berlaku hingga: <strong>${escapeHtml(formatDate(offering.valid_until))}</strong></p>
+        <p>Status penawaran: <strong>${escapeHtml(offering.status)}</strong></p>
+        ${offering.rejection_reason ? `<p>Alasan penolakan: <em>${escapeHtml(offering.rejection_reason)}</em></p>` : ''}
+        ${offering.status === 'Terkirim' ? `
+          <label for="offering-reason">Alasan (wajib jika menolak)</label>
+          <textarea id="offering-reason" rows="2" placeholder="Tulis alasan bila menolak penawaran"></textarea>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <button type="button" class="btn btn-primary" data-offering="terima">Setuju &amp; Tanda Tangan Kontrak</button>
+            <button type="button" class="btn" data-offering="tolak">Tolak Penawaran</button>
+          </div>` : ''}
+      </div>` : '';
 
     trackingResult.innerHTML = `
       <div class="status-card">
@@ -255,8 +296,39 @@
           ? '<div class="status-rejected">Proses seleksi untuk lamaran ini telah selesai.</div>'
           : `<ol class="status-timeline">${timeline}</ol>`}
       </div>
+      ${offeringCard}
     `;
   }
+
+  trackingResult.addEventListener('click', async event => {
+    const button = event.target.closest('[data-offering]');
+    if (!button || !lastTrackingToken) return;
+
+    const decision = button.dataset.offering;
+    const reason = (document.getElementById('offering-reason')?.value || '').trim();
+
+    if (decision === 'tolak' && !reason) {
+      document.getElementById('offering-reason')?.focus();
+      return;
+    }
+
+    const question = decision === 'terima'
+      ? 'Setuju dengan penawaran dan tanda tangan kontrak?'
+      : 'Tolak penawaran ini?';
+    if (!window.confirm(question)) return;
+
+    button.disabled = true;
+    try {
+      const result = await request('/offering-response', {
+        method: 'POST',
+        body: { tracking_token: lastTrackingToken, decision, reason }
+      });
+      renderTrackingResult(result);
+    } catch (error) {
+      button.disabled = false;
+      window.alert(error.message);
+    }
+  });
 
   trackingForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -265,6 +337,7 @@
 
     const button = document.getElementById('track-button');
     const token = new FormData(trackingForm).get('tracking_token').trim();
+    lastTrackingToken = token;
 
     button.disabled = true;
     button.textContent = 'Memeriksa...';

@@ -338,7 +338,7 @@ const defaultData = {
   ],
   applicants: [
     { id: 'APL-2026-081', name: 'Rangga Aditya', vacancy: 'VAC-2026-011', email: 'rangga.aditya@example.invalid', phone: 'DEMO-PHONE', applied: '2026-12-02', stage: 'Interview', score: 82, status: 'Proses' },
-    { id: 'APL-2026-080', name: 'Nadia Safitri', vacancy: 'VAC-2026-011', email: 'nadia.safitri@example.invalid', phone: 'DEMO-PHONE', applied: '2026-12-01', stage: 'Test Teknis', score: 78, status: 'Proses' },
+    { id: 'APL-2026-080', name: 'Nadia Safitri', vacancy: 'VAC-2026-011', email: 'nadia.safitri@example.invalid', phone: 'DEMO-PHONE', applied: '2026-12-01', stage: 'Interview', score: 78, status: 'Proses' },
     { id: 'APL-2026-079', name: 'Bayu Kurniawan', vacancy: 'VAC-2026-010', email: 'bayu.kurniawan@example.invalid', phone: 'DEMO-PHONE', applied: '2026-11-28', stage: 'Screening', score: 70, status: 'Proses' },
     { id: 'APL-2026-078', name: 'Citra Dewi', vacancy: 'VAC-2026-010', email: 'citra.dewi@example.invalid', phone: 'DEMO-PHONE', applied: '2026-11-27', stage: 'Offering', score: 88, status: 'Proses' },
     { id: 'APL-2026-077', name: 'Dimas Prakoso', vacancy: 'VAC-2026-009', email: 'dimas.prakoso@example.invalid', phone: 'DEMO-PHONE', applied: '2026-11-10', stage: 'Diterima', score: 85, status: 'Selesai' },
@@ -442,6 +442,7 @@ const GROUPS = [
   ] },
   { id: 'employee', label: 'EMPLOYEE MANAGEMENT', icon: 'users', items: [
     ['employee-directory', 'Direktori Karyawan', 'users'],
+    ['offering-letters', 'Offering Letter', 'file'],
     ['employee-contracts', 'Kontrak Kerja', 'file'],
     ['employee-documents', 'Dokumen Karyawan', 'folder'],
     ['employee-history', 'Riwayat Kerja', 'history'],
@@ -761,6 +762,7 @@ function go(id) {
   if (id.startsWith('employee-')) syncRecords().then(render).catch(err => toast(err.message));
   if (id.startsWith('attendance-')) syncAttendance().then(render).catch(err => toast(err.message));
   if (id === 'accounts') syncAccounts().then(render).catch(err => toast(err.message));
+  if (id === 'offering-letters') syncOfferingLetters().then(render).catch(err => toast(err.message));
   if (id === 'audit-log') {
     window.api('/api/audit-logs').then(rows => { state.auditLogs = rows; render(); }).catch(err => toast(err.message));
   }
@@ -915,7 +917,7 @@ function dashRecruitment() {
       ${kpi('DITERIMA', NUM(hired), 'check', 'Selesai', 'kandidat lolos', 'green')}
     </div>`
     + `<div class="cards-row">
-      ${panel('Pipeline Rekrutmen', 'Jumlah kandidat per tahap.', `<div style="display:grid;gap:10px">${['Screening', 'Interview', 'Test Teknis', 'Offering', 'Diterima'].map(st => { const n = state.applicants.filter(a => a.stage === st).length; const pct = totalApp ? Math.round(n / totalApp * 100) : 0; return `<div><div class="listrow" style="padding:6px 0"><strong>${st}</strong><b>${n}</b></div><div class="progress"><i style="width:${pct}%"></i></div></div>`; }).join('')}</div>`)}
+      ${panel('Pipeline Rekrutmen', 'Jumlah kandidat per tahap.', `<div style="display:grid;gap:10px">${['Screening', 'Interview', 'Offering', 'Diterima'].map(st => { const n = state.applicants.filter(a => a.stage === st).length; const pct = totalApp ? Math.round(n / totalApp * 100) : 0; return `<div><div class="listrow" style="padding:6px 0"><strong>${st}</strong><b>${n}</b></div><div class="progress"><i style="width:${pct}%"></i></div></div>`; }).join('')}</div>`)}
       ${panel('Lowongan Aktif', 'Posisi yang sedang dibuka.', `<div style="display:grid;gap:12px">${open.map(v => `<div><div class="listrow" style="padding:6px 0"><div><strong>${esc(v.title)}</strong><small>${esc(v.dept)} · ${esc(v.location)}</small></div>${badge(v.status)}</div><div class="progress"><i style="width:${Math.min(100, Math.round(v.applicants / 30 * 100))}%"></i></div></div>`).join('') || '<div class="muted">Belum ada lowongan dibuka.</div>'}</div>`, `<button class="link" data-action="goto:job-vacancies">Kelola →</button>`)}
       ${panel('Pelamar Terbaru', 'Kandidat yang baru masuk.', state.applicants.slice(0, 5).map(a => `<div class="listrow"><span class="avatar-sm p${(a.id.charCodeAt(a.id.length - 1) % 6) + 1}">${initials(a.name)}</span><div style="flex:1"><strong>${esc(a.name)}</strong><small>${esc((vac(a.vacancy) || {}).title || '')} · ${a.stage}</small></div>${badge(a.status)}</div>`).join(''))}
     </div>`
@@ -1103,7 +1105,7 @@ function orgStructure() {
     + `<p class="footnote">Struktur ini adalah representasi sederhana. Pada implementasi produksi, hierarki mengikuti data jabatan dan aturan approval.</p>`;
 }
 function selectionPipeline() {
-  const stages = ['Screening', 'Interview', 'Test Teknis', 'Offering', 'Diterima', 'Ditolak'];
+  const stages = ['Screening', 'Interview', 'Offering', 'Diterima', 'Ditolak'];
   const panels = stages.map(st => {
     const list = state.applicants.filter(a => a.stage === st);
     return panel(st + ` <span class="badge gray">${list.length}</span>`, '',
@@ -1175,16 +1177,41 @@ async function showPayslip(itemId) {
     toast(err.message || 'Gagal memuat slip gaji.');
   }
 }
+// Tombol Slip Gaji di profil / portal karyawan mengirim KODE karyawan (bukan id item payroll).
+async function showEmployeePayslip(code, mine) {
+  try {
+    const privileged = ['admin', 'hrd', 'finance', 'manajemen'].includes(window.userRole);
+    let item = null;
+    if (privileged && !mine) {
+      const byPeriod = window.__payrollItemsByPeriod || {};
+      const findIn = list => (list || []).find(i => i.employee && i.employee.code === code);
+      item = findIn(byPeriod[payPeriod]);
+      if (!item) {
+        for (const p of (state.periods || [])) { item = findIn(byPeriod[p.period]); if (item) break; }
+      }
+      if (!item) throw new Error('Slip gaji karyawan ini belum tersedia. Hitung payroll periode terkait lebih dulu.');
+    } else {
+      if (!Array.isArray(window.__myPayslips) || !window.__myPayslips.length) {
+        try { window.__myPayslips = await loadMyPayslips(); } catch (_) { window.__myPayslips = []; }
+      }
+      const mySlips = window.__myPayslips || [];
+      item = mySlips.find(s => s.period && s.period.name === payPeriod) || mySlips[0] || null;
+      if (!item) throw new Error('Belum ada slip gaji yang sudah dibayar untuk akun Anda.');
+    }
+    return showPayslip(item.id);
+  } catch (err) {
+    toast(err.message || 'Gagal membuka slip gaji.');
+  }
+}
 async function loadMyPayslips() {
   return await window.api('/api/my-payslips');
 }
 function payslipPage() {
-  const data = window.__payrollLive ? (state.batches[payPeriod] || null) : null;
   const items = (window.__payrollItemsByPeriod && window.__payrollItemsByPeriod[payPeriod]) || [];
   const rows = items.map(item => {
     const e = item.employee || {};
     return [
-      esc(e.name || e.code || '—'),
+      `<b>${esc(e.name || '—')}</b> <span class="muted">${esc(e.code || '')}</span>`,
       esc(item.period?.name || payPeriod),
       moneyValue(item.gross),
       moneyValue(item.deduction),
@@ -1193,9 +1220,10 @@ function payslipPage() {
       `<button class="link" data-action="detail:payslip:${item.id}">Lihat Slip</button>`
     ];
   });
-  return header('Slip Gaji', 'Slip gaji berdasarkan data payroll server.', '<span class="muted">Data payroll server</span>')
-    + panel('Daftar Slip Gaji', 'Hanya data payroll yang tercatat di server.',
-      table(['Karyawan', 'Periode', 'Bruto', 'Potongan', 'Netto', 'Status Pembayaran', 'Aksi'], rows));
+  const periodSelect = `<label class="toolbar-right">${icon('calendar')}<select id="payslipPeriod" class="period">${options(state.periods.map(p => p.period), payPeriod)}</select></label>`;
+  return header('Slip Gaji', 'Slip gaji berdasarkan data payroll server.', periodSelect)
+    + panel('Daftar Slip Gaji', 'Pilih periode di kanan atas, lalu cari nama atau NIK karyawan.',
+      searchBar() + table(['Karyawan', 'Periode', 'Bruto', 'Potongan', 'Netto', 'Status Pembayaran', 'Aksi'], filterRows(rows)));
 }
 function recentAttendance(id) {
   const t = state.attendanceToday.find(a => a.emp === id) || { in: '08:00', out: '17:00', status: 'Hadir', location: 'Kantor Pusat' };
@@ -1238,7 +1266,7 @@ function essPortal() {
       ['calendar', 'Ajukan Cuti', 'add:leave'],
       ['timer', 'Ajukan Lembur', 'add:overtime'],
       ['clipboard', 'Isi Timesheet', 'add:timesheet'],
-      ['file', 'Unduh Slip Gaji', 'detail:payslip:' + e.id],
+      ['file', 'Unduh Slip Gaji', 'detail:payslip-me:' + e.id],
       ['megaphone', 'Pengumuman', 'goto:announcements'],
       ['user', 'Profil Saya', 'detail:employee:' + e.id]
     ].map(([ic, label, action]) => `<button class="quickbtn" data-action="${action}"><span class="square-icon">${icon(ic)}</span>${label}</button>`).join('')}</div>`)
@@ -1522,26 +1550,85 @@ Object.assign(LIST_BUILDERS, {
     cols: ['Komponen', 'Tipe', 'Besaran', 'Kena Pajak', 'Status'],
     rows: state.components.map(c => [`<b>${esc(c.name)}</b>`, badge(c.type, c.type === 'Earning' ? 'green' : 'red'), esc(c.amount), esc(c.taxable), badge(c.status)]),
     stats: [{ label: 'Pendapatan', value: state.components.filter(c => c.type === 'Earning').length, sub: 'komponen' }, { label: 'Potongan', value: state.components.filter(c => c.type === 'Deduction').length, sub: 'komponen' }],
+    actions: canManageEmployees() ? `<button class="btn primary" data-action="bpjs-settings">${icon('sliders')}Pengaturan BPJS</button>` : '',
     note: 'Komponen gaji bersifat konfigurasi simulasi. Pajak dan BPJS menggunakan nominal input demo; kebijakan resmi perlu validasi.'
   }),
   'salary-periods': () => ({
     title: 'Periode Penggajian', sub: 'Periode payroll, tanggal bayar, dan status proses.',
     cols: ['Periode', 'Tanggal Bayar', 'Jumlah Karyawan', 'Status'],
     rows: state.periods.map(p => [`<b>${esc(p.period)}</b>`, fmtDate(p.payDate), payrollTotals(p.period).count, badge(p.status)]),
-    actions: `<button class="btn primary" data-action="process-payroll">${icon('calculator')}Hitung Periode</button>`,
+    actions: `<button class="btn primary" data-action="process-payroll">${icon('calculator')}Hitung Periode</button> <button class="btn" data-action="add-period">${icon('calendar')}Tambah Periode</button>`,
     note: 'Status review, approval, posting mock, dan pembayaran per karyawan dicatat terpisah.'
   }),
-  'salary-calc': () => {
-    const pt = payrollTotals(payPeriod);
-    return {
-      title: 'Perhitungan Gaji', sub: 'Simulasi perhitungan gaji bruto, potongan, dan netto per karyawan.',
-      cols: ['Karyawan', 'Gaji Pokok', 'Tunjangan', 'Bruto', 'Potongan', 'Netto', 'Status', 'Aksi'],
-      rows: state.employees.map(e => { const p = payrollFor(e, payPeriod); return [avatarCell(e), FMT(p.base), FMT(p.allow), FMT(p.gross), FMT(p.deduction), `<b>${FMT(p.net)}</b>`, badge(p.status), detailBtn('payslip', e.id)]; }),
-      actions: `<button class="btn primary" data-action="process-payroll">${icon('calculator')}Proses Payroll</button>`,
-      stats: [{ label: 'Periode', value: payPeriod, sub: 'aktif' }, { label: 'Total Bruto', value: FMT(pt.gross), sub: 'simulasi' }, { label: 'Total Netto', value: FMT(pt.net), sub: pt.count + ' karyawan' }],
-      note: 'Nominal komponen demo, bukan formula pajak/BPJS resmi. Snapshot dikunci setelah review payroll.'
-    };
-  },
+'salary-calc': () => {
+  const items = (
+    window.__payrollLive &&
+    window.__payrollItemsByPeriod &&
+    window.__payrollItemsByPeriod[payPeriod]
+  ) || [];
+
+  const totalGross = items.reduce(
+    (sum, item) => sum + Number(item.gross || 0), 0
+  );
+
+  const totalDeduction = items.reduce(
+    (sum, item) => sum + Number(item.deduction || 0), 0
+  );
+
+  const totalNet = items.reduce(
+    (sum, item) => sum + Number(item.net || 0), 0
+  );
+
+  return {
+    title: 'Perhitungan Gaji',
+    sub: 'Perhitungan gaji berdasarkan hasil payroll server.',
+    cols: [
+      'Karyawan',
+      'Bruto',
+      'Potongan',
+      'Netto',
+      'Status',
+      'Aksi'
+    ],
+    rows: items.map(item => {
+      const employee = item.employee || {};
+
+      const employeeDisplay = {
+        id: employee.code || '—',
+        name: employee.name || 'Tanpa Nama',
+        position: employee.position?.title || '—'
+      };
+
+      return [
+        avatarCell(employeeDisplay),
+        FMT(Number(item.gross || 0)),
+        FMT(Number(item.deduction || 0)),
+        `<b>${FMT(Number(item.net || 0))}</b>`,
+        badge(item.payment_status || 'Belum Dibayar'),
+        detailBtn('payslip', item.id)
+      ];
+    }),
+    actions: `<button class="btn primary" data-action="process-payroll">${icon('calculator')}Proses Payroll</button>`,
+    stats: [
+      {
+        label: 'Total Bruto',
+        value: FMT(totalGross),
+        sub: 'data payroll server'
+      },
+      {
+        label: 'Total Potongan',
+        value: FMT(totalDeduction),
+        sub: 'data payroll server'
+      },
+      {
+        label: 'Total Netto',
+        value: FMT(totalNet),
+        sub: items.length + ' karyawan'
+      }
+    ],
+    note: 'Data bruto, potongan, dan netto diambil dari payroll server.'
+  };
+},
   'salary-adjustments': () => ({
     title: 'Penyesuaian Gaji', sub: 'Tunjangan, bonus, dan potongan tambahan pada periode berjalan.',
     cols: ['No. Penyesuaian', 'Karyawan', 'Komponen', 'Nominal', 'Alasan', 'Status', 'Aksi'],
@@ -1597,6 +1684,27 @@ Object.assign(LIST_BUILDERS, {
     add: { kind: 'applicant', label: 'Tambah Pelamar' },
     stats: [{ label: 'Total', value: state.applicants.length, sub: 'pelamar' }, { label: 'Proses', value: state.applicants.filter(a => a.status === 'Proses').length, sub: 'kandidat' }, { label: 'Selesai', value: state.applicants.filter(a => a.status === 'Selesai').length, sub: 'kandidat' }],
     note: 'Pelamar dapat berasal dari input manual HRD atau portal publik simulasi.'
+  }),
+  'offering-letters': () => ({
+    title: 'Offering Letter', sub: 'Penawaran kerja untuk pelamar yang lolos seleksi.',
+    cols: ['Nomor', 'Pelamar', 'Posisi', 'Tanggal Surat', 'Bergabung', 'Gaji', 'Status', 'Aksi'],
+    rows: (state.offeringLetters || []).map(o => [
+      `<b>${esc(o.number)}</b>`,
+      esc((o.applicant || {}).name || '-'),
+      esc(o.position_title),
+      fmtDate(o.letter_date),
+      fmtDate(o.join_date),
+      'Rp ' + Number(o.salary || 0).toLocaleString('id-ID'),
+      badge(o.status),
+      `<button class="link" data-action="offering-detail:${o.id}">Detail</button>` + (o.status === 'Draft' ? ` <button class="link" data-action="offering-send:${o.id}">Kirim</button>` : '')
+    ]),
+    add: { kind: 'offering', label: 'Buat Offering Letter' },
+    stats: [
+      { label: 'Total', value: (state.offeringLetters || []).length, sub: 'surat' },
+      { label: 'Terkirim', value: (state.offeringLetters || []).filter(o => o.status === 'Terkirim').length, sub: 'menunggu jawaban' },
+      { label: 'Disetujui', value: (state.offeringLetters || []).filter(o => o.status === 'Disetujui').length, sub: 'diterima' }
+    ],
+    note: 'Surat yang dikirim dapat dikonfirmasi setuju/tolak oleh pelamar pada portal karier.'
   }),
   'recruitment-history': () => ({
     title: 'Riwayat Rekrutmen', sub: 'Kandidat yang diterima, ditolak, dan sumber lamaran.',
@@ -1752,6 +1860,8 @@ function openForm(kind, prefill) {
   let title, body, label, handler;
   if (kind === 'employee') {
     return employeeForm();
+  } else if (kind === 'offering') {
+    return offeringLetterForm();
   } else if (kind === 'department') {
     return departmentForm();
   } else if (kind === 'position') {
@@ -1782,12 +1892,13 @@ function openForm(kind, prefill) {
     body = `<div class="formgrid">
       ${fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)}
       ${fld('Tanggal', txt('date', TODAY, 'date', 'required'))}
+      ${fld('Kategori Lembur', sel('overtime_type', ['KKB', 'TB', 'WAJIB_KKB', 'WAJIB_TB'], prefill.overtime_type || 'KKB'))}
       ${fld('Jumlah Jam', txt('hours', 2, 'number', 'min="1" max="12" required'))}
       ${fld('Alasan / Pekerjaan', `<textarea class="textarea" name="reason" required></textarea>`, true)}
     </div>`;
     handler = d => {
       const no = nextId('OT-2026-', state.overtimes, 'no');
-      state.overtimes.unshift({ no, emp: d.emp, date: d.date, hours: parseInt(d.hours, 10) || 0, reason: d.reason, status: 'Menunggu' });
+      state.overtimes.unshift({ no, emp: d.emp, date: d.date, hours: parseInt(d.hours, 10) || 0, overtime_type: d.overtime_type, reason: d.reason, status: 'Menunggu' });
       done('Pengajuan lembur ' + no + ' terkirim.');
     };
   } else if (kind === 'timesheet') {
@@ -1930,7 +2041,9 @@ function openDetail(type, id) {
     const o = ot(id); if (!o) return toast('Pengajuan tidak ditemukan.');
     return modal('Lembur ' + esc(o.no),
       `<div class="formgrid">${info('Karyawan', esc(emp(o.emp).name))}${info('Tanggal', fmtDate(o.date))}${info('Jumlah Jam', o.hours + ' jam')}${info('Status', badge(o.status))}${info('Alasan', esc(o.reason))}</div>`,
-      o.status === 'Menunggu' ? `<button class="btn" data-action="reject:overtime:${o.no}">Tolak</button><button class="btn primary" data-action="approve:overtime:${o.no}">Setujui</button>` : '');
+      o.status === 'Menunggu' && (!window.__tsLive || o.can_decide === true || o.canDecide === true)
+        ? `<button class="btn" data-action="reject:overtime:${o.no}">Tolak</button><button class="btn primary" data-action="approve:overtime:${o.no}">Setujui</button>`
+        : '');
   }
   if (type === 'timesheet') {
     const t = ts(id); if (!t) return toast('Timesheet tidak ditemukan.');
@@ -1943,6 +2056,9 @@ function openDetail(type, id) {
     return modal('Koreksi ' + esc(c.no),
       `<div class="formgrid">${info('Karyawan', esc(emp(c.emp).name))}${info('Tanggal', fmtDate(c.date))}${info('Jenis', esc(c.type))}${info('Status', badge(c.status))}${info('Alasan', esc(c.reason))}</div>`,
       c.status === 'Menunggu' ? `<button class="btn" data-action="reject:correction:${c.no}">Tolak</button><button class="btn primary" data-action="approve:correction:${c.no}">Setujui</button>` : '');
+  }
+  if (type === 'payslip-emp' || type === 'payslip-me') {
+    return showEmployeePayslip(id, type === 'payslip-me');
   }
   if (type === 'payslip') {
     return showPayslip(id);
@@ -1974,13 +2090,26 @@ function openDetail(type, id) {
         )
       : '';
 
-    const footer = waLink
-      ? `<a class="btn primary" href="${waLink}" target="_blank" rel="noopener noreferrer">Hubungi via WhatsApp</a>`
+    const emailLink = a.email
+      ? 'mailto:' + a.email + '?subject=' + encodeURIComponent('Seleksi Rekrutmen - ' + ((vac(a.vacancy) || {}).title || 'TekBer'))
+      : '';
+
+    const footer = [
+      waLink ? `<a class="btn primary" href="${waLink}" target="_blank" rel="noopener noreferrer">Hubungi via WhatsApp</a>` : '',
+      emailLink ? `<a class="btn" href="${esc(emailLink)}">Hubungi via Email</a>` : ''
+    ].join('');
+
+    const stageOrder = ['Screening', 'Interview', 'Offering', 'Diterima'];
+    const stageIdx = stageOrder.indexOf(a.stage);
+    const nextStage = stageIdx >= 0 ? stageOrder[stageIdx + 1] : undefined;
+    const flow = nextStage
+      ? `<div class="panel-title" style="margin:18px 0 8px">Keputusan Tahap Ini</div><div class="row-actions" style="flex-wrap:wrap"><button class="btn primary" data-action="stage:${a.id}:${nextStage}">Lolos ke ${nextStage}</button><button class="btn" data-action="stage:${a.id}:Ditolak">Tidak Lolos</button></div>`
       : '';
 
     return modal('Pelamar — ' + esc(a.name),
       `<div class="formgrid">${info('ID', esc(a.id))}${info('Lowongan', esc((vac(a.vacancy) || {}).title || a.vacancy))}${info('Email', esc(a.email))}${info('Telepon', esc(a.phone || '-'))}${info('Melamar', fmtDate(a.applied))}${info('Skor', a.score)}${info('Tahap', badge(a.stage, 'purple'))}${info('Status', badge(a.status))}</div>`
-      + `<div class="panel-title" style="margin:18px 0 8px">Ubah Tahap Seleksi</div><div class="row-actions" style="flex-wrap:wrap">${['Screening', 'Interview', 'Test Teknis', 'Offering', 'Diterima', 'Ditolak'].map(st => `<button class="btn mini ${st === a.stage ? 'primary' : ''}" data-action="stage:${a.id}:${st}">${st}</button>`).join('')}</div>`,
+      + `<div class="panel-title" style="margin:18px 0 8px">Ubah Tahap Seleksi</div><div class="row-actions" style="flex-wrap:wrap">${['Screening', 'Interview', 'Offering', 'Diterima', 'Ditolak'].map(st => `<button class="btn mini ${st === a.stage ? 'primary' : ''}" data-action="stage:${a.id}:${st}">${st}</button>`).join('')}</div>`
+      + flow,
       footer);
   }
   if (type === 'vacancy') {
@@ -2067,6 +2196,38 @@ function exportEmployeeExcel() {
   document.body.appendChild(link); link.click(); link.remove();
   URL.revokeObjectURL(link.href);
 }
+let sharingDoc = false;
+async function shareDocument(id) {
+  if (sharingDoc) return;
+  const d = (records.documents || []).find(x => String(x.id) === String(id));
+  sharingDoc = true;
+  try {
+    const res = await fetch('/api/documents/' + id + '/download', { credentials: 'include' });
+    if (!res.ok) throw new Error('Gagal mengambil dokumen.');
+    const blob = await res.blob();
+    const cd = res.headers.get('Content-Disposition') || '';
+    const match = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+    const filename = match ? decodeURIComponent(match[1]) : ((d && d.type) || 'dokumen');
+    const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'Dokumen ' + ((d && d.type) || ''), text: 'Dokumen karyawan' });
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
+    }
+    const digits = String((d && d.employee && d.employee.phone) || '').replace(/\D/g, '');
+    const wa = digits.startsWith('0') ? '62' + digits.slice(1) : digits.startsWith('62') ? digits : digits.startsWith('8') ? '62' + digits : '';
+    const shareText = d ? 'Dokumen ' + d.type + (d.number ? ' (' + d.number + ')' : '') + (d.employee ? ' - ' + d.employee.name : '') + (d.share_url ? ': ' + d.share_url : '') : '';
+    window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(shareText), '_blank', 'noopener');
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    toast((err && err.message) || 'Gagal membagikan dokumen.');
+  } finally {
+    sharingDoc = false;
+  }
+}
 function act(a) {
   if (!a) return;
   const p = a.split(':');
@@ -2093,6 +2254,7 @@ function act(a) {
   }
   if (cmd === 'detail') return openDetail(x, y);
   if (cmd === 'edit-employee') return employeeForm(x);
+  if (cmd === 'bpjs-settings') return bpjsSettings();
   if (cmd === 'edit-department') return departmentForm(x);
   if (cmd === 'edit-position') return positionForm(x);
   if (cmd === 'edit-jobdesc') return jobdescForm(x);
@@ -2105,6 +2267,10 @@ function act(a) {
   if (cmd === 'approve') return decide(x, y, 'Disetujui');
   if (cmd === 'reject') return decide(x, y, 'Ditolak');
   if (cmd === 'stage') return setStage(x, y);
+  if (cmd === 'share-doc') return shareDocument(x);
+  if (cmd === 'offering-detail') return openOfferingLetter(x);
+  if (cmd === 'offering-send') return sendOfferingLetter(x);
+  if (cmd === 'offering-delete') return deleteOfferingLetter(x);
   if (cmd === 'csv' || cmd === 'export') return exportCSV();
   if (cmd === 'directory-filter') {
     employeeFilterDraft = employeeDirectoryType;
@@ -2126,6 +2292,7 @@ function act(a) {
   if (cmd === 'directory-export-excel') { employeeDownloadOpen = false; return exportEmployeeExcel(); }
   if (cmd === 'directory-export-pdf') { employeeDownloadOpen = false; window.print(); return; }
   if (cmd === 'print') return window.print();
+  if (cmd === 'add-period') return addPayrollPeriod();
   if (cmd === 'process-payroll') return processPayroll();
   if (cmd === 'payroll-confirm') return createBatch();
   if (cmd === 'check-status') return checkStatus();
@@ -2240,8 +2407,8 @@ function employeeDetailPage() {
     ? info('Gaji Pokok', FMT(d.base)) + info('Bank', show(employeeDetailRow.bank_account)) + info('NPWP', show(employeeDetailRow.npwp)) + info('No. BPJS', show(employeeDetailRow.bpjs_number))
     : '';
   const actions = back
-    + (canManageEmployees() ? `<button class="btn" data-action="edit-employee:${esc(d.id)}">${icon('edit')}Ubah</button>` : '')
-    + `<button class="btn" data-action="add:leave:${esc(d.id)}">${icon('calendar')}Ajukan Cuti</button><button class="btn primary" data-action="detail:payslip:${esc(d.id)}">${icon('file')}Slip Gaji</button>`;
+    + (canManageEmployees() ? `<button class="btn" data-action="edit-employee:${esc(d.id)}">${icon('edit')}Lengkapi Data</button>` : '')
+    + `<button class="btn" data-action="add:leave:${esc(d.id)}">${icon('calendar')}Ajukan Cuti</button><button class="btn primary" data-action="detail:payslip-emp:${esc(d.id)}">${icon('file')}Slip Gaji</button>`;
   return header('Profil — ' + esc(d.name), esc(d.id) + ' · ' + esc(d.dept) + ' · ' + esc(d.position), actions)
     + panel('Informasi Karyawan', 'Profil, kontrak, dan data pribadi.', `<div class="formgrid">
       ${info('NO INDUK', esc(d.id))}${info('Status', badge(d.status))}
@@ -2252,6 +2419,7 @@ function employeeDetailPage() {
       ${info('Tipe Kontrak', badge(d.type))}${info('Bergabung', fmtDate(d.join))}
       ${info('Kontrak Berakhir', d.contractEnd === '-' ? 'Permanen' : fmtDate(d.contractEnd))}
       ${info('Company', show(employeeDetailRow.company))}${info('PTKP', show(employeeDetailRow.ptkp))}
+      ${info('CEK CORETAX', show(employeeDetailRow.coretax))}
       ${info('NIK', show(employeeDetailRow.nik))}${info('Tempat Lahir', show(employeeDetailRow.birth_place))}
       ${info('Pendidikan', show(employeeDetailRow.education))}${info('Jurusan', show(employeeDetailRow.major))}
       ${info('Golongan Darah', show(employeeDetailRow.blood_type))}
@@ -2313,6 +2481,132 @@ function openImportModal(cfg) {
 }
 window.__openImportModal = openImportModal;
 
+/* ------------------------------------------------------- offering letter (API) */
+async function syncOfferingLetters() {
+  if (!canManageEmployees()) return;
+  const data = await window.api('/api/offering-letters');
+  state.offeringLetters = data.offering_letters || [];
+}
+
+function offeringLetterForm() {
+  if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa membuat offering letter.');
+  const candidates = (state.applicants || []).filter(a => a.serverId && a.stage === 'Offering');
+  if (!candidates.length) return toast('Belum ada pelamar di tahap Offering. Set tahap pelamar ke Offering dulu di menu Pelamar.');
+
+  const today = new Date().toLocaleDateString('en-CA');
+  const parseDmy = v => {
+    v = String(v || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    const m = v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+    if (!m) return null;
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    const d = new Date(y, Number(m[2]) - 1, Number(m[1]));
+    if (d.getFullYear() !== y || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[1])) return null;
+    return y + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0');
+  };
+  const opts = candidates.map(a => `<option value="${a.serverId}">${esc(a.name)} — ${esc((vac(a.vacancy) || {}).title || a.vacancy)} (${esc(a.stage || '')})</option>`).join('');
+
+  const body = `<div class="formgrid">
+    ${fld('Pelamar', `<select class="select" name="applicant_id" id="offeringApplicant" required>${opts}</select>`)}
+    ${fld('Tanggal Bergabung', txt('join_date', today, 'date', 'id="offeringJoinDate" required'))}
+    ${fld('Gaji (Rp)', txt('salary', '', 'text', 'inputmode="numeric" autocomplete="off" placeholder="8.500.000" required'))}
+    ${fld('PKWT', `<select class="select" name="contract_type">${['3 Bulan', '6 Bulan', '1 Tahun', '2 Tahun'].map(v => `<option value="${v}">${v}</option>`).join('')}</select>`)}
+    ${fld('Lokasi Kerja', `<select class="select" name="work_location"><option value="WFA (Work From Anywhere)">WFA (Work From Anywhere)</option></select>`)}
+    ${fld('Waktu Kerja', `<select class="select" name="work_time">${['Half Time', 'Full Time', 'Freelance'].map(v => `<option value="${v}">${v}</option>`).join('')}</select>`)}
+  </div><p class="muted">Nomor surat, posisi (dari lowongan), tunjangan, tanggal surat, dan masa berlaku digenerate otomatis. Gaji diisi manual. Pelamar melihat surat ini di portal karier dan bisa setuju/tolak.</p>`;
+
+  let saving = false;
+  formModal('Buat Offering Letter', body, 'Simpan Offering Letter', async form => {
+    if (saving) return;
+    saving = true;
+    const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v]));
+    data.applicant_id = Number(data.applicant_id);
+    data.salary = Number(String(data.salary || '').replace(/\D/g, '') || 0);
+    data.join_date = parseDmy(data.join_date);
+    if (!data.join_date) { saving = false; return toast('Format Tanggal Bergabung: dd/mm/yy.'); }
+    try {
+      const letter = await window.api('/api/offering-letters', { method: 'POST', body: data });
+      closeModal();
+      await syncOfferingLetters();
+      render();
+      toast('Offering letter ' + (letter.number || '') + ' dibuat (Draft). Kirim dari halaman Offering Letter.');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      saving = false;
+    }
+  });
+
+
+  const salaryInput = $('input[name="salary"]');
+  if (salaryInput) {
+    salaryInput.addEventListener('input', () => {
+      const digits = salaryInput.value.replace(/\D/g, '');
+      salaryInput.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+    });
+  }
+
+}
+
+function openOfferingLetter(id) {
+  const o = (state.offeringLetters || []).find(x => String(x.id) === String(id));
+  if (!o) return toast('Offering letter tidak ditemukan.');
+  const a = o.applicant || {};
+  const digits = String(a.phone || '').replace(/\D/g, '');
+  const waPhone = digits.startsWith('0') ? '62' + digits.slice(1) : digits.startsWith('62') ? digits : digits.startsWith('8') ? '62' + digits : '';
+  const waLink = /^62[1-9][0-9]{7,12}$/.test(waPhone)
+    ? 'https://wa.me/' + waPhone + '?text=' + encodeURIComponent('Halo ' + a.name + ', ada offering letter untuk posisi ' + o.position_title + '. Silakan cek portal karier.')
+    : '';
+  const actions = [
+    `<a class="btn" href="${esc(o.document_url)}" target="_blank" rel="noopener">Lihat Surat</a>`,
+    o.has_signature ? `<a class="btn" href="${esc(o.document_url)}?signed=0" target="_blank" rel="noopener">Surat Sebelum TTD</a>` : '',
+    o.status === 'Draft' ? `<button class="btn primary" data-action="offering-send:${o.id}">Kirim ke Pelamar</button>` : '',
+    o.status === 'Draft' ? `<button class="btn" data-action="offering-delete:${o.id}">Hapus</button>` : '',
+    waLink ? `<a class="btn" href="${waLink}" target="_blank" rel="noopener noreferrer">WhatsApp Pelamar</a>` : '',
+    a.email ? `<a class="btn" href="mailto:${esc(a.email)}">Email Pelamar</a>` : ''
+  ].join('');
+  modal('Offering Letter — ' + esc(o.number), `<div class="formgrid">
+    ${info('Pelamar', esc(a.name || '-'))}
+    ${info('Lowongan', esc(o.vacancy_title || '-'))}
+    ${info('Posisi', esc(o.position_title))}
+    ${info('Tanggal Surat', fmtDate(o.letter_date))}
+    ${info('Bergabung', fmtDate(o.join_date))}
+    ${info('Gaji', 'Rp ' + Number(o.salary || 0).toLocaleString('id-ID'))}
+    ${info('Tunjangan', esc(o.allowance || '-'))}
+    ${info('Kontrak', esc(o.contract_type || '-'))}
+    ${info('Lokasi', esc(o.work_location || '-'))}
+    ${info('Waktu Kerja', esc(o.work_time || '-'))}
+    ${info('Berlaku Hingga', fmtDate(o.valid_until))}
+    ${info('Status', badge(o.status))}
+    ${o.rejection_reason ? info('Alasan Ditolak', esc(o.rejection_reason)) : ''}
+    ${o.responded_at ? info('Direspons', fmtDateTime(o.responded_at)) : ''}
+  </div>`, actions);
+}
+
+async function sendOfferingLetter(id) {
+  const letter = (state.offeringLetters || []).find(o => String(o.id) === String(id));
+  const name = letter?.applicant?.name || 'pelamar';
+  const email = letter?.applicant?.email || '';
+  if (!confirm('Kirim offering letter ini ke ' + name + (email ? ' (' + email + ')' : '') + '? Pelamar bisa setuju atau menolak di portal karier.')) return;
+  try {
+    await window.api('/api/offering-letters/' + id + '/send', { method: 'POST' });
+    closeModal();
+    await syncOfferingLetters();
+    render();
+    toast('Offering letter dikirim. Pelamar bisa konfirmasi di portal karier.');
+  } catch (err) { toast(err.message); }
+}
+
+async function deleteOfferingLetter(id) {
+  try {
+    await window.api('/api/offering-letters/' + id, { method: 'DELETE' });
+    closeModal();
+    await syncOfferingLetters();
+    render();
+    toast('Offering letter dihapus.');
+  } catch (err) { toast(err.message); }
+}
+
 async function employeeForm(code) {
   if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa mengubah data karyawan.');
   const old = code && state.employees.find(x => x.id === code);
@@ -2328,6 +2622,17 @@ async function employeeForm(code) {
   const pick = (name, list, selected, attrs) => `<select class="select" name="${name}" ${attrs || ''}>${opts(list, selected)}</select>`;
   const same = arr => arr.map(v => [v, v]);
   const today = new Date().toLocaleDateString('en-CA');
+  const randomPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+    const bytes = new Uint32Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, n => chars[n % chars.length]).join('');
+  };
+  // BANK + NO REKENING disimpan gabung di satu kolom bank_account.
+  const bankSource = String(r.bank_account || '').trim();
+  const bankParts = bankSource.split(/\s+/);
+  const bankName = r.bank_name ?? (bankParts.length > 1 ? bankParts[0] : '');
+  const bankNumber = r.bank_account_number ?? (bankParts.length > 1 ? bankParts.slice(1).join('') : bankSource);
 
   const pelamarOpts = (state.applicants || []).length
     ? `<option value="">— Pilih pelamar —</option>` + state.applicants.map((a, i) => `<option value="${i}">${esc(a.name)} — ${esc(a.vacancy_title || a.vacancy || '')} (${esc(a.stage || '')})</option>`).join('')
@@ -2389,6 +2694,19 @@ async function employeeForm(code) {
     saving = true;
     const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v]));
     delete data.import_file;
+    // BANK dan NO REKENING di form, digabung ke kolom bank_account.
+    const bankNameValue = String(data.bank_name || '').trim();
+    const bankNumberValue = String(data.bank_account || '').trim();
+    data.bank_account = [bankNameValue, bankNumberValue].filter(Boolean).join(' ') || null;
+    delete data.bank_name;
+    if (!old) {
+      // Tambah Karyawan hanya mengisi kolom tabel Excel; field lain pakai nilai aman.
+      // Akun login dibuat otomatis, password ditampilkan sekali di modal berhasil.
+      data.password = randomPassword();
+      data.status = 'Aktif';
+      data.base_salary = 0;
+      if (data.employment_type === 'Tetap') data.contract_end = null;
+    }
     try {
       const result = await window.api(old ? '/api/employees/' + old._id : '/api/employees', { method: old ? 'PUT' : 'POST', body: data });
       if (!old) {
@@ -2458,6 +2776,103 @@ async function employeeForm(code) {
       if (filename && importFile.files?.[0]) filename.textContent = importFile.files[0].name;
     });
   }
+}
+
+/* --------------------------------------------------------------- pengaturan BPJS Ketenagakerjaan (admin/HRD) */
+async function bpjsSettings() {
+  if (!canManageEmployees()) return toast('Hanya admin/HRD yang bisa mengubah pengaturan BPJS.');
+  let data;
+  try { data = await window.api('/api/payroll-settings'); } catch (err) { return toast(err.message); }
+
+  const required = ['jp_wage_cap', 'jkk_rate', 'jkm_rate'];
+  const missing = data.settings.filter(r => required.includes(r.key) && (r.value === null || r.value === ''));
+  const settingRows = data.settings.map(r => `<tr>
+      <td>${esc(r.label)}</td>
+      <td><input class="input" data-bpjs-key="${esc(r.key)}" type="number" min="0" step="any" value="${r.value === null ? '' : esc(String(Number(r.value)))}" placeholder="Belum diisi"></td>
+    </tr>`).join('');
+  const memberRows = data.members.map(m => `<tr>
+      <td><input type="checkbox" data-bpjs-member="${esc(String(m.id))}" data-initial="${m.bpjs_tk_member ? '1' : '0'}" ${m.bpjs_tk_member ? 'checked' : ''} ${m.eligible ? '' : 'disabled'}></td>
+      <td>${esc(m.code)}</td><td>${esc(m.name)}</td><td>${esc(m.position || '—')}</td><td>${esc(m.employment_type)}</td>
+    </tr>`).join('');
+
+  const body = (missing.length
+      ? `<div class="notice warning">Belum diatur: ${missing.map(r => esc(r.label)).join(', ')}. Iuran yang belum diatur tidak dihitung pada payroll.</div>`
+      : '')
+    + `<div class="panel-title" style="margin:12px 0 8px">Tarif dan batas (diisi admin)</div>`
+    + `<table class="data-table"><thead><tr><th>Pengaturan</th><th>Nilai</th></tr></thead><tbody>${settingRows}</tbody></table>`
+    + `<div class="panel-title" style="margin:18px 0 8px">Peserta BPJS Ketenagakerjaan (hanya karyawan Tetap)</div>`
+    + `<div style="max-height:260px;overflow:auto"><table class="data-table"><thead><tr><th>Ikut</th><th>NIK/Kode</th><th>Nama</th><th>Jabatan</th><th>Tipe</th></tr></thead><tbody>${memberRows}</tbody></table></div>`
+    + `<p class="muted">Kosongkan kolom nilai bila belum ada informasi. BPJS Kesehatan ditunda dan belum dihitung.</p>`;
+
+  modal('Pengaturan BPJS Ketenagakerjaan', body,
+    '<button class="btn" data-mclose>Batal</button> <button class="btn primary" id="bpjsSaveBtn">Simpan</button>');
+
+  let saving = false;
+  document.getElementById('bpjsSaveBtn').addEventListener('click', async () => {
+    if (saving) return;
+    saving = true;
+    try {
+      const settings = {};
+      document.querySelectorAll('[data-bpjs-key]').forEach(i => {
+        settings[i.getAttribute('data-bpjs-key')] = i.value === '' ? null : Number(i.value);
+      });
+      const changes = [];
+      document.querySelectorAll('[data-bpjs-member]').forEach(c => {
+        const now = c.checked ? '1' : '0';
+        if (!c.disabled && now !== c.getAttribute('data-initial')) {
+          changes.push({ id: c.getAttribute('data-bpjs-member'), value: c.checked });
+        }
+      });
+      await window.api('/api/payroll-settings', { method: 'PUT', body: { settings } });
+      for (const ch of changes) {
+        await window.api('/api/employees/' + ch.id + '/bpjs-membership', { method: 'PUT', body: { bpjs_tk_member: ch.value } });
+      }
+      const closer = document.querySelector('[data-mclose]');
+      if (closer) closer.click();
+      toast('Pengaturan BPJS tersimpan (' + changes.length + ' perubahan peserta).');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      saving = false;
+    }
+  });
+}
+
+/* --------------------------------------------------------------- periode payroll (tambah) */
+function addPayrollPeriod() {
+  const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const nxt = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+  const m0 = nxt.getMonth() + 1, y0 = nxt.getFullYear();
+  const lastDay = (y, m) => new Date(y, m, 0).getDate();
+  const payDate = (y, m) => y + '-' + String(m).padStart(2, '0') + '-' + '26';
+  const monthSel = '<select name="month" id="periodMonth">' + MONTHS.map((n, i) => '<option value="' + (i + 1) + '"' + (i + 1 === m0 ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
+  const yearSel = '<select name="year" id="periodYear">' + [y0 - 1, y0, y0 + 1, y0 + 2].map(y => '<option value="' + y + '"' + (y === y0 ? ' selected' : '') + '>' + y + '</option>').join('') + '</select>';
+  const body = `<div class="formgrid">
+    ${fld('Bulan', monthSel)}
+    ${fld('Tahun', yearSel)}
+    ${fld('Tanggal Bayar', txt('pay_date', payDate(y0, m0), 'date', 'required'))}
+  </div><p class="muted">Periode baru berstatus Draft. Tanggal bayar default tanggal 26 (penyerahan gaji) dan boleh diubah.</p>`;
+
+  let saving = false;
+  formModal('Tambah Periode Payroll', body, 'Simpan Periode', async form => {
+    if (saving) return;
+    saving = true;
+    try {
+      await window.api('/api/payroll-periods', {
+        method: 'POST',
+        body: { year: Number(form.year), month: Number(form.month), pay_date: form.pay_date }
+      });
+      location.reload();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      saving = false;
+    }
+  });
+
+  const sync = () => { $('input[name="pay_date"]').value = payDate(Number($('#periodYear').value), Number($('#periodMonth').value)); };
+  $('#periodMonth').addEventListener('change', sync);
+  $('#periodYear').addEventListener('change', sync);
 }
 
 /* --------------------------------------------------------------- organisasi (API) */
@@ -2818,20 +3233,24 @@ function contractRemaining(endDate) {
 
 LIST_BUILDERS['employee-documents'] = () => ({
   title: 'Dokumen Karyawan', sub: 'Dokumen karyawan dan status verifikasi.',
-  cols: ['Karyawan', 'Dokumen', 'Nomor', 'Diunggah', 'Status', 'Aksi'],
-  rows: records.documents.map(d => [who(d), esc(d.type), esc(d.number || '—'), day(d.created_at), badge(d.status),
-    `<a class="link" href="/api/documents/${d.id}/download">Unduh</a> ${recBtn('status:' + d.id, 'Status')} ${recBtn('delete:' + d.id, 'Hapus')}`]),
+  cols: ['Karyawan', 'Dokumen', 'Nomor', 'Diunggah', 'Aksi'],
+  rows: records.documents.map(d => [who(d), esc(d.type), esc(d.number || '—'), day(d.created_at),
+    `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <a class="btn small" href="/api/documents/${d.id}/view" target="_blank" rel="noopener" title="Lihat dokumen">${icon('eye')}Lihat</a>
+      <a class="btn small" href="/api/documents/${d.id}/download" title="Unduh dokumen">${icon('download')}Unduh</a>
+      <button class="btn small" data-action="share-doc:${d.id}" title="Kirim dokumen lewat WhatsApp">${icon('phone')}Bagikan WA</button>
+      <button class="btn small" data-action="rec-delete:${d.id}" title="Hapus dokumen">Hapus</button>
+    </div>`]),
   actions: addBtn('document', 'Unggah Dokumen'),
   note: 'File PDF/JPG/PNG maksimal 2 MB, hanya untuk admin dan HRD.'
 });
 LIST_BUILDERS['employee-contracts'] = () => ({
   title: 'Kontrak Kerja', sub: 'Riwayat kontrak dan sisa masa berlaku setiap karyawan.',
-  cols: ['Karyawan', 'Nomor', 'Tipe', 'Mulai', 'Berakhir', 'Sisa Masa Kontrak'],
+  cols: ['Karyawan', 'Tipe', 'Mulai', 'Berakhir', 'Sisa Masa Kontrak'],
   rows: records.contracts.map(c => {
     const remaining = contractRemaining(c.end_date);
     return [
       who(c),
-      esc(c.number),
       badge(c.employment_type),
       day(c.start_date),
       day(c.end_date),
@@ -2909,13 +3328,58 @@ function recordAct(kind, id) {
   if (kind === 'document' || kind === 'document-paklaring' || kind === 'document-offering') {
     const fixedType = kind === 'document-paklaring' ? 'Paklaring'
       : kind === 'document-offering' ? 'Offering Letter' : '';
+    const DEFAULT_DOC_TYPES = ['KTP', 'KARTU KELUARGA', 'NPWP', 'BPJS KETENAGAKERJAAN', 'BPJS KESEHATAN'];
+    const readCustomTypes = () => { try { return JSON.parse(localStorage.getItem('hcm_doc_types') || '[]'); } catch (e) { return []; } };
+    const saveCustomTypes = list => { try { localStorage.setItem('hcm_doc_types', JSON.stringify(list)); } catch (e) { /* storage diblokir: abaikan */ } };
+    const allDocTypes = () => [...DEFAULT_DOC_TYPES, ...readCustomTypes().filter(t => !DEFAULT_DOC_TYPES.includes(t))];
+    const docTypeOptions = () => [...allDocTypes().map(t => [t, t]), ['__new', 'EDIT TAMBAH MENU BARU'], ['__del', 'HAPUS JENIS DOKUMEN']];
+    let typedNewType = false;
+
     const typeField = fixedType
       ? `<input type="hidden" name="type" value="${fixedType}">${field('Jenis Dokumen', `<b>${fixedType}</b>`)}`
-      : field('Jenis Dokumen', input('type', 'text', 'required'));
-    return recordForm('Unggah Dokumen' + (fixedType ? ' ' + fixedType : ''),
-      employee + typeField + field('Nomor', input('number'))
+      : field('Jenis Dokumen', `<div id="docTypeWrap">${selectHtml('type', docTypeOptions(), '', 'required id="docTypeSelect"')}</div>`);
+
+    const result = recordForm('Unggah Dokumen' + (fixedType ? ' ' + fixedType : ''),
+      employee + typeField
         + field('File', input('file', 'file', 'required accept=".pdf,.jpg,.jpeg,.png"')),
-      '/api/documents', 'POST', () => new FormData($('#appForm')));
+      '/api/documents', 'POST', () => {
+        const fd = new FormData($('#appForm'));
+        const type = String(fd.get('type') || '').trim().toUpperCase();
+        if (!type || type.startsWith('__')) throw new Error('Pilih jenis dokumen atau ketik jenis baru.');
+        if (typedNewType && allDocTypes().includes(type)) throw new Error('Jenis dokumen "' + type + '" sudah ada di daftar.');
+        fd.set('type', type);
+        if (typedNewType && !DEFAULT_DOC_TYPES.includes(type)) saveCustomTypes([...readCustomTypes().filter(t => t !== type), type]);
+        return fd;
+      });
+
+    const attachTypeSelect = () => {
+      const typeSelect = $('#docTypeSelect');
+      if (!typeSelect) return;
+      typeSelect.addEventListener('change', () => {
+        const wrap = $('#docTypeWrap');
+        if (!wrap) return;
+        if (typeSelect.value === '__new') {
+          typedNewType = true;
+          wrap.innerHTML = input('type', 'text', 'id="docTypeInput" placeholder="Ketik jenis dokumen baru" required');
+          const typeInput = $('#docTypeInput');
+          if (typeInput) typeInput.focus();
+        } else if (typeSelect.value === '__del') {
+          const customs = readCustomTypes();
+          if (!customs.length) { toast('Belum ada jenis dokumen kustom yang bisa dihapus.'); typeSelect.value = DEFAULT_DOC_TYPES[0]; return; }
+          wrap.innerHTML = `<div style="display:flex;gap:8px"><select class="select" id="docTypeDel">${customs.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select><button type="button" class="btn small" id="docTypeDelBtn">Hapus</button></div>`;
+          $('#docTypeDelBtn').addEventListener('click', () => {
+            const v = $('#docTypeDel').value;
+            if (!confirm('Hapus jenis dokumen "' + v + '" dari daftar?')) return;
+            saveCustomTypes(readCustomTypes().filter(t => t !== v));
+            toast('Jenis dokumen "' + v + '" dihapus.');
+            wrap.innerHTML = selectHtml('type', docTypeOptions(), '', 'required id="docTypeSelect"');
+            attachTypeSelect();
+          });
+        }
+      });
+    };
+    attachTypeSelect();
+    return result;
   }
   if (kind === 'status') {
     return recordForm('Status Dokumen', field('Status', selectHtml('status', options(['Menunggu', 'Terverifikasi', 'Perlu Perbarui']))), '/api/documents/' + id, 'PUT');
@@ -2955,7 +3419,7 @@ function recordAct(kind, id) {
 }
 
 /* ------------------------------------------------------------- absensi (API) */
-let att = { attendances: [], corrections: [], shifts: [], locations: [], location_requests: [], today: '', month: '', me: null };
+let att = { attendances: [], corrections: [], shifts: [], locations: [], location_requests: [], daily_payroll_inputs: [], today: '', month: '', me: null };
 
 async function syncAttendance(month) {
   att = await window.api('/api/attendance' + (month || att.month ? '?month=' + (month || att.month) : ''));
@@ -2979,12 +3443,17 @@ LIST_BUILDERS['attendance-schedule'] = () => ({
 });
 LIST_BUILDERS['attendance-location'] = () => ({
   title: 'Lokasi Kerja', sub: 'Lokasi master dan pengajuan titik lokasi dari karyawan.',
-  cols: ['Lokasi / Pengaju', 'Koordinat', 'Radius', 'Status', 'Aksi'],
+  cols: ['Lokasi / Pengaju', 'Koordinat', 'Radius', 'Kategori Payroll', 'Status', 'Aksi'],
   rows: [
-    ...att.locations.map(l => [esc(l.name), l.latitude + ', ' + l.longitude, l.radius + ' m', badge(l.status), canManageEmployees() ? attBtn('location:' + l.id, 'Ubah') : '—']),
+    ...att.locations.map(l => [
+      esc(l.name), l.latitude + ', ' + l.longitude, l.radius + ' m',
+      esc(l.payroll_location || 'WS'), badge(l.status),
+      canManageEmployees() ? attBtn('location:' + l.id, 'Ubah') : '—'
+    ]),
     ...att.location_requests.map(r => [
       esc(r.name) + '<br><small>' + esc(r.employee?.name || 'Karyawan') + '</small>',
       r.latitude + ', ' + r.longitude,
+      '—',
       '—',
       badge(r.status),
       r.status === 'Menunggu' && canManageEmployees()
@@ -3007,14 +3476,35 @@ LIST_BUILDERS['attendance-correction'] = () => ({
 LIST_BUILDERS['attendance-recap'] = () => {
   const sum = {};
   att.attendances.forEach(a => {
-    const s = sum[a.employee_id] || (sum[a.employee_id] = { a, days: 0, late: 0, minutes: 0, open: 0 });
-    s.days++; s.minutes += a.late_minutes; if (a.late_minutes) s.late++; if (!a.clock_out) s.open++;
+    const s = sum[a.employee_id] || (sum[a.employee_id] = {
+      a, days: 0, ws: 0, lk: 0, late: 0, minutes: 0, open: 0, spr: 0, lp: 0
+    });
+    s.days++;
+    if (a.payroll_location === 'WS') s.ws++;
+    if (a.payroll_location === 'LK') s.lk++;
+    s.minutes += Number(a.late_minutes || 0);
+    if (a.late_minutes) s.late++;
+    if (!a.clock_out) s.open++;
   });
+
+  (att.daily_payroll_inputs || []).forEach(item => {
+    const s = sum[item.employee_id] || (sum[item.employee_id] = {
+      a: { employee: item.employee }, days: 0, ws: 0, lk: 0,
+      late: 0, minutes: 0, open: 0, spr: 0, lp: 0
+    });
+    s.spr += Number(item.spr || 0);
+    s.lp += Number(item.lp || 0);
+  });
+
   return {
     title: 'Rekap Absensi', sub: 'Periode ' + esc(att.month),
-    cols: ['Karyawan', 'Hadir', 'Kali Terlambat', 'Total Menit', 'Belum Absen Pulang'],
-    rows: Object.values(sum).map(s => [who(s.a), s.days, s.late, s.minutes, s.open]),
-    actions: attBtn('month', 'Pilih Bulan', 'btn') +
+    cols: ['Karyawan', 'Hadir', 'Hari WS', 'Hari LK', 'Kali Terlambat', 'Total Menit', 'Belum Absen Pulang', 'SPR', 'LP'],
+    rows: Object.values(sum).map(s => [
+      who(s.a), s.days, s.ws, s.lk, s.late, s.minutes, s.open,
+      s.spr.toFixed(0), s.lp.toFixed(0)
+    ]),
+    actions: attAdd('payroll-input', 'Input SPR / LP') +
+      ' ' + attBtn('month', 'Pilih Bulan', 'btn') +
       ' ' + attBtn('annual-report', 'Laporan Tahunan', 'btn primary')
   };
 };
@@ -3231,15 +3721,46 @@ function getPosition(ok) {
 function attAct(kind, id) {
   const input = (label, name, type, value, required = true) => `<label>${label}<br><input class="input" name="${name}" type="${type}" value="${esc(value ?? '')}" ${required ? 'required' : ''} ${type === 'number' ? 'step="any"' : ''}></label>`;
   if (kind === 'clock') {
-    (async () => {
-      try {
-        const res = await window.api('/api/attendance/clock', { method: 'POST', body: {} });
-        await syncAttendance(att.today.slice(0, 7));
-        render();
-        toast(res.message);
-      } catch (err) { toast(err.message); }
-    })();
-    return;
+    const todayAttendance = att.attendances.find(a =>
+      String(a.employee_id) === String(att.me) &&
+      String(a.date).slice(0, 10) === String(att.today).slice(0, 10)
+    );
+
+    if (todayAttendance && todayAttendance.clock_out) {
+      return toast('Absensi hari ini sudah lengkap.');
+    }
+
+    const openAttendance = todayAttendance && !todayAttendance.clock_out
+      ? todayAttendance
+      : null;
+
+    // Clock-out tidak membutuhkan pemilihan lokasi ulang.
+    if (openAttendance) {
+      (async () => {
+        try {
+          const res = await window.api('/api/attendance/clock', { method: 'POST', body: {} });
+          await syncAttendance(att.today.slice(0, 7));
+          render();
+          toast(res.message);
+        } catch (err) { toast(err.message); }
+      })();
+      return;
+    }
+
+    const activeLocations = att.locations
+      .filter(l => l.status === 'Aktif')
+      .map(l => [String(l.id), l.name]);
+
+    if (!activeLocations.length) {
+      return toast('Belum ada lokasi kerja aktif. Hubungi HRD.');
+    }
+
+    return attForm(
+      'Pilih Lokasi Kerja untuk Absen Masuk',
+      '<label>Lokasi Kerja<br>' + selectHtml('location_id', activeLocations) + '</label>',
+      '/api/attendance/clock',
+      'POST'
+    );
   }
   if (kind === 'shift') {
     const s = att.shifts.find(x => String(x.id) === id) || {};
@@ -3292,14 +3813,19 @@ function attAct(kind, id) {
   }
   if (kind === 'location-approve' || kind === 'location-reject') {
     const status = kind === 'location-approve' ? 'Disetujui' : 'Ditolak';
-    return attForm('Keputusan Pengajuan Lokasi',
-      '<p>Apakah pengajuan titik lokasi ini akan ' + status.toLowerCase() + '?</p>',
+    const body = status === 'Disetujui'
+      ? '<p>Tentukan lokasi payroll (WS/LK):</p><label>Lokasi Payroll<br>' +
+        selectHtml('payroll_location', [['WS', 'WS'], ['LK', 'LK']], 'WS') +
+        '</label>'
+      : '<p>Apakah pengajuan titik lokasi ini akan ditolak?</p>';
+    return attForm('Keputusan Pengajuan Lokasi', body,
       '/api/location-requests/' + id, 'PUT', { status });
   }
   if (kind === 'location') {
     const l = att.locations.find(x => String(x.id) === id) || {};
     attForm('Lokasi Kerja', input('Nama', 'name', 'text', l.name) + input('Latitude', 'latitude', 'number', l.latitude)
       + input('Longitude', 'longitude', 'number', l.longitude) + input('Radius (meter)', 'radius', 'number', l.radius ?? 100)
+      + '<label>Lokasi Payroll (WS/LK)<br>' + selectHtml('payroll_location', [['WS', 'WS'], ['LK', 'LK']], l.payroll_location || 'WS') + '</label>'
       + '<label>Status<br>' + selectHtml('status', STATUS_UNIT, l.status) + '</label>', '/api/locations' + (id ? '/' + id : ''), id ? 'PUT' : 'POST');
     // lokasi baru: isi otomatis dengan posisi perangkat
     if (!id && window.isSecureContext) getPosition(c => {
@@ -3309,8 +3835,14 @@ function attAct(kind, id) {
     return;
   }
   if (kind === 'correction') {
+    const activeLocations = att.locations
+      .filter(l => l.status === 'Aktif')
+      .map(l => [String(l.id), l.name]);
     const body =
       '<label>Jenis Pengajuan<br>' + selectHtml('type', [['Koreksi', 'Koreksi Absensi'], ['Dinas Luar Kota', 'Dinas Luar Kota']], 'Koreksi') + '</label>' +
+      '<div id="dinasLocationField" style="display:none"><label>Lokasi Kerja<br>' +
+      selectHtml('location_id', activeLocations, '') + '</label></div>' +
+      (activeLocations.length ? '' : '<p class="muted">Belum ada lokasi aktif yang disetujui HRD. Pengajuan Dinas Luar Kota belum dapat dibuat.</p>') +
       input('Tanggal', 'date', 'date') +
       '<div id="correctionEndDate" style="display:none">' + input('Tanggal Selesai', 'end_date', 'date', '', false) + '</div>' +
       input('Jam Masuk', 'clock_in', 'time') +
@@ -3324,13 +3856,22 @@ function attAct(kind, id) {
       const endWrap = form.querySelector('#correctionEndDate');
       const end = form.elements.end_date;
       const clockOut = form.elements.clock_out;
+      const locationWrap = form.querySelector('#dinasLocationField');
+      const location = form.elements.location_id;
       const dateLabel = date.closest('label').firstChild;
       const updateType = () => {
         const duty = type.value === 'Dinas Luar Kota';
         dateLabel.textContent = duty ? 'Tanggal Mulai' : 'Tanggal';
         endWrap.style.display = duty ? '' : 'none';
+        locationWrap.style.display = duty ? '' : 'none';
         end.required = duty;
         clockOut.required = duty;
+        location.required = duty;
+        if (duty && !activeLocations.length) {
+          type.value = 'Koreksi';
+          toast('Belum ada lokasi aktif yang disetujui HRD.');
+          updateType();
+        }
       };
       type.addEventListener('change', updateType);
       updateType();
@@ -3341,6 +3882,28 @@ function attAct(kind, id) {
     const status = kind === 'approve' ? 'Disetujui' : 'Ditolak';
     return attForm('Koreksi Absensi', `<p>Tandai pengajuan sebagai ${status}?</p>`, '/api/corrections/' + id, 'PUT', { status });
   }
+  if (kind === 'payroll-input') {
+    const employees = state.employees
+      .filter(e => e.status === 'Aktif' && e._id)
+      .map(e => [String(e._id), e.id + ' - ' + e.name]);
+
+    if (!employees.length) {
+      return toast('Data karyawan aktif belum tersedia.');
+    }
+
+    const defaultDate = att.today || (att.month ? att.month + '-01' : new Date().toISOString().slice(0, 10));
+
+    return attForm(
+      'Input SPR / LP Harian',
+      '<label>Karyawan<br>' + selectHtml('employee_id', employees) + '</label>' +
+      input('Tanggal', 'date', 'date', defaultDate) +
+      '<label>SPR (angka bulat, contoh 1)<br><input class="input" name="spr" type="number" min="0" step="1" value="0" required></label>' +
+      '<label>LP (angka bulat, contoh 1)<br><input class="input" name="lp" type="number" min="0" step="1" value="0" required></label>',
+      '/api/attendance/payroll-inputs',
+      'PUT'
+    );
+  }
+
   if (kind === 'month') {
     const currentPeriod = att.month || new Date().toISOString().slice(0, 7);
     const [currentYear, currentMonth] = currentPeriod.split('-');

@@ -2298,3 +2298,26 @@ html, body {
     transform: rotate(180deg);
   }
 }
+
+/* MODAL FOLLOW DASHBOARD CONTENT WHEN DESKTOP SIDEBAR MOVES */
+@media (min-width: 901px) {
+  #modalRoot .modalback {
+    left: 250px;
+    right: 0;
+    width: auto;
+    transition: left .2s ease;
+  }
+
+  body:has(.app > .sidebar.collapsed) #modalRoot .modalback {
+    left: 76px;
+  }
+}
+
+/* Tablet and mobile: modal remains centered across the viewport */
+@media (max-width: 900px) {
+  #modalRoot .modalback {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+}
