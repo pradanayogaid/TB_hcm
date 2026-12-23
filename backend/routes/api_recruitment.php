@@ -53,22 +53,21 @@ Route::middleware(['auth:sanctum', 'active.user', 'role:admin,hrd'])->group(func
 Route::prefix('public/recruitment')->middleware('throttle:10,1')->group(function () {
     Route::post('/register', [\App\Http\Controllers\ApplicantPortalController::class, 'register']);
     Route::post('/login', [\App\Http\Controllers\ApplicantPortalController::class, 'login']);
+});
 
-    Route::middleware([
-        \App\Http\Middleware\EnsureApplicantAccount::class,
-    ])->group(function () {
-        Route::post('/logout', [\App\Http\Controllers\ApplicantPortalController::class, 'logout']);
-        Route::get('/me', [\App\Http\Controllers\ApplicantPortalController::class, 'me']);
-        Route::get('/profile', [\App\Http\Controllers\ApplicantPortalController::class, 'profile']);
-        Route::put('/profile', [\App\Http\Controllers\ApplicantPortalController::class, 'updateProfile']);
-        Route::get('/profile/cv', [\App\Http\Controllers\ApplicantPortalController::class, 'downloadCv']);
-        Route::get('/profile/photo', [\App\Http\Controllers\ApplicantPortalController::class, 'profilePhoto']);
-        Route::get('/profile/documents/{document}', [\App\Http\Controllers\ApplicantPortalController::class, 'profileDocument']);
-        Route::get('/applications/mine', [\App\Http\Controllers\ApplicantPortalController::class, 'applications']);
-        Route::post('/applications', [\App\Http\Controllers\ApplicantPortalController::class, 'apply']);
-        Route::post('/applications/offering-response', [OfferingLetterController::class, 'respondAccount']);
-        Route::get('/applications/offering-document', [OfferingLetterController::class, 'documentAccount']);
-        Route::get('/applications/paklaring', [PaklaringController::class, 'accountIndex']);
-        Route::get('/applications/paklaring-document', [PaklaringController::class, 'accountDocument']);
-    });
+// Batas lebih longgar untuk akun yang sudah login (browsing profil/lamaran).
+Route::prefix('public/recruitment')->middleware(['throttle:120,1', \App\Http\Middleware\EnsureApplicantAccount::class])->group(function () {
+    Route::post('/logout', [\App\Http\Controllers\ApplicantPortalController::class, 'logout']);
+    Route::get('/me', [\App\Http\Controllers\ApplicantPortalController::class, 'me']);
+    Route::get('/profile', [\App\Http\Controllers\ApplicantPortalController::class, 'profile']);
+    Route::put('/profile', [\App\Http\Controllers\ApplicantPortalController::class, 'updateProfile']);
+    Route::get('/profile/cv', [\App\Http\Controllers\ApplicantPortalController::class, 'downloadCv']);
+    Route::get('/profile/photo', [\App\Http\Controllers\ApplicantPortalController::class, 'profilePhoto']);
+    Route::get('/profile/documents/{document}', [\App\Http\Controllers\ApplicantPortalController::class, 'profileDocument']);
+    Route::get('/applications/mine', [\App\Http\Controllers\ApplicantPortalController::class, 'applications']);
+    Route::post('/applications', [\App\Http\Controllers\ApplicantPortalController::class, 'apply']);
+    Route::post('/applications/offering-response', [OfferingLetterController::class, 'respondAccount']);
+    Route::get('/applications/offering-document', [OfferingLetterController::class, 'documentAccount']);
+    Route::get('/applications/paklaring', [PaklaringController::class, 'accountIndex']);
+    Route::get('/applications/paklaring-document', [PaklaringController::class, 'accountDocument']);
 });

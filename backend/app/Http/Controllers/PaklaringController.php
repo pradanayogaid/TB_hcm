@@ -53,7 +53,13 @@ class PaklaringController extends Controller
 
     public function send(Request $request, Paklaring $paklaring)
     {
-        $paklaring->update(['status' => 'Terkirim', 'sent_at' => now()]);
+        $data = $request->validate(['recipient_email' => ['nullable', 'email', 'max:255']]);
+        $paklaring->load('employee');
+        $paklaring->update([
+            'status' => 'Terkirim',
+            'sent_at' => now(),
+            'recipient_email' => $data['recipient_email'] ?? $paklaring->employee?->email,
+        ]);
 
         return response()->json($this->toHcm($paklaring->load('employee.position.department')));
     }
@@ -76,7 +82,14 @@ class PaklaringController extends Controller
         $account = $request->user();
         $rows = Paklaring::with('employee.position.department')
             ->where('status', 'Terkirim')
-            ->whereHas('employee', fn ($q) => $q->whereRaw('LOWER(email) = ?', [mb_strtolower((string) $account->email)]))
+            ->where(function ($q) use ($account) {
+                $email = mb_strtolower((string) $account->email);
+                $q->whereRaw('LOWER(recipient_email) = ?', [$email])
+                    ->orWhere(function ($q2) use ($email) {
+                        $q2->whereNull('recipient_email')
+                            ->whereHas('employee', fn ($e) => $e->whereRaw('LOWER(email) = ?', [$email]));
+                    });
+            })
             ->latest('id')
             ->get();
 
@@ -101,13 +114,10 @@ class PaklaringController extends Controller
     {
         $data = $request->validate(['paklaring_id' => ['required', 'integer']]);
         $paklaring = Paklaring::with('employee')->findOrFail($data['paklaring_id']);
-        abort_unless(
-            $paklaring->employee
-                && mb_strtolower((string) $paklaring->employee->email) === mb_strtolower((string) $request->user()->email)
-                && $paklaring->status === 'Terkirim',
-            403,
-            'Paklaring ini bukan milik akun kamu.'
-        );
+        $email = mb_strtolower((string) $request->user()->email);
+        $allowed = ($paklaring->recipient_email && mb_strtolower($paklaring->recipient_email) === $email)
+            || ($paklaring->employee && mb_strtolower((string) $paklaring->employee->email) === $email);
+        abort_unless($allowed && $paklaring->status === 'Terkirim', 403, 'Paklaring ini bukan milik akun kamu.');
 
         return $this->renderDocument($paklaring);
     }
@@ -138,6 +148,7 @@ class PaklaringController extends Controller
             'issue_date' => $p->issue_date?->format('Y-m-d'),
             'end_date' => $p->end_date?->format('Y-m-d'),
             'masa_kerja' => $p->masa_kerja,
+            'recipient_email' => $p->recipient_email,
             'status' => $p->status,
             'sent_at' => $p->sent_at?->toIso8601String(),
             'document_url' => '/api/paklarings/'.$p->id.'/document',
