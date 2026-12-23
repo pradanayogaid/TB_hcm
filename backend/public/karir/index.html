@@ -327,7 +327,7 @@ footer .cp{margin-top:28px;padding-top:16px;border-top:1px solid #25506f;font-si
 
 // Endpoint: /register, /login, /profile, /vacancies, /applications, /applications/mine.
 
-const API_BASE=document.documentElement.dataset.apiBase||"/api/public/recruitment";
+const API_BASE=document.documentElement.dataset.apiBase||(["localhost","127.0.0.1"].includes(location.hostname)?"/api/public/recruitment":"https://hcm-staggingtb.office-teknolab.biz.id/api/public/recruitment");
 
 let JOBS=[];
 
@@ -457,6 +457,14 @@ async function loadPhotoPreview(){
  imgs.forEach(i=>{i.src=photoBlobUrl;i.style.display=""});
 }
 
+async function renderPaklarings(){
+ const e=$("#paklarings");if(!e)return;
+ try{const rows=await request("/applications/paklaring");const list=(rows&&rows.paklarings)||[];
+  if(!list.length){e.innerHTML='<p class="note">Belum ada paklaring.</p>';return}
+  e.innerHTML=list.map(x=>`<div class="app"><div><b>Paklaring ${esc(x.number||"")}</b><div class="note">${esc(x.masa_kerja||"")}${x.issue_date?" · "+fmtD(x.issue_date):""}</div></div><div><button class="btn o s" data-paklaring="${x.id}">Lihat Paklaring</button></div></div>`).join("")
+ }catch(err){e.innerHTML='<p class="note">'+esc(err.message||"Gagal memuat paklaring.")+'</p>'}
+}
+
 function renderProfil(){
 
  const p=pct(),job=JOBS.find(j=>j.id==pendingJob);
@@ -496,9 +504,11 @@ function renderProfil(){
 
   <div style="margin-top:20px"><button class="btn b" type="submit">Simpan profil</button></div><div class="msg" id="pm" role="status"></div></form>
 
- <div class="card"><h3 id="lm">Lamaran saya</h3><div id="apps"></div></div></div>`;
+ <div class="card"><h3>Paklaring</h3><div id="paklarings"></div></div><div class="card"><h3 id="lm">Lamaran saya</h3><div id="apps"></div></div></div>`;
 
  renderApps();
+
+ renderPaklarings();
 
  loadPhotoPreview();
 
@@ -647,7 +657,8 @@ document.addEventListener("click",e=>{
 
  const lb=e.target.closest("[data-letter]");if(lb){const w=window.open("","_blank");fetch(API_BASE+"/applications/offering-document?offering_id="+encodeURIComponent(lb.dataset.letter)+"&signed="+(lb.dataset.signed==="0"?"0":"1"),{headers:authHeaders(),credentials:"same-origin"}).then(async res=>{if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error(j.message||"Gagal memuat surat ("+res.status+").")}return res.text()}).then(html=>{if(!w){alert("Popup diblokir. Izinkan popup untuk melihat surat.");return}w.document.open();w.document.write(html);w.document.close()}).catch(err=>{if(w)w.close();alert(err.message)})}
 
- const ob=e.target.closest("[data-off]");if(ob){const decision=ob.dataset.decision,card=ob.closest(".offering-card"),signFile=card&&card.querySelector(".signFile"),reasonEl=card&&card.querySelector(".offReason"),reason=((reasonEl||{}).value||"").trim();if(decision==="terima"&&signFile&&signFile.files.length&&!card.dataset.signReady){alert("Tanda tangan masih diproses, coba lagi sebentar.");return}if(decision==="tolak"&&!reason){if(reasonEl)reasonEl.focus();return}if(!confirm(decision==="terima"?"Setuju dengan penawaran dan tanda tangan kontrak?":"Tolak penawaran ini?"))return;const fd=new FormData();fd.append("offering_id",ob.dataset.off);fd.append("decision",decision);fd.append("reason",reason);if(decision==="terima"&&card&&card.__signFile)fd.append("signature",card.__signFile);ob.disabled=true;request("/applications/offering-response",{method:"POST",form:true,body:fd}).then(async()=>{await loadApplications();const d=$("#dApp");if(d&&d.open)d.close();flash={c:"ok",h:decision==="terima"?"Offering letter disetujui. Selamat!":"Penolakan offering letter tersimpan."};renderApps()}).catch(err=>{ob.disabled=false;alert(err.message)})}
+ const ob=e.target.closest("[data-off]");if(ob){const decision=ob.dataset.decision,card=ob.closest(".offering-card"),signFile=card&&card.querySelector(".signFile"),reasonEl=card&&card.querySelector(".offReason"),reason=((reasonEl||{}).value||"").trim();if(decision==="terima"&&(!signFile||!signFile.files.length)){alert("Unggah tanda tangan dulu sebelum menyetujui offering letter.");if(signFile)signFile.focus();return}if(decision==="terima"&&signFile&&signFile.files.length&&!card.dataset.signReady){alert("Tanda tangan masih diproses, coba lagi sebentar.");return}if(decision==="tolak"&&!reason){if(reasonEl)reasonEl.focus();return}if(!confirm(decision==="terima"?"Setuju dengan penawaran dan tanda tangan kontrak?":"Tolak penawaran ini?"))return;const fd=new FormData();fd.append("offering_id",ob.dataset.off);fd.append("decision",decision);fd.append("reason",reason);if(decision==="terima"&&card&&card.__signFile)fd.append("signature",card.__signFile);ob.disabled=true;request("/applications/offering-response",{method:"POST",form:true,body:fd}).then(async()=>{await loadApplications();const d=$("#dApp");if(d&&d.open)d.close();flash={c:"ok",h:decision==="terima"?"Offering letter disetujui. Selamat!":"Penolakan offering letter tersimpan."};renderApps()}).catch(err=>{ob.disabled=false;alert(err.message)})}
+document.addEventListener("click",e=>{const pk=e.target.closest("[data-paklaring]");if(pk){const w=window.open("","_blank");fetch(API_BASE+"/applications/paklaring-document?paklaring_id="+encodeURIComponent(pk.dataset.paklaring),{headers:authHeaders(),credentials:"same-origin"}).then(async res=>{if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error(j.message||"Gagal memuat paklaring ("+res.status+").")}return res.text()}).then(html=>{if(!w){alert("Popup diblokir. Izinkan popup untuk melihat paklaring.");return}w.document.open();w.document.write(html);w.document.close()}).catch(err=>{if(w)w.close();alert(err.message)})}});
 
  if(e.target.id==="printApp")printProof(curApp);
 
@@ -732,13 +743,13 @@ document.addEventListener("submit",async e=>{
 
 document.addEventListener("change",e=>{if(e.target.name!=="photofile")return;const f=e.target.files?.[0];if(!f)return;photoBlobUrl=URL.createObjectURL(f);document.querySelectorAll("img[data-photo]").forEach(i=>{i.src=photoBlobUrl;i.style.display=""})});
 
-document.addEventListener("click",async e=>{const l=e.target.closest("[data-file]");if(!l)return;e.preventDefault();const w=window.open("","_blank");try{const r=await fetch(l.dataset.file,{headers:authHeaders()});if(!r.ok)throw new Error("Gagal membuka file ("+r.status+").");if(!w)throw new Error("Popup diblokir. Izinkan popup untuk membuka file.");w.location=URL.createObjectURL(await r.blob())}catch(x){if(w)w.close();alert(x.message)}});
+document.addEventListener("click",async e=>{const l=e.target.closest("[data-file]");if(!l)return;e.preventDefault();const w=window.open("","_blank");const u=l.dataset.file.startsWith("/")&&!API_BASE.startsWith("/")?new URL(API_BASE).origin+l.dataset.file:l.dataset.file;try{const r=await fetch(u,{headers:authHeaders()});if(!r.ok)throw new Error("Gagal membuka file ("+r.status+").");if(!w)throw new Error("Popup diblokir. Izinkan popup untuk membuka file.");w.location=URL.createObjectURL(await r.blob())}catch(x){if(w)w.close();alert(x.message)}});
 
 try{if(!localStorage.getItem("tb_ck"))$("#ck").classList.add("show")}catch{$("#ck").classList.add("show")}
 
 const ckx=()=>{$("#ck").classList.remove("show");try{localStorage.setItem("tb_ck","1")}catch{}};$("#ckok").onclick=ckx;$("#ckno").onclick=ckx;
 
-function letterButtons(o){if(!o||!o.id)return "";if(!o.has_signature)return `<button class="btn o s" data-letter="${o.id}" data-signed="0">Lihat surat</button>`;return `<button class="btn o s" data-letter="${o.id}" data-signed="0">Surat sebelum ttd</button><button class="btn o s" data-letter="${o.id}">Surat bertanda tangan</button>`}
+function letterButtons(o){if(!o||!o.id)return "";if(!o.has_signature)return `<button class="btn o s" data-letter="${o.id}" data-signed="0">Lihat Offering Letter</button>`;return `<button class="btn o s" data-letter="${o.id}" data-signed="0">Surat sebelum ttd</button><button class="btn o s" data-letter="${o.id}">Surat bertanda tangan</button>`}
 
 function makeTransparent(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{try{const canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;const ctx=canvas.getContext("2d");ctx.drawImage(img,0,0);const data=ctx.getImageData(0,0,canvas.width,canvas.height),p=data.data;for(let i=0;i<p.length;i+=4){const lum=(p[i]+p[i+1]+p[i+2])/3;if(lum>228)p[i+3]=Math.max(0,Math.round(p[i+3]*(255-lum)/(255-228)))}ctx.putImageData(data,0,0);canvas.toBlob(blob=>{URL.revokeObjectURL(url);if(!blob)return reject(new Error("Gagal membuat PNG transparan."));resolve(new File([blob],(file.name||"ttd").replace(/\.[^.]+$/,"")+".png",{type:"image/png"}))},"image/png")}catch(err){URL.revokeObjectURL(url);reject(err)}};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("File bukan gambar yang valid."))};img.src=url})}
 
