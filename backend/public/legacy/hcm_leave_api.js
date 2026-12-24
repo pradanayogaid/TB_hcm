@@ -94,6 +94,51 @@
   // --- form Ajukan Cuti / Izin (markup dan validasi = HCM) ---
   const oldForm = openForm;
   openForm = function (kind, prefill) {
+    if (kind === 'leave-type') {
+      if (window.userRole !== 'hrd') return toast('Hanya HRD yang dapat mengelola jenis cuti.');
+      if (!window.__leaveLive) return toast('Data jenis cuti belum tersinkron dengan server.');
+
+      const booleanSelect = (name, selected = '1') => `<select class="select" name="${name}"><option value="1" ${selected === '1' ? 'selected' : ''}>Ya</option><option value="0" ${selected === '0' ? 'selected' : ''}>Tidak</option></select>`;
+      const body = `<div class="formgrid">
+        ${fld('Nama Jenis Cuti', txt('name', '', 'text', 'maxlength="100" required'))}
+        ${fld('Maksimal Hari', txt('max_days', '', 'number', 'min="1" max="365"'))}
+        ${fld('Keterangan Durasi', txt('duration_note', '', 'text', 'maxlength="100"'))}
+        ${fld('Berbayar', booleanSelect('paid'))}
+        ${fld('Dokumen Wajib', txt('doc_requirement', '', 'text', 'maxlength="100"'))}
+        ${fld('Memotong Saldo Cuti', booleanSelect('deducts_balance'))}
+        ${fld('Hitung Hari Kalender', booleanSelect('calendar_days', '0'))}
+        ${fld('Status', sel('status', ['Aktif', 'Nonaktif'], 'Aktif'))}
+      </div>`;
+
+      formModal('Tambah Jenis Cuti', body, 'Simpan', async d => {
+        if (busy) return;
+        if (!d.max_days && !d.duration_note.trim()) {
+          return toast('Isi maksimal hari atau keterangan durasi.');
+        }
+
+        busy = true;
+        try {
+          await window.api('/api/leave-types', { method: 'POST', body: {
+            name: d.name.trim(),
+            max_days: d.max_days ? Number(d.max_days) : null,
+            duration_note: d.duration_note.trim() || null,
+            paid: d.paid === '1',
+            doc_requirement: d.doc_requirement.trim() || null,
+            deducts_balance: d.deducts_balance === '1',
+            calendar_days: d.calendar_days === '1',
+            status: d.status
+          } });
+          await loadLeave();
+          done('Jenis cuti berhasil ditambahkan.');
+        } catch (e) {
+          toast(e.message || 'Jenis cuti gagal ditambahkan.');
+        } finally {
+          busy = false;
+        }
+      });
+      return;
+    }
+
     if (kind !== 'leave' || !window.__leaveLive) return oldForm.apply(this, arguments);
     prefill = prefill || {};
     const types = state.leaveTypes.filter(t => t.status === 'Aktif').map(t => t.name);

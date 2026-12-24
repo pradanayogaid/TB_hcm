@@ -465,8 +465,7 @@ const GROUPS = [
     ['performance-analysis', 'Analisis Performa Kerja', 'chart']
   ] },
   { id: 'leave', label: 'LEAVE MANAGEMENT', icon: 'calendar', items: [
-    ['leave-requests', 'Pengajuan Cuti & Izin', 'calendar'],
-    ['leave-types', 'Jenis Cuti', 'layers']
+    ['leave-requests', 'Pengajuan Cuti & Izin', 'calendar']
   ] },
   { id: 'timesheet', label: 'TIMESHEET & OVERTIME', icon: 'timer', items: [
     ['timesheet-daily', 'Timesheet Harian', 'clipboard'],
@@ -516,7 +515,10 @@ const GROUPS = [
   ] }
 ];
 if (window.userRole === 'hrd') {
-  GROUPS.find(g => g.id === 'leave').items.push(['leave-recap', 'Rekap Cuti', 'list']);
+  GROUPS.find(g => g.id === 'leave').items.push(
+    ['leave-types', 'Jenis Cuti', 'layers'],
+    ['leave-recap', 'Rekap Cuti', 'list']
+  );
 }
 if (['admin', 'hrd'].includes(window.userRole)) {
   GROUPS.find(g => g.id === 'settings').items.push(['audit-log', 'Audit Log', 'history']);
@@ -1513,7 +1515,7 @@ Object.assign(LIST_BUILDERS, {
     title: 'Jenis Cuti', sub: 'Kategori cuti, durasi, sifat berbayar, dan dokumen wajib.',
     cols: ['Jenis Cuti', 'Durasi', 'Berbayar', 'Dokumen', 'Status'],
     rows: state.leaveTypes.map(t => [`<b>${esc(t.name)}</b>`, esc(t.duration), badge(t.paid, 'green'), esc(t.doc), badge(t.status)]),
-    stats: [{ label: 'Jenis Aktif', value: state.leaveTypes.filter(t => t.status === 'Aktif').length, sub: 'kategori' }]
+    add: { kind: 'leave-type', label: 'Tambah' }
   }),
   'leave-approval': () => {
     const pend = state.leaves.filter(l => l.status === 'Menunggu');
