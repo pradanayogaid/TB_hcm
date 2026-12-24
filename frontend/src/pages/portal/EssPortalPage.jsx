@@ -19,7 +19,7 @@ import { activeAssignment, certStatus, payrollFor } from '../../utils/payrollCal
 import { pageToPath } from '../../utils/navigation';
 
 export default function EssPortalPage() {
-  const { state, emp, project, essEmp, setEssEmp, myPayslips, syncLeaves, syncTimesheets } = useHcm();
+  const { state, att, emp, project, essEmp, setEssEmp, myPayslips, syncLeaves, syncTimesheets } = useHcm();
   const { openModal, closeModal } = useModal();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -149,6 +149,30 @@ export default function EssPortalPage() {
           )}
         </Panel>
       </div>
+
+      {att?.me && (
+        <Panel
+          title="Absensi Saya"
+          sub="Serlok dari GPS perangkat; absen masuk harus di dalam radius lokasi kerja yang disetujui HRD."
+        >
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => navigate(pageToPath('attendance-today'))}
+            >
+              Absen Masuk / Pulang
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => navigate(pageToPath('attendance-location'))}
+            >
+              Ajukan Titik Lokasi
+            </button>
+          </div>
+        </Panel>
+      )}
 
       <div className="grid2">
         <Panel title="Penugasan Saya" sub="Penugasan proyek aktif.">

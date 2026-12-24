@@ -114,7 +114,7 @@ class ApplicantDocuments
         $base = pathinfo($name, PATHINFO_FILENAME);
 
         foreach (self::TYPES as $type) {
-            $words = str_replace('\-', '[ _-]?', preg_quote($type, '/'));
+            $words = str_replace('-', '[ _-]?', preg_quote($type, '/'));
             if (preg_match('/^' . $words . '[ _-]/i', $base)) {
                 return $type;
             }

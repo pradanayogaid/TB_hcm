@@ -179,13 +179,15 @@ export function getNavGroups(userRole) {
       icon: 'user',
       items: [
         ['ess', 'Employee Self Service', 'user'],
-        ['careers-portal', 'Public Recruitment Portal', 'globe'],
       ],
     },
   ];
 
   return groups;
 }
+
+export const HIDDEN_MENU_GROUPS = new Set(['organization', 'workforce', 'competency']);
+export const HIDDEN_MENU_ITEMS = new Set(['performance-analysis']);
 
 export function buildNavMeta(userRole) {
   const groups = getNavGroups(userRole);

@@ -7,10 +7,11 @@ import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import { todayLocalIso } from '../../utils/dates';
 
-function PayrollInputForm({ employees, defaultDate, onDone }) {
+function PayrollInputForm({ employees, defaultDate, isRange = false, onDone }) {
   const { showToast } = useToast();
   const [employeeId, setEmployeeId] = useState(String(employees[0]?._id || ''));
   const [date, setDate] = useState(defaultDate);
+  const [endDate, setEndDate] = useState(defaultDate);
   const [spr, setSpr] = useState(0);
   const [lp, setLp] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -19,8 +20,14 @@ function PayrollInputForm({ employees, defaultDate, onDone }) {
     e.preventDefault();
     setSaving(true);
     try {
-      await savePayrollInput({ employee_id: employeeId, date, spr: Number(spr), lp: Number(lp) });
-      showToast('Input SPR / LP tersimpan.');
+      await savePayrollInput({
+        employee_id: employeeId,
+        date,
+        ...(isRange ? { end_date: endDate } : {}),
+        spr: Number(spr),
+        lp: Number(lp),
+      });
+      showToast(isRange ? 'Input SPR / LP rentang tersimpan.' : 'Input SPR / LP tersimpan.');
       onDone();
     } catch (err) {
       showToast(err.message);
@@ -39,17 +46,28 @@ function PayrollInputForm({ employees, defaultDate, onDone }) {
           </select>
         </label>
         <label className="field">
-          Tanggal
+          {isRange ? 'Tanggal Mulai' : 'Tanggal'}
           <input className="input" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
+        {isRange && (
+          <label className="field">
+            Tanggal Selesai
+            <input className="input" type="date" required value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          </label>
+        )}
         <label className="field">
-          SPR (angka bulat)
+          {isRange ? 'SPR per hari (angka bulat, contoh 1)' : 'SPR (angka bulat)'}
           <input className="input" type="number" min="0" step="1" required value={spr} onChange={(e) => setSpr(e.target.value)} />
         </label>
         <label className="field">
-          LP (angka bulat)
+          {isRange ? 'LP per hari (angka bulat, contoh 1)' : 'LP (angka bulat)'}
           <input className="input" type="number" min="0" step="1" required value={lp} onChange={(e) => setLp(e.target.value)} />
         </label>
+        {isRange && (
+          <p className="muted serlok-wrap">
+            Nilai SPR/LP yang sama diterapkan ke setiap hari dalam rentang (misal perjalanan sopir beberapa hari).
+          </p>
+        )}
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
         <button type="submit" className="btn primary" disabled={saving}>Simpan</button>
@@ -102,6 +120,25 @@ export default function AttendanceRecapPage() {
     ]);
   }, [att]);
 
+  const openPayrollInput = (isRange) => {
+    const active = state.employees.filter((e) => e.status === 'Aktif' && e._id);
+    if (!active.length) return showToast('Data karyawan aktif belum tersedia.');
+    openModal({
+      title: isRange ? 'Input SPR / LP Rentang' : 'Input SPR / LP Harian',
+      body: (
+        <PayrollInputForm
+          employees={active}
+          defaultDate={att.today || todayLocalIso()}
+          isRange={isRange}
+          onDone={async () => {
+            closeModal();
+            await syncAttendance();
+          }}
+        />
+      ),
+    });
+  };
+
   const openMonthPicker = () => {
     const cur = att.month || new Date().toISOString().slice(0, 7);
     let [yr, mo] = cur.split('-').map(Number);
@@ -142,29 +179,14 @@ export default function AttendanceRecapPage() {
       actions={
         <>
           {canManage && (
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() => {
-                const active = state.employees.filter((e) => e.status === 'Aktif' && e._id);
-                if (!active.length) return showToast('Data karyawan aktif belum tersedia.');
-                openModal({
-                  title: 'Input SPR / LP Harian',
-                  body: (
-                    <PayrollInputForm
-                      employees={active}
-                      defaultDate={att.today || todayLocalIso()}
-                      onDone={async () => {
-                        closeModal();
-                        await syncAttendance();
-                      }}
-                    />
-                  ),
-                });
-              }}
-            >
-              Input SPR / LP
-            </button>
+            <>
+              <button type="button" className="btn primary" onClick={() => openPayrollInput(false)}>
+                Input SPR / LP
+              </button>
+              <button type="button" className="btn primary" onClick={() => openPayrollInput(true)}>
+                Input SPR / LP Rentang
+              </button>
+            </>
           )}
           <button type="button" className="btn" onClick={openMonthPicker}>Pilih Bulan</button>
           <button

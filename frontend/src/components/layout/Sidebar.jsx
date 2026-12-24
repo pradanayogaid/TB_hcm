@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../common/Icon';
-import { getNavGroups, pageToPath, pathToPage } from '../../utils/navigation';
+import { HIDDEN_MENU_GROUPS, HIDDEN_MENU_ITEMS, getNavGroups, pageToPath, pathToPage } from '../../utils/navigation';
 import { useHcm } from '../../context/HcmContext';
 
 export default function Sidebar({ collapsed, mobileOpen, onToggleCollapse, onCloseMobile }) {
@@ -53,42 +53,45 @@ export default function Sidebar({ collapsed, mobileOpen, onToggleCollapse, onClo
       </div>
       <div className="hcm-brand-label">HUMAN CAPITAL MANAGEMENT</div>
       <div className="navscroll" id="nav">
-        {groups.map((g) => {
-          const expanded = openGroups.has(g.id) || g.id === activeGroupId;
-          return (
-            <div className="navgroup" key={g.id}>
-              <button
-                type="button"
-                className="group-title"
-                aria-expanded={expanded}
-                onClick={() => toggleGroup(g.id)}
-              >
-                <span className="gicon">
-                  <Icon name={g.icon} />
-                </span>
-                <span className="glabel">{g.label}</span>
-                <span className="arrow">
-                  <Icon name="chevron-down" />
-                </span>
-              </button>
-              {expanded &&
-                g.items.map(([id, label, ic]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`navitem ${id === current ? 'active' : ''}`}
-                    title={label}
-                    onClick={() => handleSelectPage(id, g.id)}
-                  >
-                    <span className="ni">
-                      <Icon name={ic} />
-                    </span>
-                    <span className="nl">{label}</span>
-                  </button>
-                ))}
-            </div>
-          );
-        })}
+        {groups
+          .filter((g) => !HIDDEN_MENU_GROUPS.has(g.id))
+          .map((g) => {
+            const visibleItems = g.items.filter(([id]) => !HIDDEN_MENU_ITEMS.has(id));
+            const expanded = openGroups.has(g.id) || g.id === activeGroupId;
+            return (
+              <div className="navgroup" key={g.id}>
+                <button
+                  type="button"
+                  className="group-title"
+                  aria-expanded={expanded}
+                  onClick={() => toggleGroup(g.id)}
+                >
+                  <span className="gicon">
+                    <Icon name={g.icon} />
+                  </span>
+                  <span className="glabel">{g.label}</span>
+                  <span className="arrow">
+                    <Icon name="chevron-down" />
+                  </span>
+                </button>
+                {expanded &&
+                  visibleItems.map(([id, label, ic]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`navitem ${id === current ? 'active' : ''}`}
+                      title={label}
+                      onClick={() => handleSelectPage(id, g.id)}
+                    >
+                      <span className="ni">
+                        <Icon name={ic} />
+                      </span>
+                      <span className="nl">{label}</span>
+                    </button>
+                  ))}
+              </div>
+            );
+          })}
       </div>
       <div className="sidefoot">
         <span className="dot" /> HUMAN CAPITAL MANAGEMENT

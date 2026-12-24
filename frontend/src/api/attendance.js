@@ -53,6 +53,25 @@ export function decideCorrection(id, status) {
   });
 }
 
+export function updateCorrectionReason(id, reason) {
+  return apiRequest(`/api/corrections/${encodeURIComponent(id)}/reason`, {
+    method: 'PUT',
+    body: { reason },
+  });
+}
+
+export function deleteAttendance(id) {
+  return apiRequest(`/api/attendances/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function deleteLocation(id) {
+  return apiRequest(`/api/locations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function deleteCorrection(id) {
+  return apiRequest(`/api/corrections/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export function savePayrollInput(payload) {
   return apiRequest('/api/attendance/payroll-inputs', { method: 'PUT', body: payload });
 }

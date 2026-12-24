@@ -27,6 +27,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::post('/attendance/clock', [AttendanceController::class, 'clock']);
     Route::post('/corrections', [AttendanceController::class, 'storeCorrection']);
     Route::put('/corrections/{correction}', [AttendanceController::class, 'decide']);
+    Route::put('/corrections/{correction}/reason', [AttendanceController::class, 'updateCorrectionReason']);
 
     // Draft form + import spreadsheet. Harus sebelum /employees/{employee} agar tidak tertangkap binding.
     Route::middleware('role:admin,hrd')->group(function () {
@@ -65,11 +66,14 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
         Route::put('/processes/{process}/date', [EmployeeRecordController::class, 'rescheduleProcess']);
         Route::delete('/processes/{process}', [EmployeeRecordController::class, 'cancelProcess']);
         Route::put('/attendance/payroll-inputs', [AttendanceController::class, 'savePayrollInput']);
+        Route::delete('/attendances/{attendance}', [AttendanceController::class, 'deleteAttendance']);
+        Route::delete('/corrections/{correction}', [AttendanceController::class, 'deleteCorrection']);
         Route::post('/shifts', [AttendanceController::class, 'saveShift']);
         Route::put('/shifts/{shift}', [AttendanceController::class, 'saveShift']);
         Route::put('/location-requests/{locationRequest}', [AttendanceController::class, 'decideLocationRequest']);
         Route::post('/locations', [AttendanceController::class, 'saveLocation']);
         Route::put('/locations/{location}', [AttendanceController::class, 'saveLocation']);
+        Route::delete('/locations/{location}', [AttendanceController::class, 'deleteLocation']);
         Route::post('/shift-assign', [AttendanceController::class, 'assignShift']);
         Route::get('/audit-logs', fn () => AuditLog::with('user:id,name')->latest('id')->limit(200)->get());
         Route::get('/positions', [EmployeeController::class, 'positions']);
