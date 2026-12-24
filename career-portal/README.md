@@ -1,19 +1,13 @@
-# Karir React JSX
+# Portal Karier Teknologi Berjaya
 
-Semua file HTML berada di folder utama dengan nama halaman masing-masing. Komponen React tersedia di src/pages.
+Portal karier menggunakan React dan Vite. Halaman beranda dan profil memiliki komponen JSX terpisah di `src/pages`; markup asli tiap halaman disimpan pada fragmen bernama sesuai halaman di `src/fragments`.
 
-- beranda.html menggunakan Beranda.jsx
-- lowongan.html menggunakan Lowongan.jsx
-- detail-lowongan.html menggunakan DetailLowongan.jsx
-- masuk.html menggunakan Masuk.jsx
-- daftar.html menggunakan Daftar.jsx
-- profil.html menggunakan Profil.jsx
-- lamaran.html menggunakan Lamaran.jsx
+CSS dan perilaku portal asli dipisahkan ke `src/legacy` agar tampilan, gambar, dan alur rekrutmen tetap sama.
 
-Pemetaan HTML dan komponen berada di src/main.jsx. CSS berada di src/styles, komponen bersama di src/components, dan akses API di src/lib. Konfigurasi HCM berada di public/config.js.
+## Menjalankan secara lokal
 
-Belum dilakukan build.
+1. Pastikan Node.js dan npm tersedia.
+2. Jalankan `npm install`.
+3. Jalankan `npm run dev`.
 
-## Menjalankan source
-
-Gunakan Node.js 20.19+ atau 22.12+ dan pnpm. Jalankan pnpm install lalu pnpm dev. Buka /beranda.html pada alamat Vite. Akses API langsung memerlukan izin CORS dari HCM untuk origin lokal.
+Endpoint API default adalah `/api/public/recruitment`. Untuk backend pada origin berbeda, atur `data-api-base` pada elemen `<html>`.
