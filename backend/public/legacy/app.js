@@ -465,7 +465,6 @@ const GROUPS = [
   ] },
   { id: 'leave', label: 'LEAVE MANAGEMENT', icon: 'calendar', items: [
     ['leave-requests', 'Pengajuan Cuti & Izin', 'calendar'],
-    ['leave-balance', 'Saldo Cuti', 'wallet'],
     ['leave-types', 'Jenis Cuti', 'layers']
   ] },
   { id: 'timesheet', label: 'TIMESHEET & OVERTIME', icon: 'timer', items: [
@@ -1429,14 +1428,25 @@ Object.assign(LIST_BUILDERS, {
 });
 
 Object.assign(LIST_BUILDERS, {
-  'leave-requests': () => ({
-    title: 'Pengajuan Cuti & Izin', sub: 'Semua pengajuan cuti, izin, dan sakit beserta statusnya.',
-    cols: ['No. Pengajuan', 'Karyawan', 'Jenis', 'Periode', 'Hari', 'Diajukan', 'Status', 'Aksi'],
-    rows: state.leaves.map(l => [`<b>${esc(l.no)}</b>`, avatarCell(emp(l.emp)), esc(l.type), fmtDate(l.start) + ' – ' + fmtDate(l.end), l.days, fmtDateTime(l.requested), badge(l.status), `${detailBtn('leave', l.no)}${l.status === 'Menunggu' && (window.__leaveLive ? l.canDecide : true) ? ' ' + rowActions('leave', l.no) : ''}`]),
-    add: { kind: 'leave', label: 'Ajukan Cuti' },
-    stats: [{ label: 'Menunggu', value: state.leaves.filter(l => l.status === 'Menunggu').length, sub: 'pengajuan' }, { label: 'Disetujui', value: state.leaves.filter(l => l.status === 'Disetujui').length, sub: 'pengajuan' }],
-    note: 'Pengajuan cuti pada MVP disetujui manual melalui modul persetujuan.'
-  }),
+  'leave-requests': () => {
+    const ownBalance = state.balances.find(b => b.emp === window.__leaveMeCode);
+    const remaining = ownBalance
+      ? (ownBalance.remaining ?? Math.max(0, ownBalance.quota - ownBalance.used - ownBalance.pending))
+      : '—';
+
+    return {
+      title: 'Pengajuan Cuti & Izin', sub: 'Semua pengajuan cuti, izin, dan sakit beserta statusnya.',
+      cols: ['No. Pengajuan', 'Karyawan', 'Jenis', 'Periode', 'Hari', 'Diajukan', 'Status', 'Aksi'],
+      rows: state.leaves.map(l => [`<b>${esc(l.no)}</b>`, avatarCell(emp(l.emp)), esc(l.type), fmtDate(l.start) + ' – ' + fmtDate(l.end), l.days, fmtDateTime(l.requested), badge(l.status), `${detailBtn('leave', l.no)}${l.status === 'Menunggu' && (window.__leaveLive ? l.canDecide : true) ? ' ' + rowActions('leave', l.no) : ''}`]),
+      add: { kind: 'leave', label: 'Ajukan Cuti' },
+      stats: [
+        { label: 'Menunggu', value: state.leaves.filter(l => l.status === 'Menunggu').length, sub: 'pengajuan' },
+        { label: 'Disetujui', value: state.leaves.filter(l => l.status === 'Disetujui').length, sub: 'pengajuan' },
+        { label: 'Sisa Saldo', value: remaining, sub: 'hari' }
+      ],
+      note: 'Pengajuan cuti pada MVP disetujui manual melalui modul persetujuan.'
+    };
+  },
   'leave-balance': () => ({
     title: 'Saldo Cuti', sub: 'Kuota, pemakaian, dan sisa cuti tahunan karyawan.',
     cols: ['Karyawan', 'Kuota', 'Terpakai', 'Menunggu', 'Sisa', 'Status'],
@@ -1444,7 +1454,6 @@ Object.assign(LIST_BUILDERS, {
       const remain = Math.max(0, b.quota - b.used - b.pending);
       return [avatarCell(emp(b.emp)), b.quota + ' hari', b.used + ' hari', b.pending + ' hari', `<b>${remain} hari</b>`, badge(remain > 3 ? 'Aman' : 'Menipis', remain > 3 ? 'green' : 'orange')];
     }),
-    stats: [{ label: 'Total Kuota', value: state.balances.reduce((s, b) => s + b.quota, 0), sub: 'hari' }, { label: 'Terpakai', value: state.balances.reduce((s, b) => s + b.used, 0), sub: 'hari' }, { label: 'Menunggu', value: state.balances.reduce((s, b) => s + b.pending, 0), sub: 'hari' }],
     note: 'Perhitungan saldo cuti bersifat sederhana: kuota − terpakai − menunggu.'
   }),
   'leave-types': () => ({
