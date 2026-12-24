@@ -405,7 +405,8 @@ const defaultData = {
     { k: 'Koreksi Absensi', v: 'Maks. 3 hari', note: 'Perlu approval HRD' }
   ],
   settingsLeave: [
-    { k: 'Kuota Cuti Tahunan', v: '12 hari', note: 'Per tahun' },
+    { k: 'Kuota Cuti Tahunan', v: '12 hari', note: 'Per tahun setelah masa kerja genap 3 bulan' },
+    { k: 'Masa Tunggu Cuti Tahunan', v: '3 bulan', note: 'Pengajuan yang memotong saldo belum dapat diajukan sebelum masa ini genap' },
     { k: 'Carry Over', v: 'Maks. 3 hari', note: 'Hangus akhir Q1' },
     { k: 'Min. Pengajuan', v: '3 hari kerja', note: 'Sebelum tanggal cuti' },
     { k: 'Cuti Sakit', v: 'Sesuai surat dokter', note: 'Wajib dokumen' },
