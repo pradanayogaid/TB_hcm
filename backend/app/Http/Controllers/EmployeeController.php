@@ -232,7 +232,19 @@ class EmployeeController extends Controller
             ]);
             $user->forceFill(['role' => 'karyawan'])->save();
 
-            return Employee::create($data + ['user_id' => $user->id]);
+            $employee = Employee::create($data + ['user_id' => $user->id]);
+            // Riwayat kerja otomatis untuk karyawan baru (manual untuk karyawan lama).
+            $employee->load('position.department');
+            \App\Models\EmployeeHistory::create([
+                'employee_id' => $employee->id,
+                'date' => $data['join_date'],
+                'type' => 'Penempatan',
+                'position_name' => $employee->position?->title ?? '-',
+                'department_name' => $employee->position?->department?->name ?? '-',
+                'note' => 'Penempatan awal',
+            ]);
+
+            return $employee;
         });
     }
 

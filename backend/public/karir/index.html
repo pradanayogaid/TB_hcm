@@ -32,7 +32,8 @@ nav{display:flex;gap:4px;margin-left:28px}nav a{padding:10px 14px;border-radius:
 
 nav a:hover{color:var(--red)}.auth{margin-left:auto;display:flex;gap:10px;align-items:center}
 
-.av{width:34px;height:34px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px}
+.av{width:34px;height:34px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
 
 #burger{display:none;background:none;border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-size:18px}
 
@@ -302,6 +303,16 @@ footer .cp{margin-top:28px;padding-top:16px;border-top:1px solid #25506f;font-si
 
 <dialog id="dApp" style="width:min(560px,94vw);max-height:90vh"><div class="dh"><h3 style="margin:0">Detail lamaran</h3><button id="xApp" aria-label="Tutup">×</button></div><div id="dAppBody" style="padding:6px 24px 24px"></div></dialog>
 
+<dialog id="dLamar" style="width:min(560px,94vw);max-height:90vh"><div class="dh"><h3 style="margin:0">Kirim lamaran</h3><button id="xLamar" aria-label="Tutup">×</button></div><form id="fLamar" style="padding:6px 24px 24px">
+<p class="note">Posisi: <b id="lamarJob">-</b></p>
+<p class="note"><b>Dokumen lamaran</b> (boleh banyak file sekaligus, maksimal 10 file, 5 MB per file; PDF/DOC/DOCX/JPG/PNG): surat lamaran, CV, portofolio, ijazah, transkrip, KTP, NPWP, lainnya.</p>
+<p class="note"><b>Ketentuan nama file:</b> awali dengan jenis dokumen, garis bawah, lalu nama kamu. Contoh: <code>CV_Budi-Santoso.pdf</code>, <code>IJAZAH_Budi-Santoso.pdf</code>. Jenis yang dikenali: SURAT-LAMARAN, CV, PORTOFOLIO, IJAZAH, TRANSKRIP, KTP, NPWP, LAINNYA.</p>
+<input type="file" id="lamarFiles" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">
+<ul id="lamarFileList" class="note" style="margin:8px 0 12px"></ul>
+<button class="btn" type="submit">Kirim lamaran</button>
+<div class="msg" id="mLamar" role="alert"></div>
+</form></dialog>
+
 <div id="printArea"></div>
 
 <div class="ck" id="ck"><span>Kami memakai cookie untuk mendukung fungsi situs dan meningkatkan pengalaman Anda.</span><div><button class="btn o s" id="ckno">Hanya esensial</button><button class="btn s" id="ckok">Terima semua</button></div></div>
@@ -316,7 +327,7 @@ footer .cp{margin-top:28px;padding-top:16px;border-top:1px solid #25506f;font-si
 
 // Endpoint: /register, /login, /profile, /vacancies, /applications, /applications/mine.
 
-const API_BASE=document.documentElement.dataset.apiBase||"/api/public/recruitment";
+const API_BASE=document.documentElement.dataset.apiBase||(["localhost","127.0.0.1"].includes(location.hostname)?"/api/public/recruitment":"https://hcm-staggingtb.office-teknolab.biz.id/api/public/recruitment");
 
 let JOBS=[];
 
@@ -348,7 +359,7 @@ async function request(path,{method="GET",body=null,form=false}={}){
  return j;
 }
 
-function normalizeUser(u){const p=u?.profile||{};return {...u,phone:p.phone||"",dob:p.dob||"",city:p.city||"",edu:p.edu||"",school:p.school||"",major:p.major||"",cert:p.cert||"",exp:p.exp||"",cv:p.has_cv?(p.cv_original_name||"CV tersimpan"):""};}
+function normalizeUser(u){const p=u?.profile||{};return {...u,phone:p.phone||"",dob:p.dob||"",city:p.city||"",edu:p.edu||"",school:p.school||"",major:p.major||"",cert:p.cert||"",exp:p.exp||"",cv:p.has_cv?(p.cv_original_name||"CV tersimpan"):"",documents:p.documents||[],hasPhoto:!!p.has_photo,photoUrl:p.photo_url||""};}
 
 function normalizeVacancy(v){const lines=x=>Array.isArray(x)?x:String(x||"").split(/\r?\n/).map(t=>t.trim()).filter(Boolean);return {id:v.code,code:v.code,title:v.title,dept:v.dept,type:v.type,loc:v.location,open:v.opened,close:v.closing,sum:v.summary||v.description||"",req:lines(v.requirements),ben:lines(v.benefits)};}
 
@@ -404,7 +415,8 @@ addEventListener("hashchange",route);
 
 function renderAuth(){
 
- $("#auth").innerHTML=user?`<a class="av" href="#profil" title="Profil saya">${esc(user.name.trim()[0]||"P").toUpperCase()}</a><a class="btn b s" href="#profil">Profil saya</a><button class="btn o s" id="out">Keluar</button>`:`<button class="btn o s" data-auth="daftar">Daftar</button><button class="btn s" data-auth="masuk">Masuk</button>`;
+ $("#auth").innerHTML=user?`<a class="av" href="#profil" title="Profil saya">${user.hasPhoto?'<img data-photo alt="Foto profil" style="width:100%;height:100%;object-fit:cover;border-radius:50%">':esc(user.name.trim()[0]||"P").toUpperCase()}</a><a class="btn b s" href="#profil">Profil saya</a><button class="btn o s" id="out">Keluar</button>`:`<button class="btn o s" data-auth="daftar">Daftar</button><button class="btn s" data-auth="masuk">Masuk</button>`;
+ loadPhotoPreview();
 
 }
 
@@ -436,13 +448,30 @@ $("#q").addEventListener("input",e=>{kw=e.target.value.trim().toLowerCase();rend
 
 // profil
 
+let photoBlobUrl=null;
+
+async function loadPhotoPreview(){
+ const imgs=[...document.querySelectorAll("img[data-photo]")];if(!imgs.length)return;
+ if(!user?.hasPhoto&&!photoBlobUrl){imgs.forEach(i=>i.style.display="none");return}
+ if(!photoBlobUrl){try{const r=await fetch(API_BASE+"/profile/photo",{headers:authHeaders()});if(!r.ok)return;photoBlobUrl=URL.createObjectURL(await r.blob())}catch{return}}
+ imgs.forEach(i=>{i.src=photoBlobUrl;i.style.display=""});
+}
+
+async function renderPaklarings(){
+ const e=$("#paklarings");if(!e)return;
+ try{const rows=await request("/applications/paklaring");const list=(rows&&rows.paklarings)||[];
+  if(!list.length){e.innerHTML='<p class="note">Belum ada paklaring.</p>';return}
+  e.innerHTML=list.map(x=>`<div class="app"><div><b>Paklaring ${esc(x.number||"")}</b><div class="note">${esc(x.masa_kerja||"")}${x.issue_date?" · "+fmtD(x.issue_date):""}</div></div><div><button class="btn o s" data-paklaring="${x.id}">Lihat Paklaring</button></div></div>`).join("")
+ }catch(err){e.innerHTML='<p class="note">'+esc(err.message||"Gagal memuat paklaring.")+'</p>'}
+}
+
 function renderProfil(){
 
  const p=pct(),job=JOBS.find(j=>j.id==pendingJob);
 
  const f=(k,l,t="text",ph="")=>`<label>${l}<input name="${k}" type="${t}" value="${esc(user[k]||"")}" placeholder="${ph}"></label>`;
 
- $("#pg").innerHTML=`<aside class="card side"><div class="av">${esc(user.name.trim()[0]||"P").toUpperCase()}</div><b>${esc(user.name)}</b><small>${esc(user.email)}</small>
+ $("#pg").innerHTML=`<aside class="card side"><div class="av">${user.hasPhoto?'<img data-photo alt="Foto profil" style="width:100%;height:100%;object-fit:cover;border-radius:50%">':esc(user.name.trim()[0]||"P").toUpperCase()}</div><b>${esc(user.name)}</b><small>${esc(user.email)}</small>
 
  <div class="prog"><i style="width:${p}%"></i></div><div class="pc">Kelengkapan profil ${p}%</div>
 
@@ -470,13 +499,18 @@ function renderProfil(){
 
   <label class="full">Ringkasan pengalaman kerja<textarea name="exp" rows="4" placeholder="Tulis pengalaman kerja atau magang Anda. Isi Fresh graduate bila belum ada.">${esc(user.exp||"")}</textarea></label></div>
 
-  <h3 id="dk" style="margin-top:26px">Dokumen</h3><label>CV (PDF atau Word, maksimal 2 MB)<input type="file" name="cvfile" accept=".pdf,.doc,.docx"></label><p class="note" style="margin-top:8px">${user.cv?"File tersimpan: "+esc(user.cv):"Belum ada CV yang diunggah."}</p>
+  <h3 id="dfoto" style="margin-top:26px">Foto Profil</h3><label>Foto profil (JPG/PNG, maksimal 2 MB)<input type="file" name="photofile" accept=".jpg,.jpeg,.png"></label><p class="note" style="margin-top:8px"><img id="photoPreview" data-photo alt="Foto profil" style="width:96px;height:96px;object-fit:cover;border-radius:50%;border:1px solid #e2e8f0;${user.hasPhoto?"":"display:none"}"></p>
+ <h3 id="dk" style="margin-top:26px">Dokumen</h3><label>Dokumen pendukung (boleh banyak file sekaligus: surat lamaran, CV, ijazah, transkrip, KTP, NPWP, portofolio, dll)<input type="file" name="docfiles" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"></label><p class="note" style="margin-top:8px">Maksimal 10 file, 5 MB per file (PDF/DOC/DOCX/JPG/PNG). <b>Ketentuan nama file:</b> awali jenis dokumen lalu garis bawah, contoh <code>CV_Budi-Santoso.pdf</code>, <code>IJAZAH_Budi-Santoso.pdf</code>. Jenis: SURAT-LAMARAN, CV, PORTOFOLIO, IJAZAH, TRANSKRIP, KTP, NPWP, LAINNYA.</p>${(user.documents||[]).length?`<ul class="note" style="margin:8px 0">${user.documents.map(d=>`<li>${esc(d.type)} - <a href="#" data-file="${esc(d.url)}">${esc(d.name)}</a> (${Math.max(1,Math.round((d.size||0)/1024))} KB)</li>`).join("")}</ul>`:"<p class=\"note\">Belum ada dokumen yang diunggah.</p>"}
 
   <div style="margin-top:20px"><button class="btn b" type="submit">Simpan profil</button></div><div class="msg" id="pm" role="status"></div></form>
 
- <div class="card"><h3 id="lm">Lamaran saya</h3><div id="apps"></div></div></div>`;
+ <div class="card"><h3>Paklaring</h3><div id="paklarings"></div></div><div class="card"><h3 id="lm">Lamaran saya</h3><div id="apps"></div></div></div>`;
 
  renderApps();
+
+ renderPaklarings();
+
+ loadPhotoPreview();
 
 }
 
@@ -546,7 +580,9 @@ function apply(id){
 
 }
 
-async function sendApp(id){
+let applyJob=null;
+
+function sendApp(id){
 
  const job=JOBS.find(j=>j.id==id);if(!job)return;
 
@@ -554,11 +590,50 @@ async function sendApp(id){
 
  if(myApps.some(a=>a.jobId===job.id)){pendingJob=0;flash={c:"in",h:"Anda sudah melamar posisi ini."};return go()}
 
- try{const j=await api("/applications",{vacancy_code:job.code});await loadApplications();pendingJob=0;flash={c:"ok",h:`Lamaran untuk <b>${esc(job.title)}</b> berhasil dikirim dengan nomor ${esc(j.application?.code||"")}.`};go();}
+ applyJob=job;
 
- catch(x){flash={c:"er",h:esc(x.message||"Lamaran belum tersimpan. Coba lagi.")};go()}
+ $("#lamarJob").textContent=job.title;
+
+ $("#lamarFiles").value="";
+
+ $("#lamarFileList").innerHTML="";
+
+ $("#mLamar").className="msg";$("#mLamar").textContent="";
+
+ if(!$("#dLamar").open)$("#dLamar").showModal();
 
 }
+
+const DOC_TYPES=["SURAT-LAMARAN","CV","PORTOFOLIO","IJAZAH","TRANSKRIP","KTP","NPWP","LAINNYA"];
+
+function docTypeOk(name){const base=name.replace(/\.[^.]+$/,"").toUpperCase().replace(/\s+/g,"-");return DOC_TYPES.some(t=>base.startsWith(t+"_")||base.startsWith(t+"-"))}
+
+$("#lamarFiles").addEventListener("change",()=>{
+ const files=[...$("#lamarFiles").files];
+ $("#lamarFileList").innerHTML=files.map(f=>{
+  const bad=!docTypeOk(f.name)?" - nama file harus diawali jenis dokumen":f.size>5*1024*1024?" - lebih dari 5 MB":"";
+  return `<li style="color:${bad?"#b42318":"#087443"}">${esc(f.name)}${bad}</li>`;
+ }).join("");
+});
+
+$("#fLamar").addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(!applyJob)return;
+ const files=[...$("#lamarFiles").files];
+ const msg=$("#mLamar");
+ const go=()=>{if(location.hash==="#profil")route();else location.hash="#profil";setTimeout(()=>$("#lm")?.scrollIntoView(),80)};
+ if(files.length>10){msg.className="msg er show";msg.textContent="Maksimal 10 file.";return}
+ const bad=files.find(f=>!docTypeOk(f.name)||f.size>5*1024*1024);
+ if(bad){msg.className="msg er show";msg.textContent=`File ${bad.name}: ${docTypeOk(bad.name)?"maksimal 5 MB":"nama harus diawali jenis dokumen (contoh CV_Nama.pdf)"}.`;return}
+ const fd=new FormData();
+ fd.append("vacancy_code",applyJob.code);
+ files.forEach(f=>fd.append("documents[]",f));
+ try{
+  const j=await request("/applications",{method:"POST",form:true,body:fd});
+  await loadApplications();pendingJob=0;$("#dLamar").close();
+  flash={c:"ok",h:`Lamaran untuk <b>${esc(applyJob.title)}</b> berhasil dikirim dengan nomor ${esc(j.application?.code||"")}.`};go();
+ }catch(x){msg.className="msg er show";msg.textContent=x.message||"Lamaran belum tersimpan. Coba lagi."}
+});
 
 document.addEventListener("click",e=>{
 
@@ -582,11 +657,13 @@ document.addEventListener("click",e=>{
 
  const lb=e.target.closest("[data-letter]");if(lb){const w=window.open("","_blank");fetch(API_BASE+"/applications/offering-document?offering_id="+encodeURIComponent(lb.dataset.letter)+"&signed="+(lb.dataset.signed==="0"?"0":"1"),{headers:authHeaders(),credentials:"same-origin"}).then(async res=>{if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error(j.message||"Gagal memuat surat ("+res.status+").")}return res.text()}).then(html=>{if(!w){alert("Popup diblokir. Izinkan popup untuk melihat surat.");return}w.document.open();w.document.write(html);w.document.close()}).catch(err=>{if(w)w.close();alert(err.message)})}
 
- const ob=e.target.closest("[data-off]");if(ob){const decision=ob.dataset.decision,card=ob.closest(".offering-card"),signFile=card&&card.querySelector(".signFile"),reasonEl=card&&card.querySelector(".offReason"),reason=((reasonEl||{}).value||"").trim();if(decision==="terima"&&signFile&&signFile.files.length&&!card.dataset.signReady){alert("Tanda tangan masih diproses, coba lagi sebentar.");return}if(decision==="tolak"&&!reason){if(reasonEl)reasonEl.focus();return}if(!confirm(decision==="terima"?"Setuju dengan penawaran dan tanda tangan kontrak?":"Tolak penawaran ini?"))return;const fd=new FormData();fd.append("offering_id",ob.dataset.off);fd.append("decision",decision);fd.append("reason",reason);if(decision==="terima"&&card&&card.__signFile)fd.append("signature",card.__signFile);ob.disabled=true;request("/applications/offering-response",{method:"POST",form:true,body:fd}).then(async()=>{await loadApplications();const d=$("#dApp");if(d&&d.open)d.close();flash={c:"ok",h:decision==="terima"?"Offering letter disetujui. Selamat!":"Penolakan offering letter tersimpan."};renderApps()}).catch(err=>{ob.disabled=false;alert(err.message)})}
+ const ob=e.target.closest("[data-off]");if(ob){const decision=ob.dataset.decision,card=ob.closest(".offering-card"),signFile=card&&card.querySelector(".signFile"),reasonEl=card&&card.querySelector(".offReason"),reason=((reasonEl||{}).value||"").trim();if(decision==="terima"&&(!signFile||!signFile.files.length)){alert("Unggah tanda tangan dulu sebelum menyetujui offering letter.");if(signFile)signFile.focus();return}if(decision==="terima"&&signFile&&signFile.files.length&&!card.dataset.signReady){alert("Tanda tangan masih diproses, coba lagi sebentar.");return}if(decision==="tolak"&&!reason){if(reasonEl)reasonEl.focus();return}if(!confirm(decision==="terima"?"Setuju dengan penawaran dan tanda tangan kontrak?":"Tolak penawaran ini?"))return;const fd=new FormData();fd.append("offering_id",ob.dataset.off);fd.append("decision",decision);fd.append("reason",reason);if(decision==="terima"&&card&&card.__signFile)fd.append("signature",card.__signFile);ob.disabled=true;request("/applications/offering-response",{method:"POST",form:true,body:fd}).then(async()=>{await loadApplications();const d=$("#dApp");if(d&&d.open)d.close();flash={c:"ok",h:decision==="terima"?"Offering letter disetujui. Selamat!":"Penolakan offering letter tersimpan."};renderApps()}).catch(err=>{ob.disabled=false;alert(err.message)})}
+document.addEventListener("click",e=>{const pk=e.target.closest("[data-paklaring]");if(pk){const w=window.open("","_blank");fetch(API_BASE+"/applications/paklaring-document?paklaring_id="+encodeURIComponent(pk.dataset.paklaring),{headers:authHeaders(),credentials:"same-origin"}).then(async res=>{if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error(j.message||"Gagal memuat paklaring ("+res.status+").")}return res.text()}).then(html=>{if(!w){alert("Popup diblokir. Izinkan popup untuk melihat paklaring.");return}w.document.open();w.document.write(html);w.document.close()}).catch(err=>{if(w)w.close();alert(err.message)})}});
 
  if(e.target.id==="printApp")printProof(curApp);
 
  if(e.target.id==="xApp"||e.target.id==="closeApp")$("#dApp").close();
+ if(e.target.id==="xLamar")$("#dLamar").close();
 
 });
 
@@ -638,15 +715,19 @@ $("#fMasuk").addEventListener("submit",async e=>{
 
 document.addEventListener("submit",async e=>{
 
- if(e.target.id!=="fProfil")return;e.preventDefault();const fd=new FormData(e.target),m=$("#pm"),file=fd.get("cvfile");
+ if(e.target.id!=="fProfil")return;e.preventDefault();const fd=new FormData(e.target),m=$("#pm"),photo=e.target.querySelector("input[name=photofile]")?.files?.[0],files=[...(e.target.querySelector("input[name=docfiles]")?.files||[])];
 
- if(file&&file.size>2*1024*1024)return show(m,"er","Ukuran CV maksimal 2 MB.");
+ if(files.length>10)return show(m,"er","Maksimal 10 file dokumen.");
 
- const v=Object.fromEntries(fd);delete v.cvfile;if(!v.name.trim())return show(m,"er","Nama lengkap wajib diisi.");
+ const big=files.find(f=>f.size>5*1024*1024);if(big)return show(m,"er","Ukuran file maksimal 5 MB: "+big.name);
+
+ if(photo&&photo.size>2*1024*1024)return show(m,"er","Ukuran foto profil maksimal 2 MB.");
+
+ const v=Object.fromEntries(fd);delete v.cvfile;delete v.docfiles;delete v.photofile;if(!v.name.trim())return show(m,"er","Nama lengkap wajib diisi.");
 
  try{
 
-  const body=new FormData();Object.entries(v).forEach(([k,val])=>body.append(k,val));if(file&&file.size)body.append("cv",file);body.append("_method","PUT");
+  const body=new FormData();Object.entries(v).forEach(([k,val])=>body.append(k,val));files.forEach(f=>body.append("documents[]",f));if(photo&&photo.size)body.append("photo",photo);body.append("_method","PUT");
 
   const saved=await request("/profile",{method:"POST",body,form:true});
 
@@ -660,11 +741,15 @@ document.addEventListener("submit",async e=>{
 
 });
 
+document.addEventListener("change",e=>{if(e.target.name!=="photofile")return;const f=e.target.files?.[0];if(!f)return;photoBlobUrl=URL.createObjectURL(f);document.querySelectorAll("img[data-photo]").forEach(i=>{i.src=photoBlobUrl;i.style.display=""})});
+
+document.addEventListener("click",async e=>{const l=e.target.closest("[data-file]");if(!l)return;e.preventDefault();const w=window.open("","_blank");const u=l.dataset.file.startsWith("/")&&!API_BASE.startsWith("/")?new URL(API_BASE).origin+l.dataset.file:l.dataset.file;try{const r=await fetch(u,{headers:authHeaders()});if(!r.ok)throw new Error("Gagal membuka file ("+r.status+").");if(!w)throw new Error("Popup diblokir. Izinkan popup untuk membuka file.");w.location=URL.createObjectURL(await r.blob())}catch(x){if(w)w.close();alert(x.message)}});
+
 try{if(!localStorage.getItem("tb_ck"))$("#ck").classList.add("show")}catch{$("#ck").classList.add("show")}
 
 const ckx=()=>{$("#ck").classList.remove("show");try{localStorage.setItem("tb_ck","1")}catch{}};$("#ckok").onclick=ckx;$("#ckno").onclick=ckx;
 
-function letterButtons(o){if(!o||!o.id)return "";if(!o.has_signature)return `<button class="btn o s" data-letter="${o.id}" data-signed="0">Lihat surat</button>`;return `<button class="btn o s" data-letter="${o.id}" data-signed="0">Surat sebelum ttd</button><button class="btn o s" data-letter="${o.id}">Surat bertanda tangan</button>`}
+function letterButtons(o){if(!o||!o.id)return "";if(!o.has_signature)return `<button class="btn o s" data-letter="${o.id}" data-signed="0">Lihat Offering Letter</button>`;return `<button class="btn o s" data-letter="${o.id}" data-signed="0">Surat sebelum ttd</button><button class="btn o s" data-letter="${o.id}">Surat bertanda tangan</button>`}
 
 function makeTransparent(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{try{const canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;const ctx=canvas.getContext("2d");ctx.drawImage(img,0,0);const data=ctx.getImageData(0,0,canvas.width,canvas.height),p=data.data;for(let i=0;i<p.length;i+=4){const lum=(p[i]+p[i+1]+p[i+2])/3;if(lum>228)p[i+3]=Math.max(0,Math.round(p[i+3]*(255-lum)/(255-228)))}ctx.putImageData(data,0,0);canvas.toBlob(blob=>{URL.revokeObjectURL(url);if(!blob)return reject(new Error("Gagal membuat PNG transparan."));resolve(new File([blob],(file.name||"ttd").replace(/\.[^.]+$/,"")+".png",{type:"image/png"}))},"image/png")}catch(err){URL.revokeObjectURL(url);reject(err)}};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("File bukan gambar yang valid."))};img.src=url})}
 

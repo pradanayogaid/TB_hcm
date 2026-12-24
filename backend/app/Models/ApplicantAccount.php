@@ -43,4 +43,9 @@ class ApplicantAccount extends Authenticatable
             'applicant_account_id'
         );
     }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(ApplicantProfileDocument::class, 'applicant_account_id');
+    }
 }

@@ -1028,6 +1028,9 @@ html.dark .payslip-head img { filter: brightness(0) invert(1); }
 .employee-create-modal #empModeExcel,
 .employee-create-modal #empModePelamar { padding-bottom:18px; }
 html.dark .employee-create-modal .modal-title-icon { border-color:#294b78; background:#142b4c; color:#8bbcff; }
+.serlok-wrap { grid-column: 1 / -1; }
+.serlok-map { height: 300px; width: 100%; border: 1px solid var(--line); border-radius: 10px; z-index: 0; }
+#serlokReadout { margin-top: 6px; font-size: 12px; }
 
 /* ---------------------------------------------------------------- Toast */
 .toast {

@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ApplicantAccount;
+use App\Models\ApplicantDocument;
+use App\Models\ApplicantProfileDocument;
 use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentVacancy;
+use App\Support\ApplicantDocuments;
 use App\Support\SpreadsheetReader;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -22,7 +27,7 @@ class RecruitmentApplicantController extends Controller
     // Daftar kandidat untuk HCM internal.
     public function index()
     {
-        return RecruitmentApplicant::with('vacancy')
+        return RecruitmentApplicant::with(['vacancy', 'documents', 'account.profile'])
             ->orderByDesc('applied_at')
             ->get()
             ->map(fn ($applicant) => $this->toHcm($applicant));
@@ -279,13 +284,15 @@ class RecruitmentApplicantController extends Controller
     // API publik: menerima lamaran dan memberikan token status rahasia.
     public function publicApply(Request $request)
     {
-        $data = $request->validate([
+        $data = $request->validate(array_merge([
             'vacancy_code' => ['required', 'string', 'exists:recruitment_vacancies,code'],
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['required', 'string', 'max:50'],
             'source' => ['nullable', 'string', 'max:100'],
-        ]);
+        ], ApplicantDocuments::rules()));
+
+        ApplicantDocuments::assertNames($request->file('documents', []));
 
         $token = Str::random(64);
 
@@ -320,6 +327,8 @@ class RecruitmentApplicantController extends Controller
 
             return $applicant;
         });
+
+        ApplicantDocuments::store($applicant, $request->file('documents', []));
 
         return response()->json([
             'message' => 'Lamaran berhasil diterima.',
@@ -372,16 +381,74 @@ class RecruitmentApplicantController extends Controller
         return [
             'id' => $applicant->id,
             'code' => $applicant->code,
-            'name' => $applicant->name,
+            'name' => $applicant->account?->name ?? $applicant->name,
             'vacancy' => $applicant->vacancy?->code,
             'vacancy_title' => $applicant->vacancy?->title,
-            'email' => $applicant->email,
+            'email' => $applicant->account?->email ?? $applicant->email,
             'phone' => $applicant->phone,
             'source' => $applicant->source,
             'score' => (int) $applicant->score,
             'applied' => $applicant->applied_at?->format('Y-m-d'),
             'stage' => $applicant->stage,
             'status' => $applicant->status,
+            'documents' => $applicant->documents->map(fn ($doc) => [
+                'id' => $doc->id,
+                'type' => $doc->type,
+                'name' => $doc->original_name,
+                'mime' => $doc->mime,
+                'size' => (int) $doc->size,
+                'view_url' => '/api/applicant-documents/' . $doc->id . '/view',
+                'download_url' => '/api/applicant-documents/' . $doc->id . '/download',
+            ])->values(),
+            'photo_url' => $applicant->account?->profile?->photo_path
+                ? '/api/applicant-photos/' . $applicant->account->id . '/view'
+                : null,
+            'profile_documents' => $applicant->account?->documents->map(fn ($doc) => [
+                'id' => $doc->id,
+                'type' => $doc->type,
+                'name' => $doc->original_name,
+                'mime' => $doc->mime,
+                'size' => (int) $doc->size,
+                'view_url' => '/api/applicant-profile-documents/' . $doc->id . '/view',
+                'download_url' => '/api/applicant-profile-documents/' . $doc->id . '/download',
+            ])->values() ?? [],
         ];
+    }
+
+    public function viewDocument(ApplicantDocument $document)
+    {
+        abort_unless(Storage::disk('local')->exists($document->path), 404, 'File tidak ditemukan.');
+
+        return Storage::disk('local')->response($document->path);
+    }
+
+    public function downloadDocument(ApplicantDocument $document)
+    {
+        abort_unless(Storage::disk('local')->exists($document->path), 404, 'File tidak ditemukan.');
+
+        return Storage::disk('local')->download($document->path, $document->original_name);
+    }
+
+    public function viewProfileDocument(ApplicantProfileDocument $document)
+    {
+        abort_unless(Storage::disk('local')->exists($document->path), 404, 'File tidak ditemukan.');
+
+        return Storage::disk('local')->response($document->path);
+    }
+
+    public function downloadProfileDocument(ApplicantProfileDocument $document)
+    {
+        abort_unless(Storage::disk('local')->exists($document->path), 404, 'File tidak ditemukan.');
+
+        return Storage::disk('local')->download($document->path, $document->original_name);
+    }
+
+    public function viewPhoto(ApplicantAccount $account)
+    {
+        $path = $account->profile?->photo_path;
+
+        abort_unless($path && Storage::disk('local')->exists($path), 404, 'Foto tidak ditemukan.');
+
+        return Storage::disk('local')->response($path);
     }
 }

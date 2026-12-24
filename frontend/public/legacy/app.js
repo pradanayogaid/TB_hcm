@@ -513,8 +513,7 @@ const GROUPS = [
     ['settings-approval', 'Alur Persetujuan', 'git-branch']
   ] },
   { id: 'portal', label: 'PORTAL PENGGUNA', icon: 'user', items: [
-    ['ess', 'Employee Self Service', 'user'],
-    ['careers-portal', 'Public Recruitment Portal', 'globe']
+    ['ess', 'Employee Self Service', 'user']
   ] }
 ];
 if (['admin', 'hrd'].includes(window.userRole)) {
@@ -528,6 +527,9 @@ addMenu('payroll',['salary-master','Gaji Karyawan','wallet'],['labor-allocation'
 addMenu('hradmin',['assignment-letters','Surat Penugasan','file']);
 addMenu('reports',['report-manhour','Laporan Man-hour','clock'],['report-utilization','Ketersediaan & Utilisasi','chart'],['report-labor','Biaya Tenaga Kerja Proyek','wallet']);
 addMenu('settings',['settings-payroll','Konfigurasi Payroll','calculator'],['settings-roles','Hak Akses (Konsep)','shield'],['integration-status','Integrasi ERP','git-branch']);
+// Disembunyikan dari sidebar saja; definisi menu dan akses go() tetap dipertahankan.
+const HIDDEN_MENU_GROUPS = new Set(['organization', 'workforce', 'competency']);
+const HIDDEN_MENU_ITEMS = new Set(['performance-analysis']);
 const meta = {};
 GROUPS.forEach(g => g.items.forEach(it => { meta[it[0]] = { title: it[1], group: g.label, icon: it[2], gid: g.id }; }));
 // Halaman detail karyawan: tanpa item menu sidebar, tapi go() tetap lolos guard meta.
@@ -697,9 +699,11 @@ function nav() {
     && $('#sidebar')?.classList.contains('collapsed');
   const search = collapsed ? '' : ($('#sidebarSearchInput')?.value || '').trim().toLowerCase();
   for (const g of GROUPS) {
+    if (HIDDEN_MENU_GROUPS.has(g.id)) continue;
+    const visibleItems = g.items.filter(([id]) => !HIDDEN_MENU_ITEMS.has(id));
     const items = search
-      ? g.items.filter(([, label]) => `${g.label} ${label}`.toLowerCase().includes(search))
-      : g.items;
+      ? visibleItems.filter(([, label]) => `${g.label} ${label}`.toLowerCase().includes(search))
+      : visibleItems;
     if (!items.length) continue;
     const expanded = collapsed || !!search || openGroups.has(g.id);
     html += `<div class="navgroup"><button class="group-title" data-group="${g.id}" aria-expanded="${expanded}" title="${esc(g.label)}"><span class="gicon">${icon(g.icon)}</span><span class="glabel">${g.label}</span><span class="arrow">${icon('chevron-down')}</span></button>`;
@@ -760,9 +764,10 @@ function go(id) {
   if (window.innerWidth < 900) $('#sidebar').classList.remove('open');
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (id.startsWith('employee-')) syncRecords().then(render).catch(err => toast(err.message));
-  if (id.startsWith('attendance-')) syncAttendance().then(render).catch(err => toast(err.message));
+  if (id.startsWith('attendance-') || id === 'ess') syncAttendance().then(render).catch(err => toast(err.message));
   if (id === 'accounts') syncAccounts().then(render).catch(err => toast(err.message));
   if (id === 'offering-letters') syncOfferingLetters().then(render).catch(err => toast(err.message));
+  if (id === 'employee-offboarding') syncPaklarings().then(render).catch(err => toast(err.message));
   if (id === 'audit-log') {
     window.api('/api/audit-logs').then(rows => { state.auditLogs = rows; render(); }).catch(err => toast(err.message));
   }
@@ -1258,6 +1263,7 @@ function essPortal() {
       ${panel('Riwayat Kehadiran', '5 hari terakhir (simulasi).', table(['Tanggal', 'Masuk', 'Keluar', 'Status', 'Lokasi'], att.map(a => [fmtDate(a.date), a.in === '-' ? '—' : a.in, a.out === '-' ? '—' : a.out, badge(a.status), esc(a.location)])))}
       ${panel('Pengajuan Cuti & Izin', 'Status pengajuan milik karyawan.', myLeaves.length ? table(['Jenis', 'Periode', 'Hari', 'Status'], myLeaves.map(l => [esc(l.type), fmtDate(l.start) + ' – ' + fmtDate(l.end), l.days, badge(l.status)])) : '<div class="muted">Belum ada pengajuan.</div>', `<button class="link" data-action="add:leave">Ajukan →</button>`)}
     </div>`
+    + (attMe() ? panel('Absensi Saya', 'Serlok dari GPS perangkat; absen masuk harus di dalam radius lokasi kerja yang disetujui HRD.', `<div class="row-actions">${attBtn('clock', 'Absen Masuk / Pulang', 'btn primary')}${attBtn('location-request', 'Ajukan Titik Lokasi', 'btn')}</div>`) : '')
     + `<div class="grid2">
       ${panel('Slip Gaji Saya', 'Slip yang sudah dibayar dan terhubung dengan akun Anda.', (window.__myPayslips || []).length ? table(['Periode', 'Bruto', 'Potongan', 'Netto', 'Aksi'], window.__myPayslips.map(slip => [esc(slip.period?.name || '—'), moneyValue(slip.gross), moneyValue(slip.deduction), `<b>${moneyValue(slip.net)}</b>`, `<button class="link" data-action="detail:payslip:${slip.id}">Lihat Slip</button>`])) : '<div class="muted">Belum ada slip gaji berstatus Dibayar.</div>')}
       ${panel('Pengumuman', 'Informasi terbaru dari HRD.', anns.map(a => `<div class="listrow"><span class="square-icon">${icon('megaphone')}</span><div style="flex:1"><strong>${esc(a.title)}</strong><small>${esc(a.category)} · ${fmtDate(a.date)}</small></div><button class="link" data-action="detail:announcement:${a.id}">Baca</button></div>`).join(''))}
@@ -1680,7 +1686,7 @@ Object.assign(LIST_BUILDERS, {
   'applicants': () => ({
     title: 'Pelamar', sub: 'Data pelamar, tahapan seleksi, dan skor penilaian.',
     cols: ['ID', 'Nama Kandidat', 'Lowongan', 'Email', 'Melamar', 'Tahap', 'Skor', 'Status', 'Aksi'],
-    rows: state.applicants.map(a => [`<b>${esc(a.id)}</b>`, esc(a.name), esc((vac(a.vacancy) || {}).title || a.vacancy), esc(a.email), fmtDate(a.applied), badge(a.stage, 'purple'), a.score, badge(a.status), detailBtn('applicant', a.id)]),
+    rows: state.applicants.map(a => [`<b>${esc(a.id)}</b>`, `${a.photo_url ? `<img src="${esc(a.photo_url)}" alt="" style="width:22px;height:22px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:6px">` : ''}${esc(a.name)}`, esc((vac(a.vacancy) || {}).title || a.vacancy), esc(a.email), fmtDate(a.applied), badge(a.stage, 'purple'), a.score, badge(a.status), detailBtn('applicant', a.id)]),
     add: { kind: 'applicant', label: 'Tambah Pelamar' },
     stats: [{ label: 'Total', value: state.applicants.length, sub: 'pelamar' }, { label: 'Proses', value: state.applicants.filter(a => a.status === 'Proses').length, sub: 'kandidat' }, { label: 'Selesai', value: state.applicants.filter(a => a.status === 'Selesai').length, sub: 'kandidat' }],
     note: 'Pelamar dapat berasal dari input manual HRD atau portal publik simulasi.'
@@ -2106,10 +2112,23 @@ function openDetail(type, id) {
       ? `<div class="panel-title" style="margin:18px 0 8px">Keputusan Tahap Ini</div><div class="row-actions" style="flex-wrap:wrap"><button class="btn primary" data-action="stage:${a.id}:${nextStage}">Lolos ke ${nextStage}</button><button class="btn" data-action="stage:${a.id}:Ditolak">Tidak Lolos</button></div>`
       : '';
 
+    const docs = Array.isArray(a.documents) ? a.documents : [];
+    const pdocs = Array.isArray(a.profile_documents) ? a.profile_documents : [];
+    const docRow = d => `<div class="listrow" style="padding:6px 0"><div><strong>${esc(d.type)}</strong><small>${esc(d.name)} · ${Math.max(1, Math.round((d.size || 0) / 1024))} KB</small></div><div class="row-actions"><a class="btn mini" href="${esc(d.view_url)}" target="_blank" rel="noopener">Lihat</a><a class="btn mini" href="${esc(d.download_url)}">Unduh</a></div></div>`;
+    const docPanel = `<div class="panel-title" style="margin:18px 0 8px">Dokumen Pelamar</div>`
+      + (docs.length || pdocs.length
+        ? `${pdocs.length ? '<div class="muted" style="margin:4px 0">Dokumen profil</div><div style="display:grid;gap:6px">' + pdocs.map(docRow).join('') + '</div>' : ''}${docs.length ? '<div class="muted" style="margin:8px 0 4px">Dokumen lamaran</div><div style="display:grid;gap:6px">' + docs.map(docRow).join('') + '</div>' : ''}`
+        : '<div class="muted">Belum ada dokumen.</div>');
+
+    const photo = a.photo_url
+      ? `<div style="margin-bottom:12px"><img src="${esc(a.photo_url)}" alt="Foto pelamar" style="width:72px;height:72px;object-fit:cover;border-radius:50%;border:1px solid #e2e8f0"></div>`
+      : '';
+
     return modal('Pelamar — ' + esc(a.name),
-      `<div class="formgrid">${info('ID', esc(a.id))}${info('Lowongan', esc((vac(a.vacancy) || {}).title || a.vacancy))}${info('Email', esc(a.email))}${info('Telepon', esc(a.phone || '-'))}${info('Melamar', fmtDate(a.applied))}${info('Skor', a.score)}${info('Tahap', badge(a.stage, 'purple'))}${info('Status', badge(a.status))}</div>`
+      photo + `<div class="formgrid">${info('ID', esc(a.id))}${info('Lowongan', esc((vac(a.vacancy) || {}).title || a.vacancy))}${info('Email', esc(a.email))}${info('Telepon', esc(a.phone || '-'))}${info('Melamar', fmtDate(a.applied))}${info('Skor', a.score)}${info('Tahap', badge(a.stage, 'purple'))}${info('Status', badge(a.status))}</div>`
       + `<div class="panel-title" style="margin:18px 0 8px">Ubah Tahap Seleksi</div><div class="row-actions" style="flex-wrap:wrap">${['Screening', 'Interview', 'Offering', 'Diterima', 'Ditolak'].map(st => `<button class="btn mini ${st === a.stage ? 'primary' : ''}" data-action="stage:${a.id}:${st}">${st}</button>`).join('')}</div>`
-      + flow,
+      + flow
+      + docPanel,
       footer);
   }
   if (type === 'vacancy') {
@@ -2271,6 +2290,8 @@ function act(a) {
   if (cmd === 'offering-detail') return openOfferingLetter(x);
   if (cmd === 'offering-send') return sendOfferingLetter(x);
   if (cmd === 'offering-delete') return deleteOfferingLetter(x);
+  if (cmd === 'paklaring-send') return sendPaklaring(x);
+  if (cmd === 'paklaring-delete') return deletePaklaring(x);
   if (cmd === 'csv' || cmd === 'export') return exportCSV();
   if (cmd === 'directory-filter') {
     employeeFilterDraft = employeeDirectoryType;
@@ -2486,6 +2507,38 @@ async function syncOfferingLetters() {
   if (!canManageEmployees()) return;
   const data = await window.api('/api/offering-letters');
   state.offeringLetters = data.offering_letters || [];
+}
+
+async function syncPaklarings() {
+  if (!canManageEmployees()) return;
+  const data = await window.api('/api/paklarings');
+  paklarings = data.paklarings || [];
+}
+
+function sendPaklaring(id) {
+  const p = paklarings.find(x => String(x.id) === String(id));
+  if (!p) return;
+  formModal('Kirim Paklaring ke /karir',
+    `<div class="formgrid">
+      <label>Email akun /karir<div class="muted">Paklaring akan muncul di akun /karir dengan email ini.</div><input class="input" type="email" name="recipient_email" value="${esc(p.employee?.email || '')}" required></label>
+    </div>`,
+    'Kirim', async form => {
+      try {
+        await window.api('/api/paklarings/' + id + '/send', { method: 'PUT', body: form });
+        await syncPaklarings();
+        done('Paklaring dikirim ke /karir.');
+      } catch (err) { toast(err.message); }
+    });
+}
+
+async function deletePaklaring(id) {
+  if (!confirm('Hapus paklaring ini?')) return;
+  try {
+    await window.api('/api/paklarings/' + id, { method: 'DELETE' });
+    await syncPaklarings();
+    render();
+    toast('Paklaring dihapus.');
+  } catch (err) { toast(err.message); }
 }
 
 function offeringLetterForm() {
@@ -3193,6 +3246,7 @@ document.addEventListener('DOMContentLoaded', init);
 
 /* ------------------------------------- dokumen, kontrak, riwayat, on/offboarding (API) */
 let records = { documents: [], contracts: [], histories: [], processes: [] };
+let paklarings = [];
 
 async function syncRecords() {
   if (!canManageEmployees()) return;
@@ -3295,8 +3349,22 @@ LIST_BUILDERS['employee-history'] = () => ({
           addBtn(action, 'Unggah ' + docType)
         );
       };
-      result.extraPanels = documentPanel('Paklaring', 'document-paklaring')
-        + documentPanel('Offering Letter', 'document-offering');
+      result.extraPanels = documentPanel('Offering Letter', 'document-offering')
+        + (() => {
+          const rows = paklarings.map(p => [
+            `<b>${esc(p.employee?.name || '-')}</b><div class="muted">${esc(p.employee?.code || '')}</div>`,
+            esc(p.number),
+            day(p.issue_date),
+            esc(p.masa_kerja),
+            badge(p.status),
+            `<a class="link" href="${esc(p.document_url)}" target="_blank" rel="noopener">Lihat Paklaring</a> `
+              + (p.status === 'Draft' ? `<button class="link" data-action="paklaring-send:${p.id}">Kirim ke /karir</button> ` : '')
+              + `<button class="link" data-action="paklaring-delete:${p.id}">Hapus</button>`
+          ]);
+          return panel('Paklaring', 'Surat keterangan kerja; kirim manual ke portal /karir karyawan.',
+            table(['Karyawan', 'Nomor', 'Tanggal', 'Masa Kerja', 'Status', 'Aksi'], rows),
+            addBtn('paklaring', 'Buat Paklaring'));
+        })();
     }
     return result;
   };
@@ -3323,7 +3391,7 @@ function recordAct(kind, id) {
   const field = (label, html) => `<label>${label}<br>${html}</label>`;
   const input = (name, type, extra) => `<input class="input" name="${name}" type="${type || 'text'}" ${extra || ''}>`;
   const options = list => list.map(v => [v, v]);
-  const employee = field('Karyawan', selectHtml('employee_id', state.employees.map(e => [e._id, e.id + ' - ' + e.name]), '', 'required'));
+  const employee = field('Karyawan', selectHtml('employee_id', state.employees.filter(e => e._id).map(e => [e._id, e.id + ' - ' + e.name]), '', 'required'));
 
   if (kind === 'document' || kind === 'document-paklaring' || kind === 'document-offering') {
     const fixedType = kind === 'document-paklaring' ? 'Paklaring'
@@ -3395,8 +3463,17 @@ function recordAct(kind, id) {
   }
   if (kind === 'history') {
     return recordForm('Tambah Riwayat', employee + field('Tanggal', input('date', 'date', 'required'))
-      + field('Jenis', selectHtml('type', options(['Penempatan', 'Promosi', 'Rotasi', 'Mutasi']))) + field('Catatan', input('note')),
+      + field('Jenis', selectHtml('type', options(['Penempatan', 'Promosi', 'Rotasi', 'Mutasi'])))
+      + field('Catatan (bebas)', `<textarea class="input" name="note" rows="2" maxlength="500" placeholder="Isi catatan apa saja"></textarea>`),
     '/api/histories', 'POST');
+  }
+  if (kind === 'paklaring') {
+    const today = new Date().toLocaleDateString('en-CA');
+    return recordForm('Buat Paklaring', employee
+      + field('Tanggal Surat', input('issue_date', 'date', 'value="' + today + '"'))
+      + field('Tanggal Akhir Kerja', input('end_date', 'date', 'value="' + today + '"'))
+      + field('Masa Kerja (kosongkan = otomatis dari tanggal bergabung s.d. tanggal akhir)', input('masa_kerja', 'text', 'placeholder="contoh: 1 September 2026 s.d. 1 Desember 2026"')),
+    '/api/paklarings', 'POST');
   }
   if (kind === 'onboarding' || kind === 'offboarding') {
     const exit = kind === 'offboarding';
@@ -3426,9 +3503,10 @@ async function syncAttendance(month) {
 }
 
 const attBtn = (action, label, cls) => `<button class="${cls || 'link'}" data-action="att-${action}">${label}</button>`;
+const attMe = () => att.me;
 const attAdd = (action, label) => canManageEmployees() ? attBtn(action, label, 'btn primary') : '';
-const attRow = a => [who(a), day(a.date), a.clock_in || '—', a.clock_out || '—', a.late_minutes ? a.late_minutes + ' mnt' : '—', esc(a.location_name || 'Koreksi')];
-const attCols = ['Karyawan', 'Tanggal', 'Masuk', 'Pulang', 'Terlambat', 'Lokasi'];
+const attRow = a => [who(a), day(a.date), a.clock_in || '—', a.clock_out || '—', a.late_minutes ? a.late_minutes + ' mnt' : '—', esc(a.location_name || 'Koreksi'), canManageEmployees() ? attBtn('attendance-delete:' + a.id, 'Hapus') : '—'];
+const attCols = ['Karyawan', 'Tanggal', 'Masuk', 'Pulang', 'Terlambat', 'Lokasi', 'Aksi'];
 
 attendanceToday = function () {
   return header('Absensi Hari Ini', 'Absen memakai lokasi perangkat dan harus di dalam radius lokasi kerja.',
@@ -3448,17 +3526,18 @@ LIST_BUILDERS['attendance-location'] = () => ({
     ...att.locations.map(l => [
       esc(l.name), l.latitude + ', ' + l.longitude, l.radius + ' m',
       esc(l.payroll_location || 'WS'), badge(l.status),
-      canManageEmployees() ? attBtn('location:' + l.id, 'Ubah') : '—'
+      canManageEmployees() ? attBtn('location:' + l.id, 'Ubah') + ' · ' + attBtn('location-delete:' + l.id, 'Hapus') : '—'
     ]),
     ...att.location_requests.map(r => [
       esc(r.name) + '<br><small>' + esc(r.employee?.name || 'Karyawan') + '</small>',
-      r.latitude + ', ' + r.longitude,
+      r.latitude + ', ' + r.longitude + (r.accuracy ? '<br><small>Akurasi ±' + Math.round(r.accuracy) + ' m</small>' : ''),
       '—',
       '—',
       badge(r.status),
-      r.status === 'Menunggu' && canManageEmployees()
-        ? attBtn('location-approve:' + r.id, 'Setujui') + ' · ' + attBtn('location-reject:' + r.id, 'Tolak')
-        : '—'
+      attBtn('location-view:' + r.id, 'Lihat Peta')
+        + (r.status === 'Menunggu' && canManageEmployees()
+          ? ' · ' + attBtn('location-approve:' + r.id, 'Setujui') + ' · ' + attBtn('location-reject:' + r.id, 'Tolak')
+          : '')
     ])
   ],
   actions: attAdd('location', 'Tambah Lokasi') + (att.me ? attBtn('location-request', 'Ajukan Titik Lokasi', 'btn') : '')
@@ -3466,11 +3545,16 @@ LIST_BUILDERS['attendance-location'] = () => ({
 LIST_BUILDERS['attendance-correction'] = () => ({
   title: 'Koreksi Absensi', sub: 'Koreksi dan dinas luar kota diputuskan atasan langsung atau HRD.',
   cols: ['Karyawan', 'Jenis', 'Tanggal', 'Masuk', 'Pulang', 'Alasan', 'Status', 'Aksi'],
-  rows: att.corrections.map(c => [who(c), esc(c.type || 'Koreksi'),
-    c.end_date && c.end_date !== c.date ? day(c.date) + ' – ' + day(c.end_date) : day(c.date),
-    c.clock_in || '—', c.clock_out || '—', esc(c.reason), badge(c.status),
-    c.status === 'Menunggu' && c.employee_id !== att.me && (canManageEmployees() || c.employee.manager_id === att.me)
-      ? attBtn('approve:' + c.id, 'Setujui') + ' · ' + attBtn('reject:' + c.id, 'Tolak') : '—']),
+  rows: att.corrections.map(c => {
+    let act = c.type === 'Terlambat' && c.status === 'Menunggu' && String(c.employee_id) === String(att.me)
+      ? attBtn('correction-reason:' + c.id, 'Isi Keterangan')
+      : c.status === 'Menunggu' && c.employee_id !== att.me && (canManageEmployees() || c.employee.manager_id === att.me)
+        ? attBtn('approve:' + c.id, 'Setujui') + ' · ' + attBtn('reject:' + c.id, 'Tolak') : '—';
+    if (canManageEmployees()) act = (act !== '—' ? act + ' · ' : '') + attBtn('correction-delete:' + c.id, 'Hapus');
+    return [who(c), esc(c.type || 'Koreksi'),
+      c.end_date && c.end_date !== c.date ? day(c.date) + ' – ' + day(c.end_date) : day(c.date),
+      c.clock_in || '—', c.clock_out || '—', c.reason ? esc(c.reason) : '<span class="muted">Belum ada keterangan</span>', badge(c.status), act];
+  }),
   actions: att.me ? attBtn('correction', 'Ajukan Koreksi / Dinas', 'btn primary') : ''
 });
 LIST_BUILDERS['attendance-recap'] = () => {
@@ -3503,7 +3587,7 @@ LIST_BUILDERS['attendance-recap'] = () => {
       who(s.a), s.days, s.ws, s.lk, s.late, s.minutes, s.open,
       s.spr.toFixed(0), s.lp.toFixed(0)
     ]),
-    actions: attAdd('payroll-input', 'Input SPR / LP') +
+    actions: attAdd('payroll-input', 'Input SPR / LP') + ' ' + attAdd('payroll-range', 'Input SPR / LP Rentang') +
       ' ' + attBtn('month', 'Pilih Bulan', 'btn') +
       ' ' + attBtn('annual-report', 'Laporan Tahunan', 'btn primary')
   };
@@ -3718,6 +3802,111 @@ function getPosition(ok) {
   navigator.geolocation.getCurrentPosition(p => ok(p.coords), () => toast('Lokasi tidak bisa dibaca. Izinkan akses lokasi.'), { enableHighAccuracy: true, timeout: 15000 });
 }
 
+let leafletPromise = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (!leafletPromise) {
+    leafletPromise = new Promise((resolve, reject) => {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(css);
+      const js = document.createElement('script');
+      js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      js.onload = () => resolve(window.L);
+      js.onerror = () => { leafletPromise = null; reject(new Error('Peta gagal dimuat.')); };
+      document.head.appendChild(js);
+    });
+  }
+  return leafletPromise;
+}
+
+// Peta serlok: state {latitude, longitude, accuracy} dimutasi saat marker digeser/diklik.
+// Marker bisa digeser dan peta bisa diklik; posisi awal diambil dari GPS asli perangkat.
+async function initSerlokMap(state, { draggable = true } = {}) {
+  const el = $('#serlokMap');
+  const readout = $('#serlokReadout');
+  const setInput = (name, value) => {
+    const inputEl = document.querySelector(`#appForm [name="${name}"]`);
+    if (inputEl) inputEl.value = value ?? '';
+  };
+  const paint = () => {
+    if (readout) {
+      readout.textContent = state.latitude != null
+        ? Number(state.latitude).toFixed(7) + ', ' + Number(state.longitude).toFixed(7)
+          + (state.accuracy ? ' · akurasi ±' + Math.round(state.accuracy) + ' m' : '')
+        : 'Titik belum dipilih — klik peta atau geser marker.';
+    }
+  };
+  paint();
+
+  // GPS asli perangkat diambil sejak awal agar koordinat tetap terisi
+  // walau pustaka peta gagal dimuat (mis. tanpa internet).
+  const gps = draggable && window.isSecureContext && navigator.geolocation
+    ? new Promise(resolve => {
+        navigator.geolocation.getCurrentPosition(
+          p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+          () => resolve(null),
+          { enableHighAccuracy: true, timeout: 15000 }
+        );
+      })
+    : Promise.resolve(null);
+
+  let L;
+  try { L = await loadLeaflet(); } catch {
+    const pos = await gps;
+    if (pos && document.body.contains(el)) {
+      state.accuracy = pos.accuracy;
+      state.latitude = pos.lat;
+      state.longitude = pos.lng;
+      setInput('latitude', Number(pos.lat).toFixed(7));
+      setInput('longitude', Number(pos.lng).toFixed(7));
+      setInput('accuracy', pos.accuracy ? Math.round(pos.accuracy) : '');
+      paint();
+    }
+    return;
+  }
+  if (!el || !document.body.contains(el)) return;
+
+  const start = state.latitude != null
+    ? [state.latitude, state.longitude]
+    : [-7.2575, 112.7521]; // Surabaya; segera diluruskan ke GPS perangkat
+  const map = L.map(el).setView(start, 16);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© OpenStreetMap contributors',
+  }).addTo(map);
+  const marker = L.marker(start, { draggable }).addTo(map);
+  const move = ll => {
+    state.latitude = ll.lat;
+    state.longitude = ll.lng;
+    setInput('latitude', Number(ll.lat).toFixed(7));
+    setInput('longitude', Number(ll.lng).toFixed(7));
+    setInput('accuracy', state.accuracy ? Math.round(state.accuracy) : '');
+    paint();
+  };
+  marker.on('dragend', () => move(marker.getLatLng()));
+  setTimeout(() => map.invalidateSize(), 60);
+
+  if (!draggable) { move({ lat: start[0], lng: start[1] }); return; }
+
+  map.on('click', e => { marker.setLatLng(e.latlng); move(e.latlng); });
+  gps.then(pos => {
+    if (!pos || !document.body.contains(el)) return;
+    state.accuracy = pos.accuracy;
+    marker.setLatLng(pos);
+    map.setView(pos, 17);
+    move(pos);
+  });
+}
+
+const serlokFields = () =>
+  '<input type="hidden" name="latitude" required>' +
+  '<input type="hidden" name="longitude" required>' +
+  '<input type="hidden" name="accuracy">' +
+  '<div class="serlok-wrap"><div id="serlokMap" class="serlok-map"></div>' +
+  '<div class="muted" id="serlokReadout">Memuat peta...</div></div>';
+
 function attAct(kind, id) {
   const input = (label, name, type, value, required = true) => `<label>${label}<br><input class="input" name="${name}" type="${type}" value="${esc(value ?? '')}" ${required ? 'required' : ''} ${type === 'number' ? 'step="any"' : ''}></label>`;
   if (kind === 'clock') {
@@ -3734,16 +3923,21 @@ function attAct(kind, id) {
       ? todayAttendance
       : null;
 
-    // Clock-out tidak membutuhkan pemilihan lokasi ulang.
+    // Clock-out tidak membutuhkan pemilihan lokasi ulang, tetapi hanya setelah jam pulang shift.
     if (openAttendance) {
-      (async () => {
-        try {
-          const res = await window.api('/api/attendance/clock', { method: 'POST', body: {} });
-          await syncAttendance(att.today.slice(0, 7));
-          render();
-          toast(res.message);
-        } catch (err) { toast(err.message); }
-      })();
+      const myEmp = state.employees.find(e => String(e._id) === String(att.me));
+      const myShift = att.shifts.find(s => String(s.id) === String(myEmp?.shift_id || ''));
+      const pulangInfo = myShift ? ' Jam pulang shift: <b>' + esc(String(myShift.end_time).slice(0, 5)) + '</b>.' : '';
+      formModal('Absen Pulang',
+        '<p>Absen masuk tercatat pukul <b>' + esc(openAttendance.clock_in || '-') + '</b>.' + pulangInfo + '</p>' +
+        '<p class="muted">Absen pulang hanya dapat dilakukan setelah jam pulang shift. Sebelum jam pulang, absen pulang akan ditolak.</p>',
+        'Absen Pulang', async () => {
+          try {
+            const res = await window.api('/api/attendance/clock', { method: 'POST', body: { intent: 'out' } });
+            await syncAttendance(att.today.slice(0, 7));
+            done(res.message);
+          } catch (err) { toast(err.message); }
+        });
       return;
     }
 
@@ -3755,12 +3949,24 @@ function attAct(kind, id) {
       return toast('Belum ada lokasi kerja aktif. Hubungi HRD.');
     }
 
-    return attForm(
-      'Pilih Lokasi Kerja untuk Absen Masuk',
-      '<label>Lokasi Kerja<br>' + selectHtml('location_id', activeLocations) + '</label>',
+    const serlok = { intent: 'in' };
+    const empClockIn = state.employees.find(e => String(e._id) === String(att.me));
+    const shiftClockIn = att.shifts.find(s => String(s.id) === String(empClockIn?.shift_id || '')) || att.shifts.find(s => s.status === 'Aktif');
+    const toMins = t => { const [h, m] = String(t || '').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+    const jakartaHM = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()).replace(/^24:/, '00:');
+    const isLateIn = !!shiftClockIn && (toMins(jakartaHM) - toMins(shiftClockIn.start_time) > (Number(shiftClockIn.tolerance) || 0));
+    attForm(
+      'Absen Masuk — Serlok Lokasi',
+      '<label>Lokasi Kerja<br>' + selectHtml('location_id', activeLocations) + '</label>' +
+      (isLateIn ? input('Keterangan telat', 'reason', 'text', '', 'required') : '') +
+      serlokFields() +
+      '<p class="muted serlok-wrap">Marker mengikuti GPS perangkat. Geser marker bila perlu; absen hanya diterima di dalam radius lokasi terpilih.</p>',
       '/api/attendance/clock',
-      'POST'
+      'POST',
+      serlok
     );
+    initSerlokMap(serlok);
+    return;
   }
   if (kind === 'shift') {
     const s = att.shifts.find(x => String(x.id) === id) || {};
@@ -3773,53 +3979,44 @@ function attAct(kind, id) {
       + selectHtml('shift_id', att.shifts.map(s => [s.id, s.name])) + '</label>', '/api/shift-assign', 'POST');
   }
   if (kind === 'location-request') {
+    const serlok = {};
     attForm('Ajukan Titik Lokasi Kerja',
       input('Nama Lokasi', 'name', 'text') +
-      input('Latitude GPS', 'latitude', 'number') +
-      input('Longitude GPS', 'longitude', 'number') +
-      input('Alasan / Keterangan', 'reason', 'text', '', false),
-      '/api/location-requests', 'POST');
-
-    const fillGPS = () => {
-      const f = $('#appForm');
-      if (!f) return;
-      if (!navigator.geolocation) {
-        toast('Browser tidak mendukung GPS.');
-        return;
-      }
-      toast('Mengambil koordinat GPS...');
-      navigator.geolocation.getCurrentPosition(
-        c => {
-          const form = $('#appForm');
-          if (!form) return;
-          form.elements.latitude.value = c.coords.latitude.toFixed(7);
-          form.elements.longitude.value = c.coords.longitude.toFixed(7);
-          toast('Koordinat GPS berhasil diisi.');
-        },
-        e => {
-          const msg = e.code === 1
-            ? 'Izin lokasi ditolak. Izinkan akses lokasi pada browser.'
-            : e.code === 2
-              ? 'Lokasi tidak tersedia.'
-              : 'GPS gagal mendapatkan lokasi. Coba lagi.';
-          toast(msg);
-        },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-      );
-    };
-
-    fillGPS();
+      input('Alasan / Keterangan', 'reason', 'text', '', false) +
+      serlokFields() +
+      '<p class="muted serlok-wrap">Geser marker ke titik lokasi kerja Anda. Koordinat diambil dari GPS perangkat, tanpa mengetik manual.</p>',
+      '/api/location-requests', 'POST', serlok);
+    initSerlokMap(serlok);
+    return;
+  }
+  if (kind === 'location-view') {
+    const r = att.location_requests.find(x => String(x.id) === id);
+    if (!r) return;
+    const state = { latitude: Number(r.latitude), longitude: Number(r.longitude), accuracy: r.accuracy };
+    modal('Titik Lokasi — ' + r.name,
+      `<p class="muted">${esc(r.employee?.name || 'Karyawan')} · ${esc(r.status)}${r.accuracy ? ' · akurasi ±' + Math.round(r.accuracy) + ' m' : ''}</p>` +
+      '<div id="serlokMap" class="serlok-map"></div>' +
+      '<p class="muted" id="serlokReadout"></p>');
+    initSerlokMap(state, { draggable: false });
     return;
   }
   if (kind === 'location-approve' || kind === 'location-reject') {
     const status = kind === 'location-approve' ? 'Disetujui' : 'Ditolak';
     const body = status === 'Disetujui'
-      ? '<p>Tentukan lokasi payroll (WS/LK):</p><label>Lokasi Payroll<br>' +
+      ? '<p>Tentukan lokasi payroll (WS/LK) dan radius absensi:</p><label>Lokasi Payroll<br>' +
         selectHtml('payroll_location', [['WS', 'WS'], ['LK', 'LK']], 'WS') +
-        '</label>'
+        '</label>' + input('Radius (meter)', 'radius', 'number', 100)
       : '<p>Apakah pengajuan titik lokasi ini akan ditolak?</p>';
     return attForm('Keputusan Pengajuan Lokasi', body,
       '/api/location-requests/' + id, 'PUT', { status });
+  }
+  if (kind === 'attendance-delete') {
+    const a = att.attendances.find(x => String(x.id) === id) || {};
+    return attForm('Hapus Absensi', '<p>Absensi <b>' + esc(a.employee?.name || 'karyawan') + '</b>' + (a.date ? ' tanggal <b>' + esc(day(a.date)) + '</b>' : '') + ' akan dihapus permanen. Lanjutkan?</p>', '/api/attendances/' + id, 'DELETE');
+  }
+  if (kind === 'location-delete') {
+    const l = att.locations.find(x => String(x.id) === id) || {};
+    return attForm('Hapus Lokasi Kerja', '<p>Lokasi <b>' + esc(l.name || '') + '</b> akan dihapus permanen. Lanjutkan?</p>', '/api/locations/' + id, 'DELETE');
   }
   if (kind === 'location') {
     const l = att.locations.find(x => String(x.id) === id) || {};
@@ -3878,6 +4075,14 @@ function attAct(kind, id) {
     }
     return;
   }
+  if (kind === 'correction-reason') {
+    const c = att.corrections.find(x => String(x.id) === String(id)) || {};
+    return attForm('Keterangan Keterlambatan', input('Keterangan telat (alasan keterlambatan)', 'reason', 'text', c.reason || ''), '/api/corrections/' + id + '/reason', 'PUT');
+  }
+  if (kind === 'correction-delete') {
+    const c = att.corrections.find(x => String(x.id) === String(id)) || {};
+    return attForm('Hapus Koreksi Absensi', '<p>Koreksi <b>' + esc(c.type || 'Koreksi') + '</b> tanggal <b>' + esc(day(c.date || '')) + '</b> akan dihapus permanen. Lanjutkan?</p>', '/api/corrections/' + id, 'DELETE');
+  }
   if (kind === 'approve' || kind === 'reject') {
     const status = kind === 'approve' ? 'Disetujui' : 'Ditolak';
     return attForm('Koreksi Absensi', `<p>Tandai pengajuan sebagai ${status}?</p>`, '/api/corrections/' + id, 'PUT', { status });
@@ -3899,6 +4104,30 @@ function attAct(kind, id) {
       input('Tanggal', 'date', 'date', defaultDate) +
       '<label>SPR (angka bulat, contoh 1)<br><input class="input" name="spr" type="number" min="0" step="1" value="0" required></label>' +
       '<label>LP (angka bulat, contoh 1)<br><input class="input" name="lp" type="number" min="0" step="1" value="0" required></label>',
+      '/api/attendance/payroll-inputs',
+      'PUT'
+    );
+  }
+
+  if (kind === 'payroll-range') {
+    const employees = state.employees
+      .filter(e => e.status === 'Aktif' && e._id)
+      .map(e => [String(e._id), e.id + ' - ' + e.name]);
+
+    if (!employees.length) {
+      return toast('Data karyawan aktif belum tersedia.');
+    }
+
+    const defaultDate = att.today || (att.month ? att.month + '-01' : new Date().toISOString().slice(0, 10));
+
+    return attForm(
+      'Input SPR / LP Rentang',
+      '<label>Karyawan<br>' + selectHtml('employee_id', employees) + '</label>' +
+      input('Tanggal Mulai', 'date', 'date', defaultDate) +
+      input('Tanggal Selesai', 'end_date', 'date', defaultDate) +
+      '<label>SPR per hari (angka bulat, contoh 1)<br><input class="input" name="spr" type="number" min="0" step="1" value="0" required></label>' +
+      '<label>LP per hari (angka bulat, contoh 1)<br><input class="input" name="lp" type="number" min="0" step="1" value="0" required></label>' +
+      '<p class="muted serlok-wrap">Nilai SPR/LP yang sama diterapkan ke setiap hari dalam rentang (misal perjalanan sopir beberapa hari).</p>',
       '/api/attendance/payroll-inputs',
       'PUT'
     );

@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\ApplicantAccount;
 use App\Models\ApplicantProfile;
+use App\Models\ApplicantProfileDocument;
 use App\Models\OfferingLetter;
 use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentVacancy;
+use App\Support\ApplicantDocuments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -121,7 +123,7 @@ class ApplicantPortalController extends Controller
 
     public function updateProfile(Request $request)
     {
-        $data = $request->validate([
+        $data = $request->validate(array_merge([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:50'],
             'dob' => ['sometimes', 'nullable', 'date', 'before_or_equal:today'],
@@ -131,8 +133,11 @@ class ApplicantPortalController extends Controller
             'major' => ['sometimes', 'nullable', 'string', 'max:255'],
             'cert' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'exp' => ['sometimes', 'nullable', 'string', 'max:20000'],
+            'photo' => ['sometimes', 'nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
             'cv' => ['sometimes', 'nullable', 'file', 'mimes:pdf,doc,docx', 'max:2048'],
-        ]);
+        ], ApplicantDocuments::rules()));
+
+        ApplicantDocuments::assertNames($request->file('documents', []));
 
         $account = $request->user();
         $profile = $account->profile()->firstOrCreate([]);
@@ -140,6 +145,7 @@ class ApplicantPortalController extends Controller
         if (array_key_exists('name', $data)) {
             $account->name = $data['name'];
             $account->save();
+            $account->applications()->update(['name' => $account->name]);
         }
 
         unset($data['name']);
@@ -166,12 +172,43 @@ class ApplicantPortalController extends Controller
             $data['cv_size'] = $file->getSize();
         }
 
-        unset($data['cv']);
+        $oldPhoto = $profile->photo_path;
+
+        if ($request->hasFile('photo')) {
+            $file = $request->file('photo');
+            $data['photo_path'] = $file->storeAs(
+                'applicant-photos/' . $account->id,
+                Str::uuid() . '.' . strtolower($file->getClientOriginalExtension()),
+                'local'
+            );
+        }
+
+        unset($data['cv'], $data['photo']);
         $profile->fill($data);
         $profile->save();
 
+        if ($request->hasFile('photo') && $oldPhoto && $oldPhoto !== $profile->photo_path) {
+            Storage::disk('local')->delete($oldPhoto);
+        }
+
         if ($request->hasFile('cv') && $oldCv && $oldCv !== $profile->cv_path) {
             Storage::disk('local')->delete($oldCv);
+        }
+
+        $docs = ApplicantDocuments::storeForAccount($account, $request->file('documents', []));
+        $cvDoc = collect($docs)->firstWhere('type', 'CV');
+
+        if ($cvDoc) {
+            if ($oldCv && $oldCv !== $cvDoc->path && Storage::disk('local')->exists($oldCv)) {
+                Storage::disk('local')->delete($oldCv);
+            }
+
+            $profile->forceFill([
+                'cv_path' => $cvDoc->path,
+                'cv_original_name' => $cvDoc->original_name,
+                'cv_mime_type' => $cvDoc->mime,
+                'cv_size' => $cvDoc->size,
+            ])->save();
         }
 
         return response()->json([
@@ -197,11 +234,40 @@ class ApplicantPortalController extends Controller
         );
     }
 
+    public function profilePhoto(Request $request)
+    {
+        $profile = $request->user()->profile;
+
+        abort_unless(
+            $profile && $profile->photo_path
+            && Storage::disk('local')->exists($profile->photo_path),
+            404,
+            'Foto profil belum tersedia.'
+        );
+
+        return Storage::disk('local')->response($profile->photo_path);
+    }
+
+    public function profileDocument(Request $request, ApplicantProfileDocument $document)
+    {
+        abort_unless(
+            $document->applicant_account_id === $request->user()->id,
+            403,
+            'Dokumen ini bukan milik akun kamu.'
+        );
+
+        abort_unless(Storage::disk('local')->exists($document->path), 404, 'File tidak ditemukan.');
+
+        return Storage::disk('local')->response($document->path);
+    }
+
     public function apply(Request $request)
     {
-        $data = $request->validate([
+        $data = $request->validate(array_merge([
             'vacancy_code' => ['required', 'string', 'exists:recruitment_vacancies,code'],
-        ]);
+        ], ApplicantDocuments::rules()));
+
+        ApplicantDocuments::assertNames($request->file('documents', []));
 
         $account = $request->user();
         $profile = $account->profile;
@@ -268,6 +334,8 @@ class ApplicantPortalController extends Controller
             return $applicant;
         });
 
+        ApplicantDocuments::store($applicant, $request->file('documents', []));
+
         return response()->json([
             'message' => 'Lamaran berhasil dikirim.',
             'application' => $this->applicationData(
@@ -306,6 +374,16 @@ class ApplicantPortalController extends Controller
                 'exp' => $profile->exp,
                 'has_cv' => (bool) $profile->cv_path,
                 'cv_original_name' => $profile->cv_original_name,
+                'has_photo' => (bool) $profile->photo_path,
+                'photo_url' => '/api/public/recruitment/profile/photo',
+                'documents' => $account->documents->map(fn ($doc) => [
+                    'id' => $doc->id,
+                    'type' => $doc->type,
+                    'name' => $doc->original_name,
+                    'mime' => $doc->mime,
+                    'size' => (int) $doc->size,
+                    'url' => '/api/public/recruitment/profile/documents/' . $doc->id,
+                ])->values(),
             ] : null,
         ];
     }

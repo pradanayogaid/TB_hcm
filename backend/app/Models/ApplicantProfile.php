@@ -17,6 +17,7 @@ class ApplicantProfile extends Model
         'major',
         'cert',
         'exp',
+        'photo_path',
         'cv_path',
         'cv_original_name',
         'cv_mime_type',

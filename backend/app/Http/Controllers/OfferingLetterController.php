@@ -3,14 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Models\ApplicantAccount;
+use App\Models\ApplicantDocument;
+use App\Models\ApplicantProfileDocument;
 use App\Models\Employee;
 use App\Models\EmployeeContract;
+use App\Models\EmployeeDocument;
+use App\Models\EmployeeHistory;
 use App\Models\OfferingLetter;
 use App\Models\Position;
 use App\Models\RecruitmentApplicant;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -168,6 +173,12 @@ class OfferingLetterController extends Controller
             'signature' => ['nullable', 'file', 'mimes:png,jpg,jpeg', 'max:2048'],
         ]);
 
+        abort_if(
+            $data['decision'] === 'terima' && ! $request->hasFile('signature'),
+            422,
+            'Tanda tangan wajib diunggah sebelum menyetujui offering letter.'
+        );
+
         $letter = OfferingLetter::with('applicant.vacancy')->findOrFail($data['offering_id']);
 
         abort_unless(
@@ -297,8 +308,53 @@ class OfferingLetterController extends Controller
                 'end_date' => $contractEnd,
             ]);
 
+            // Riwayat kerja otomatis karyawan baru.
+            $employee->load('position.department');
+            EmployeeHistory::create([
+                'employee_id' => $employee->id,
+                'date' => $joinDate,
+                'type' => 'Penempatan',
+                'position_name' => $employee->position?->title ?? '-',
+                'department_name' => $employee->position?->department?->name ?? '-',
+                'note' => 'Karyawan baru dari offering letter '.$letter->number,
+            ]);
+
+            // Dokumen pelamar (CV, surat lamaran, ijazah, dst) otomatis masuk ke Dokumen Karyawan.
+            $this->copyApplicantDocuments($applicant, $employee);
+
             return $employee;
         });
+    }
+
+    // Salin dokumen lamaran + dokumen profil pelamar ke dokumen karyawan.
+    private function copyApplicantDocuments(RecruitmentApplicant $applicant, Employee $employee): void
+    {
+        $sources = ApplicantDocument::where('applicant_id', $applicant->id)
+            ->get(['type', 'original_name', 'path'])
+            ->all();
+        if ($applicant->applicant_account_id) {
+            $sources = array_merge($sources, ApplicantProfileDocument::where('applicant_account_id', $applicant->applicant_account_id)
+                ->get(['type', 'original_name', 'path'])
+                ->all());
+        }
+
+        $disk = Storage::disk('local');
+        foreach ($sources as $doc) {
+            $path = $doc['path'];
+            if (! $path || ! $disk->exists($path)) {
+                continue;
+            }
+            $ext = pathinfo($path, PATHINFO_EXTENSION);
+            $target = 'employee-documents/'.$employee->id.'/'.Str::random(20).($ext ? '.'.$ext : '');
+            $disk->copy($path, $target);
+            EmployeeDocument::create([
+                'employee_id' => $employee->id,
+                'type' => mb_strtoupper(mb_substr($doc['type'] ?: 'DOKUMEN', 0, 100)),
+                'number' => $doc['original_name'] ? mb_substr($doc['original_name'], 0, 100) : null,
+                'path' => $target,
+                'status' => 'Menunggu',
+            ]);
+        }
     }
 
     private function contractMonths(?string $contractType): ?int
