@@ -1488,11 +1488,14 @@ Object.assign(LIST_BUILDERS, {
     const remaining = ownBalance
       ? (ownBalance.remaining ?? Math.max(0, ownBalance.quota - ownBalance.used - ownBalance.pending))
       : '—';
-
     return {
       title: 'Pengajuan Cuti & Izin', sub: 'Semua pengajuan cuti, izin, dan sakit beserta statusnya.',
       cols: ['No. Pengajuan', 'Karyawan', 'Jenis', 'Periode', 'Hari', 'Diajukan', 'Status', 'Aksi'],
-      rows: state.leaves.map(l => [`<b>${esc(l.no)}</b>`, avatarCell(emp(l.emp)), esc(l.type), fmtDate(l.start) + ' – ' + fmtDate(l.end), l.days, fmtDateTime(l.requested), badge(l.status), `${detailBtn('leave', l.no)}${l.status === 'Menunggu' && (window.__leaveLive ? l.canDecide : true) ? ' ' + rowActions('leave', l.no) : ''}`]),
+      rows: state.leaves.map(l => [
+        `<b>${esc(l.no)}</b>`, avatarCell(emp(l.emp)), esc(l.type), fmtDate(l.start) + ' – ' + fmtDate(l.end),
+        l.days, fmtDateTime(l.requested), badge(l.status),
+        `${detailBtn('leave', l.no)}${l.status === 'Menunggu' && (window.__leaveLive ? l.canDecide : true) ? ' ' + rowActions('leave', l.no) : ''}`
+      ]),
       add: { kind: 'leave', label: 'Ajukan Cuti' },
       stats: [
         { label: 'Menunggu', value: state.leaves.filter(l => l.status === 'Menunggu').length, sub: 'pengajuan' },
@@ -2057,7 +2060,7 @@ function openDetail(type, id) {
     const l = leave(id); if (!l) return toast('Pengajuan tidak ditemukan.');
     const e = emp(l.emp);
     return modal('Pengajuan ' + esc(l.no),
-      `<div class="formgrid">${info('Karyawan', esc(e.name))}${info('Jenis', esc(l.type))}${info('Mulai', fmtDate(l.start))}${info('Selesai', fmtDate(l.end))}${info('Jumlah Hari', l.days + ' hari')}${info('Diajukan', fmtDateTime(l.requested))}${info('Status', badge(l.status))}${info('Alasan', esc(l.reason))}</div>`,
+      `<div class="formgrid">${info('Karyawan', esc(e.name))}${info('Jenis', esc(l.type))}${info('Mulai', fmtDate(l.start))}${info('Selesai', fmtDate(l.end))}${info('Jumlah Hari', l.days + ' hari')}${info('Diajukan', fmtDateTime(l.requested))}${info('Status', badge(l.status))}${info('Alasan', esc(l.reason))}${info('Dokumen Pendukung', window.hcmLeaveDocumentLink(l))}</div>`,
       l.status === 'Menunggu' && (window.__leaveLive ? l.canDecide : true) ? `<button class="btn" data-action="reject:leave:${l.no}">Tolak</button><button class="btn primary" data-action="approve:leave:${l.no}">Setujui</button>` : '');
   }
   if (type === 'overtime') {

@@ -7,6 +7,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::get('/leaves', [LeaveController::class, 'index']);
     Route::get('/leaves-hcm', [LeaveController::class, 'hcm']);   // bentuk state HCM (hcm_leave_api.js)
     Route::post('/leaves', [LeaveController::class, 'store']);
+    Route::get('/leaves/{leave}/document', [LeaveController::class, 'viewDocument']);
     Route::put('/leaves/{leave}/decision', [LeaveController::class, 'decide']);
     Route::put('/leaves/{leave}/cancel', [LeaveController::class, 'cancel']);
 

@@ -12,6 +12,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class LeaveController extends Controller
@@ -98,6 +100,7 @@ class LeaveController extends Controller
                     'no' => $r->number, 'pk' => $r->id, 'emp' => $r->employee->code, 'type' => $r->type->name,
                     'start' => $r->start_date->toDateString(), 'end' => $r->end_date->toDateString(), 'days' => (int) $r->days,
                     'reason' => $r->reason, 'requested' => $r->created_at->copy()->timezone(self::TZ)->format('Y-m-d H:i:s'),
+                    'documentName' => $r->document_path ? $r->document_original_name : null,
                     'status' => $r->status, 'note' => $r->decision_note,
                     'pendingLabel' => $r->status === 'Menunggu' ? $pending->first()?->label : null,
                     'canDecide' => $r->status === 'Menunggu' && $r->employee_id !== $me?->id
@@ -146,6 +149,7 @@ class LeaveController extends Controller
 
     public function store(Request $request, ApprovalService $approvals)
     {
+        $documentRules = ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'];
         $data = $request->validate([
             'employee_id' => ['nullable', 'exists:employees,id'],
             'emp' => ['nullable', 'string', 'max:30'],              // kode karyawan gaya HCM (EMP-001)
@@ -154,6 +158,7 @@ class LeaveController extends Controller
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'reason' => ['required', 'string', 'max:500'],
+            'document' => ['nullable', ...$documentRules],
         ]);
 
         if (empty($data['employee_id']) && ! empty($data['emp'])) {
@@ -178,6 +183,9 @@ class LeaveController extends Controller
 
         $type = LeaveType::where('status', 'Aktif')->find($data['leave_type_id']);
         abort_unless($type, 422, 'Jenis cuti tidak aktif.');
+        if ($this->requiresDocument($type)) {
+            $request->validate(['document' => ['required', ...$documentRules]]);
+        }
         if ($type->deducts_balance) {
             abort_unless($this->hasCompletedProbation($employee), 422,
                 'Pengajuan cuti yang memotong saldo hanya dapat dibuat setelah masa kerja 3 bulan.');
@@ -190,35 +198,78 @@ class LeaveController extends Controller
         abort_if($days < 1, 422, 'Tidak ada hari kerja pada rentang ini.');
         abort_if($type->max_days && $days > $type->max_days, 422, "Maksimal {$type->max_days} hari untuk {$type->name}.");
 
-        $leave = DB::transaction(function () use ($employee, $type, $data, $start, $days, $approvals) {
-            // kunci baris karyawan agar dua pengajuan bersamaan tidak lolos bersama
-            Employee::whereKey($employee->id)->lockForUpdate()->first();
+        $document = $request->file('document');
+        $mimeType = $document?->getMimeType();
+        $extension = match ($mimeType) {
+            'application/pdf' => 'pdf',
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            default => null,
+        };
+        abort_unless($document === null || $extension !== null, 422, 'Dokumen harus berupa PDF atau gambar JPG, PNG, atau WEBP.');
 
-            $overlap = LeaveRequest::where('employee_id', $employee->id)->whereIn('status', ['Menunggu', 'Disetujui'])
-                ->whereDate('start_date', '<=', $data['end_date'])->whereDate('end_date', '>=', $data['start_date'])->exists();
-            abort_if($overlap, 422, 'Tanggal bertabrakan dengan pengajuan cuti lain.');
+        $documentPath = $document?->storeAs('leave-documents', Str::uuid().'.'.$extension, 'local');
+        abort_unless($document === null || $documentPath, 500, 'Dokumen cuti gagal disimpan.');
 
-            if ($type->deducts_balance) {
-                $remaining = $this->remaining($employee, $start->year, true);
-                abort_if($days > $remaining, 422, 'Saldo cuti tahunan tidak mencukupi.');
+        try {
+            $leave = DB::transaction(function () use ($employee, $type, $data, $start, $days, $approvals, $document, $documentPath, $mimeType) {
+                // kunci baris karyawan agar dua pengajuan bersamaan tidak lolos bersama
+                Employee::whereKey($employee->id)->lockForUpdate()->first();
+
+                $overlap = LeaveRequest::where('employee_id', $employee->id)->whereIn('status', ['Menunggu', 'Disetujui'])
+                    ->whereDate('start_date', '<=', $data['end_date'])->whereDate('end_date', '>=', $data['start_date'])->exists();
+                abort_if($overlap, 422, 'Tanggal bertabrakan dengan pengajuan cuti lain.');
+
+                if ($type->deducts_balance) {
+                    $remaining = $this->remaining($employee, $start->year, true);
+                    abort_if($days > $remaining, 422, 'Saldo cuti tahunan tidak mencukupi.');
+                }
+
+                $leave = LeaveRequest::create([
+                    'number' => $this->nextNumber($start->year),
+                    'employee_id' => $employee->id,
+                    'leave_type_id' => $type->id,
+                    'start_date' => $data['start_date'],
+                    'end_date' => $data['end_date'],
+                    'days' => $days,
+                    'reason' => $data['reason'],
+                    'document_path' => $documentPath,
+                    'document_original_name' => $document?->getClientOriginalName(),
+                    'document_mime_type' => $mimeType,
+                    'current_level' => 1,
+                ]);
+                $approvals->start($leave, $employee, ApprovalService::LEAVE);
+
+                return $leave;
+            });
+        } catch (\Throwable $exception) {
+            if ($documentPath) {
+                Storage::disk('local')->delete($documentPath);
             }
 
-            $leave = LeaveRequest::create([
-                'number' => $this->nextNumber($start->year),
-                'employee_id' => $employee->id,
-                'leave_type_id' => $type->id,
-                'start_date' => $data['start_date'],
-                'end_date' => $data['end_date'],
-                'days' => $days,
-                'reason' => $data['reason'],
-                'current_level' => 1,
-            ]);
-            $approvals->start($leave, $employee, ApprovalService::LEAVE);
-
-            return $leave;
-        });
+            throw $exception;
+        }
 
         return response()->json($leave->load('employee:id,code,name,manager_id', 'type:id,name', 'steps'), 201);
+    }
+
+    public function viewDocument(Request $request, LeaveRequest $leave)
+    {
+        $user = $request->user();
+        $employeeId = Employee::where('user_id', $user->id)->value('id');
+        $canViewAll = in_array($user->role, ['admin', 'hrd', 'manajemen'], true);
+        $canViewOwnOrDirectReport = $employeeId !== null && (
+            (int) $leave->employee_id === (int) $employeeId
+            || Employee::whereKey($leave->employee_id)->where('manager_id', $employeeId)->exists()
+        );
+        abort_unless($canViewAll || $canViewOwnOrDirectReport, 403, 'Tidak punya akses ke dokumen cuti ini.');
+        abort_unless($leave->document_path && Storage::disk('local')->exists($leave->document_path), 404, 'Dokumen cuti tidak ditemukan.');
+
+        return Storage::disk('local')->response($leave->document_path, null, [
+            'Content-Type' => $leave->document_mime_type,
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function decide(Request $request, LeaveRequest $leave, ApprovalService $approvals)
@@ -316,6 +367,13 @@ class LeaveController extends Controller
         LeaveBalance::updateOrCreate(Arr::only($data, ['employee_id', 'year']), ['quota' => $data['quota']]);
 
         return response()->noContent();
+    }
+
+    private function requiresDocument(LeaveType $type): bool
+    {
+        $requirement = mb_strtolower(trim((string) $type->doc_requirement));
+
+        return $requirement !== '' && ! in_array($requirement, ['-', 'tidak wajib', 'opsional', 'optional', 'tidak ada'], true);
     }
 
     private function defaultQuota(Employee $e): int
