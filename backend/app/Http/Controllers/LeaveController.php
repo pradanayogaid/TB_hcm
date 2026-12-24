@@ -51,10 +51,10 @@ class LeaveController extends Controller
         $quotas = LeaveBalance::where('year', $year)->pluck('quota', 'employee_id');
 
         $balances = Employee::where('status', 'Aktif')->when(! $all, fn ($q) => $q->whereIn('id', $ids))
-            ->orderBy('code')->get(['id', 'code', 'name', 'employment_type'])
+            ->orderBy('code')->get(['id', 'code', 'name', 'employment_type', 'join_date'])
             ->map(function ($e) use ($sums, $quotas) {
                 $rows = $sums->get($e->id, collect());
-                $quota = $quotas[$e->id] ?? $this->defaultQuota($e);
+                $quota = $this->hasCompletedProbation($e) ? ($quotas[$e->id] ?? $this->defaultQuota($e)) : 0;
                 $used = (int) $rows->firstWhere('status', 'Disetujui')?->total;
                 $pending = (int) $rows->firstWhere('status', 'Menunggu')?->total;
                 $remaining = max(0, $quota - $used - $pending);
@@ -115,10 +115,10 @@ class LeaveController extends Controller
         $quotas = LeaveBalance::where('year', $year)->pluck('quota', 'employee_id');
 
         $balances = Employee::where('status', 'Aktif')->when(! $all, fn ($q) => $q->whereIn('id', $ids))
-            ->orderBy('code')->get(['id', 'code', 'employment_type'])
+            ->orderBy('code')->get(['id', 'code', 'employment_type', 'join_date'])
             ->map(function ($e) use ($sums, $quotas) {
                 $rows = $sums->get($e->id, collect());
-                $quota = (int) ($quotas[$e->id] ?? $this->defaultQuota($e));
+                $quota = $this->hasCompletedProbation($e) ? (int) ($quotas[$e->id] ?? $this->defaultQuota($e)) : 0;
                 $used = (int) $rows->firstWhere('status', 'Disetujui')?->total;
                 $pending = (int) $rows->firstWhere('status', 'Menunggu')?->total;
 
@@ -178,6 +178,10 @@ class LeaveController extends Controller
 
         $type = LeaveType::where('status', 'Aktif')->find($data['leave_type_id']);
         abort_unless($type, 422, 'Jenis cuti tidak aktif.');
+        if ($type->deducts_balance) {
+            abort_unless($this->hasCompletedProbation($employee), 422,
+                'Pengajuan cuti yang memotong saldo hanya dapat dibuat setelah masa kerja 3 bulan.');
+        }
 
         $start = Carbon::parse($data['start_date']);
         $end = Carbon::parse($data['end_date']);
@@ -316,12 +320,29 @@ class LeaveController extends Controller
 
     private function defaultQuota(Employee $e): int
     {
-        return $e->employment_type === 'Magang' ? 0 : self::DEFAULT_QUOTA;
+        return $e->employment_type === 'Magang' || ! $this->hasCompletedProbation($e)
+            ? 0
+            : self::DEFAULT_QUOTA;
     }
 
     private function quotaFor(Employee $e, int $year): int
     {
+        if (! $this->hasCompletedProbation($e)) {
+            return 0;
+        }
+
         return LeaveBalance::where('employee_id', $e->id)->where('year', $year)->value('quota') ?? $this->defaultQuota($e);
+    }
+
+    private function hasCompletedProbation(Employee $e): bool
+    {
+        if (! $e->join_date) {
+            return false;
+        }
+
+        $eligibleDate = $e->join_date->copy()->addMonthsNoOverflow(3)->toDateString();
+
+        return now(self::TZ)->toDateString() >= $eligibleDate;
     }
 
     private function sumDays(int $employeeId, int $year, string $status): int
