@@ -121,7 +121,6 @@ import AccountsPage from './pages/settings/AccountsPage';
 
 // Portal
 import EssPortalPage from './pages/portal/EssPortalPage';
-import CareersPortalPage from './pages/portal/CareersPortalPage';
 
 function AdminHrdOnly({ role, children }) {
   if (!['admin', 'hrd'].includes(role)) {
@@ -270,7 +269,6 @@ function AuthenticatedApp({ user }) {
 
               {/* Portal */}
               <Route path="/ess" element={<EssPortalPage />} />
-              <Route path="/careers-portal" element={<CareersPortalPage />} />
 
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>

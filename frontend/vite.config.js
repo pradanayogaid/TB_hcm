@@ -35,21 +35,8 @@ const excludePublicBackupsPlugin = {
   },
 };
 
-const karirPortalPlugin = {
-  name: 'karir-portal-route',
-  configureServer(server) {
-    server.middlewares.use((req, res, next) => {
-      const url = req.url || '';
-      if (url === '/karir/' || url.startsWith('/karir/?')) {
-        req.url = url.replace('/karir/', '/karir/index.html');
-      }
-      next();
-    });
-  },
-};
-
 export default defineConfig({
-  plugins: [karirPortalPlugin, react(), tailwindcss(), excludePublicBackupsPlugin],
+  plugins: [react(), tailwindcss(), excludePublicBackupsPlugin],
   server: {
     host: true,
     port: 5173,
