@@ -27,7 +27,7 @@ function buildAlloc(period,rows){const out=[];Object.entries(rows).forEach(([id,
 for(const period of ['Oktober 2026','November 2026'])if(!state.batches[period]){const rows=Object.fromEntries(state.employees.filter(e=>e.status==='Aktif').map(e=>[e.id,payrollFor(e,period)]));state.batches[period]={status:'Disetujui',journal:'POSTED (MOCK)',rows,allocation:buildAlloc(period,rows),paid:Object.fromEntries(Object.keys(rows).map(id=>[id,{ref:'MOCK-TRF-'+period,date:state.periods.find(p=>p.period===period).payDate}]))};}
 persist();
 function createBatch(){if(state.batches[payPeriod])return toast('Snapshot periode sudah tersedia.');if(state.adjustments.some(a=>(a.period||'Desember 2026')===payPeriod&&a.status==='Menunggu')||state.timesheets.some(t=>periodFromDate(t.date)===payPeriod&&t.status==='Menunggu')||state.overtimes.some(t=>periodFromDate(t.date)===payPeriod&&t.status==='Menunggu'))return toast('Selesaikan approval timesheet, lembur dan penyesuaian terlebih dahulu.');const rows=Object.fromEntries(state.employees.filter(e=>e.status==='Aktif').map(e=>[e.id,payrollFor(e,payPeriod)]));if(Object.values(rows).some(r=>r.net<0))return toast('Netto negatif perlu review.');state.batches[payPeriod]={status:'Direview',journal:'Belum dikirim',rows,allocation:buildAlloc(payPeriod,rows),paid:{}};state.periods.find(p=>p.period===payPeriod).status='Direview';done('Snapshot payroll dibuat. Belum dibayar.');}
-const originalProcess=processPayroll;processPayroll=function(){if(state.batches[payPeriod])return go('payroll-batch');originalProcess();};
+const originalProcess=processPayroll;processPayroll=function(){if(state.batches[payPeriod])return go('payroll-batch-approval');originalProcess();};
 const allocRows=()=>state.batches[payPeriod]?.allocation||buildAlloc(payPeriod,Object.fromEntries(state.employees.filter(e=>e.status==='Aktif').map(e=>[e.id,payrollFor(e,payPeriod)])));
 function allocationView(aggregate=false){const rows=allocRows();const map={};rows.forEach(r=>{const z=map[r.project]??={hours:0,amount:0};z.hours+=r.hours;z.amount+=r.amount;});return {title:aggregate?'Biaya Tenaga Kerja Proyek':'Alokasi Biaya Tenaga Kerja',sub:'Distribusi gross salary + iuran perusahaan; bukan beban tambahan. Periode '+payPeriod,actions:picker(),extraToolbar:csv,cols:aggregate?['Proyek / Cost center','Jam basis','Biaya dialokasikan']:['Karyawan','Proyek / Cost center','Jam basis','Biaya dialokasikan'],rows:aggregate?Object.entries(map).map(([p,r])=>[projCell(p),NUM(r.hours),FMT(r.amount)]):rows.map(r=>[avatarCell(emp(r.emp)),projCell(r.project),NUM(r.hours),FMT(r.amount)]),stats:[rowStats('Total biaya',FMT(rows.reduce((a,r)=>a+r.amount,0)),'gross + employer contribution'),rowStats('Basis demo','160 jam','per karyawan, selisih ke overhead'),rowStats('Status',state.batches[payPeriod]?'Snapshot':'Pratinjau','Mock / bukan jurnal')],note:'Basis alokasi 160 jam ilustratif, bukan kebijakan TekBer. Jam tanpa timesheet proyek masuk overhead. Overtime/kapitalisasi harus mengikuti kebijakan Finance. Tidak ada posting nyata.'};}
 function assignmentsView(history=false){return {title:history?'Riwayat Penugasan':'Penugasan Personel',sub:'Referensi proyek dari ERP Project Management (MOCK).',cols:['ID','Personel','Proyek','Lokasi','Mulai','Selesai','Peran','Status','Aksi'],rows:state.assignments.filter(a=>!history||a.status==='Selesai'||a.end<TODAY).map(a=>[esc(a.id),avatarCell(emp(a.emp)),projCell(a.project),esc(project(a.project).site),fmtDate(a.start),fmtDate(a.end),esc(a.role),badge(a.status),a.status==='Aktif'?btn('hcm:finish:'+a.id,'Selesaikan'):'—']),add:history?null:{kind:'assignment',label:'Tambah Penugasan'},extraToolbar:csv,note:'Konflik jadwal dan cuti approved dicek saat penugasan. Sertifikasi wajib perlu verifikasi QHSE.'};}
@@ -159,5 +159,36 @@ dashboard=function(){return oldDash()+`<div class="grid2">${panel('Project Workf
 const oldEss=essPortal;
 essPortal=function(){const e=emp(essEmp);return oldEss()+panel('Penugasan Saya','Referensi ERP Project (mock).',activeAssignment(e.id).map(a=>`<div class="listrow"><div><strong>${esc(project(a.project).name)}</strong><small>${fmtDate(a.start)} — ${fmtDate(a.end)} · ${esc(project(a.project).site)}</small></div>${badge(a.status)}</div>`).join('')||'<p class="muted">Tidak ada penugasan aktif.</p>',btn('hcm:attendance','Check-in / Check-out (Demo)',true))+panel('Sertifikasi Saya','Data kompetensi simulasi.',state.certificates.filter(c=>c.emp===e.id).map(c=>`<div class="listrow"><div><strong>${esc(c.name)}</strong><small>${fmtDate(c.expiry)}</small></div>${badge(certStatus(c))}</div>`).join('')||'<p class="muted">Belum ada sertifikasi.</p>');};
 // Add period control to all payroll tables that depend on it.
-for(const key of ['salary-periods','salary-calc','salary-adjustments','salary-approval','report-payroll']){const original=LIST_BUILDERS[key];LIST_BUILDERS[key]=()=>{const d=original();return {...d,actions:picker()+(d.actions||'')+(key==='salary-approval'?btn('goto:payroll-batch','Approval Payroll Batch',true):''),note:key==='salary-periods'?'Snapshot, approval, posting mock dan pembayaran dicatat terpisah.':d.note};};}
+LIST_BUILDERS['payroll-batch-approval']=()=>{
+  const batches=Object.entries(state.batches||{})
+    .filter(([period,b])=>b&&b.pk)
+    .map(([period,b])=>({period,b}));
+
+  return {
+    title:'Approval Payroll Batch',
+    panelTitle:'Approval Payroll Batch',
+    panelSub:'Persetujuan berurutan HRD → Finance → Manajemen. Status dan progres ditampilkan dari server.',
+    actions:btn('export:csv','Export CSV')+btn('print','Cetak'),
+    extraToolbar:picker(),
+    cols:['Periode','Status Batch','Tahap Menunggu','Progres Persetujuan','Aksi'],
+    rows:batches.map(({period,b})=>{
+      const progress=(b.approvalProgress||[])
+        .map(s=>esc(s.label)+': '+badge(s.status))
+        .join(' · ')||'Belum ada data tahapan';
+
+      const action=b.canDecide&&b.status==='Direview'
+        ?btn('hcm:approvepay:'+b.pk,'Setujui',true)
+        :'—';
+
+      return [
+        esc(period),
+        badge(b.status),
+        esc(b.pendingApproval||'—'),
+        progress,
+        action
+      ];
+    })
+  };
+};
+for(const key of ['salary-periods','salary-calc','salary-adjustments','salary-approval','report-payroll']){const original=LIST_BUILDERS[key];LIST_BUILDERS[key]=()=>{const d=original();return {...d,actions:picker()+(d.actions||'')+(key==='salary-approval'?btn('goto:payroll-batch-approval','Approval Payroll Batch',true):''),note:key==='salary-periods'?'Snapshot, approval, posting mock dan pembayaran dicatat terpisah.':d.note};};}
 // Show model status explicitly for recruitment privacy; demo has no actual verification.

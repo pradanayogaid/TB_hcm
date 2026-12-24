@@ -4,12 +4,17 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\EmployeeDraftController;
 use App\Http\Controllers\EmployeeRecordController;
 use App\Http\Controllers\OrganizationController;
 use App\Models\AuditLog;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+
+// Link berbagi dokumen (WhatsApp) memakai signed URL berbatas waktu, tanpa login.
+Route::get('/documents/{document}/share', [EmployeeRecordController::class, 'view'])
+    ->middleware('signed')->name('documents.share');
 
 Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -22,6 +27,15 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::post('/attendance/clock', [AttendanceController::class, 'clock']);
     Route::post('/corrections', [AttendanceController::class, 'storeCorrection']);
     Route::put('/corrections/{correction}', [AttendanceController::class, 'decide']);
+
+    // Draft form + import spreadsheet. Harus sebelum /employees/{employee} agar tidak tertangkap binding.
+    Route::middleware('role:admin,hrd')->group(function () {
+        Route::get('/employees/draft', [EmployeeDraftController::class, 'show']);
+        Route::put('/employees/draft', [EmployeeDraftController::class, 'store']);
+        Route::delete('/employees/draft', [EmployeeDraftController::class, 'destroy']);
+        Route::post('/employees/import', [EmployeeController::class, 'import']);
+        Route::get('/employees/import-template', [EmployeeController::class, 'importTemplate']);
+    });
 
     Route::middleware('role:admin,hrd,finance,manajemen')->group(function () {
         Route::get('/employees', [EmployeeController::class, 'index']);
@@ -40,7 +54,8 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::middleware('role:admin,hrd')->group(function () {
         Route::get('/records', [EmployeeRecordController::class, 'index']);
         Route::post('/documents', [EmployeeRecordController::class, 'storeDocument']);
-        Route::get('/documents/{document}/download', [EmployeeRecordController::class, 'download']);
+            Route::get('/documents/{document}/download', [EmployeeRecordController::class, 'download']);
+            Route::get('/documents/{document}/view', [EmployeeRecordController::class, 'view']);
         Route::put('/documents/{document}', [EmployeeRecordController::class, 'documentStatus']);
         Route::delete('/documents/{document}', [EmployeeRecordController::class, 'destroyDocument']);
         Route::post('/contracts', [EmployeeRecordController::class, 'storeContract']);
@@ -49,6 +64,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
         Route::put('/processes/{process}', [EmployeeRecordController::class, 'updateProcess']);
         Route::put('/processes/{process}/date', [EmployeeRecordController::class, 'rescheduleProcess']);
         Route::delete('/processes/{process}', [EmployeeRecordController::class, 'cancelProcess']);
+        Route::put('/attendance/payroll-inputs', [AttendanceController::class, 'savePayrollInput']);
         Route::post('/shifts', [AttendanceController::class, 'saveShift']);
         Route::put('/shifts/{shift}', [AttendanceController::class, 'saveShift']);
         Route::put('/location-requests/{locationRequest}', [AttendanceController::class, 'decideLocationRequest']);
@@ -70,6 +86,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
 require __DIR__.'/api_leave.php';
 require __DIR__.'/api_timesheet.php';
 require __DIR__.'/api_salary.php';
+require __DIR__.'/api_payroll_settings.php';
 require __DIR__.'/api_hradmin.php';
 
 require __DIR__.'/api_workforce.php';

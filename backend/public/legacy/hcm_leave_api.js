@@ -46,6 +46,7 @@
     const body = `<div class="formgrid">
       ${fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)}
       ${fld('Jenis Cuti', sel('type', types))}
+      ${fld('Informasi Saldo Cuti', '<div id="leaveBalanceInfo" class="muted">Memuat saldo cuti...</div>')}
       ${fld('Tanggal Mulai', txt('start', TODAY, 'date', 'required'))}
       ${fld('Tanggal Selesai', txt('end', TODAY, 'date', 'required'))}
       ${fld('Jumlah Hari', '<span class="muted">Dihitung otomatis (hari kerja, tanpa libur aktif)</span>')}
@@ -69,6 +70,31 @@
         toast(e.message || 'Pengajuan gagal dikirim.');
       } finally { busy = false; }
     });
+
+    const updateLeaveBalance = () => {
+      const emp = $('#appForm select[name="emp"]').value;
+      const info = $('#leaveBalanceInfo');
+      const b = state.balances.find(x => x.emp === emp);
+
+      if (!b) {
+        info.textContent = 'Data saldo cuti karyawan ini tidak tersedia.';
+        return;
+      }
+
+      const quota = Number(b.quota) || 0;
+      const used = Number(b.used) || 0;
+      const pending = Number(b.pending) || 0;
+      const remaining = Math.max(0, quota - used - pending);
+
+      info.textContent =
+        `Jatah: ${quota} hari | Terpakai: ${used} hari | Menunggu: ${pending} hari | Sisa: ${remaining} hari`;
+    };
+
+    const empSelect = $('#appForm select[name="emp"]');
+    if (empSelect) {
+      empSelect.addEventListener('change', updateLeaveBalance);
+      updateLeaveBalance();
+    }
   };
 
   // --- setujui / tolak (tombol approve:leave:NO dan reject:leave:NO memanggil decide) ---

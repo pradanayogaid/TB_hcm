@@ -10,6 +10,7 @@ use App\Models\EmployeeProcess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -25,7 +26,16 @@ class EmployeeRecordController extends Controller
         $with = 'employee.position.department';
 
         return [
-            'documents' => EmployeeDocument::with('employee')->latest('id')->get()->makeHidden('path'),
+            'documents' => EmployeeDocument::with('employee')->latest('id')->get()
+                ->makeHidden('path')
+                ->map(function (EmployeeDocument $doc) {
+                    // Link 7 hari untuk dibagikan (mis. via WhatsApp) tanpa login.
+                    $doc->setAttribute('share_url', URL::temporarySignedRoute(
+                        'documents.share', now()->addDays(7), ['document' => $doc->id]
+                    ));
+
+                    return $doc;
+                }),
             'contracts' => EmployeeContract::with('employee')->orderByDesc('start_date')->get(),
             'histories' => EmployeeHistory::with('employee')->orderByDesc('date')->get(),
             'processes' => EmployeeProcess::with($with)->latest('id')->get(),
@@ -54,6 +64,14 @@ class EmployeeRecordController extends Controller
         $name = Str::slug($document->type.' '.$document->employee->name).'.'.pathinfo($document->path, PATHINFO_EXTENSION);
 
         return Storage::disk('local')->download($document->path, $name);
+    }
+
+    // Lihat dokumen langsung di browser (PDF/gambar tampil inline).
+    public function view(EmployeeDocument $document)
+    {
+        abort_unless(Storage::disk('local')->exists($document->path), 404, 'File tidak ditemukan.');
+
+        return Storage::disk('local')->response($document->path);
     }
 
     public function documentStatus(Request $request, EmployeeDocument $document)
