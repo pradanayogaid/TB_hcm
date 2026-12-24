@@ -1,14 +1,22 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App.jsx';
+import { BrowserRouter } from 'react-router-dom';
+import './styles/hcm.css';
+import './styles/shell.css';
+import App from './App';
 
-// tema tersimpan (kunci yang sama dengan mesin HCM)
 try {
-  if (localStorage.getItem('tekber_hcm_theme') === 'dark') document.documentElement.classList.add('dark');
-} catch { /* abaikan */ }
+  if (localStorage.getItem('tekber_hcm_theme') === 'dark') {
+    document.documentElement.classList.add('dark');
+  }
+} catch {
+  // ignore storage access errors
+}
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
-  </StrictMode>,
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </StrictMode>
 );
