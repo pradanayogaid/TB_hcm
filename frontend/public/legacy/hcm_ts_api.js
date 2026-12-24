@@ -9,12 +9,18 @@
   if (window.__hcmTsApi) return;
   window.__hcmTsApi = true;
   window.__tsLive = false;
+  window.hcmTimesheetSnapshot = () => ({ timesheets: state.timesheets || [], overtimes: state.overtimes || [], employees: state.employees || [], projects: state.projects || [] });
   let busy = false;
 
   async function syncPending() {
-    const pendingTs = (state.timesheets || []).filter(x => x.status === 'Menunggu');
-    const pendingOt = (state.overtimes || []).filter(x => x.status === 'Menunggu');
-    const pendingAdj = (state.adjustments || []).filter(x => x.status === 'Menunggu');
+    const pending = key => (state[key] || []).filter(row =>
+      row.status === 'Menunggu' && !(defaultData[key] || []).some(sample =>
+        Object.keys(sample).every(field => sample[field] === row[field])
+      )
+    );
+    const pendingTs = pending('timesheets');
+    const pendingOt = pending('overtimes');
+    const pendingAdj = pending('adjustments');
 
     const result = { failedTs: [], failedOt: [], failedAdj: [], sent: 0 };
     async function send(kind, row, payload, failed) {

@@ -35,7 +35,9 @@ class AttendanceController extends Controller
             'month' => $month,
             'today' => now(self::TZ)->toDateString(),
             'me' => $me?->id,
+            'me_shift_id' => $me?->shift_id,
             'attendances' => $scope(Attendance::query())
+                ->with(['shift:id,name', 'clockInLocation:id,name,payroll_location', 'clockOutLocation:id,name,payroll_location'])
                 ->whereBetween('date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
                 ->orderByDesc('date')->get(),
             'daily_payroll_inputs' => AttendancePayrollInput::with('employee:id,code,name,manager_id')
@@ -59,8 +61,8 @@ class AttendanceController extends Controller
     {
         $data = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employees,id'],
-            'date' => ['required', 'date'],
-            'end_date' => ['nullable', 'date', 'after_or_equal:date'],
+            'date' => ['required', 'date', 'before_or_equal:today'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:date', 'before_or_equal:today'],
             'spr' => ['required', 'integer', 'min:0'],
             'lp' => ['required', 'integer', 'min:0'],
         ]);
@@ -248,67 +250,78 @@ class AttendanceController extends Controller
         // absen masuk yang belum pulang (termasuk shift malam dari kemarin)
         $open = Attendance::where('employee_id', $employee->id)->whereNull('clock_out')
             ->where('date', '>=', $now->copy()->subDay()->toDateString())->latest('date')->first();
-        $shift = Shift::find($employee->shift_id) ?? Shift::where('status', 'Aktif')->orderBy('id')->first();
-        $overnight = $shift && $shift->end_time < $shift->start_time;
+        $clockInput = $request->validate([
+            'intent' => ['nullable', Rule::in(['in', 'out'])],
+            'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
+        ]);
+        $intent = $clockInput['intent'] ?? null;
+        if ($intent === 'out' && ! $open) {
+            abort(422, 'Absen masuk belum terisi. Absen pulang tidak dapat dilakukan.');
+        }
 
-        $intent = $request->validate(['intent' => ['nullable', Rule::in(['in', 'out'])]])['intent'] ?? null;
+        $pos = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'location_id' => ['required', 'integer', 'exists:work_locations,id'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+        $chosen = WorkLocation::where('status', 'Aktif')->find($pos['location_id']);
+        abort_unless($chosen, 422, 'Lokasi kerja yang dipilih sudah tidak aktif. Muat ulang halaman dan pilih lokasi aktif.');
+        abort_unless(
+            $this->distance($pos['latitude'], $pos['longitude'], $chosen->latitude, $chosen->longitude) <= $chosen->radius,
+            422,
+            'Anda berada di luar radius lokasi kerja.'
+        );
+        $locationName = $chosen->name;
 
-        // Absen pulang tidak memerlukan pemilihan lokasi ulang,
-        // tetapi hanya dapat dilakukan setelah jam pulang shift.
-        if ($open && (substr($open->date, 0, 10) === $now->toDateString() || $overnight)) {
-            if ($shift) {
-                $endAt = Carbon::parse(substr($open->date, 0, 10).' '.substr($shift->end_time, 0, 5), self::TZ);
-                if ($overnight) {
+        // Lokasi wajib dipilih dan divalidasi untuk absen masuk maupun pulang.
+        $openShift = $open
+            ? (Shift::find($open->shift_id) ?? Shift::find($employee->shift_id) ?? Shift::where('status', 'Aktif')->orderBy('id')->first())
+            : null;
+        $openOvernight = $openShift && $openShift->end_time < $openShift->start_time;
+        if ($open && (substr($open->date, 0, 10) === $now->toDateString() || $openOvernight)) {
+            if ($openShift) {
+                $endAt = Carbon::parse(substr($open->date, 0, 10).' '.substr($openShift->end_time, 0, 5), self::TZ);
+                if ($openOvernight) {
                     $endAt->addDay();
                 }
                 abort_if($now->lt($endAt), 422, 'Belum jam pulang ('.$endAt->format('H:i').'). Absen pulang dapat dilakukan setelah jam tersebut.');
             }
-            $open->update(['clock_out' => $now->format('H:i')]);
+            $open->update(['clock_out' => $now->format('H:i'), 'clock_out_location_id' => $chosen->id]);
 
             return ['message' => 'Absen pulang tercatat.'];
         }
 
         abort_if($intent === 'out', 422, 'Absen masuk belum terisi. Absen pulang tidak dapat dilakukan.');
 
-        abort_if(Attendance::where('employee_id', $employee->id)->where('date', $now->toDateString())->exists(), 422, 'Absensi hari ini sudah lengkap.');
+        $shift = ! empty($clockInput['shift_id'])
+            ? Shift::where('status', 'Aktif')->find($clockInput['shift_id'])
+            : $this->shiftForTime($employee, $now->format('H:i'));
+        abort_if(! empty($clockInput['shift_id']) && ! $shift, 422, 'Shift yang dipilih sudah tidak aktif. Muat ulang halaman dan pilih shift aktif.');
+        $todayRows = Attendance::where('employee_id', $employee->id)
+            ->where('date', $now->toDateString())->get(['id', 'shift_id']);
+        $sameShiftAttendanceExists = $todayRows->contains(fn ($row) => $shift
+            ? ((int) $row->shift_id === (int) $shift->id || (! $row->shift_id && (int) $employee->shift_id === (int) $shift->id))
+            : true);
+        abort_if($sameShiftAttendanceExists, 422, 'Absensi untuk shift ini hari ini sudah selesai.');
 
-        $locationName = 'Lokal (GPS nonaktif)';
-        $pos = $request->validate([
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
-            'accuracy' => ['nullable', 'numeric', 'min:0', 'max:100000'],
-            'location_id' => ['nullable', 'integer', 'exists:work_locations,id'],
-            'reason' => ['nullable', 'string', 'max:500'],
-        ]);
-
-        if ($pos['latitude'] !== null && $pos['longitude'] !== null) {
-            $locations = WorkLocation::where('status', 'Aktif')->get();
-            $chosen = $locations->firstWhere('id', (int) ($pos['location_id'] ?? 0));
-            $match = $chosen
-                ? ($this->distance($pos['latitude'], $pos['longitude'], $chosen->latitude, $chosen->longitude) <= $chosen->radius ? $chosen : null)
-                : $locations->first(
-                    fn ($l) => $this->distance($pos['latitude'], $pos['longitude'], $l->latitude, $l->longitude) <= $l->radius
-                );
-            abort_unless($match, 422, 'Anda berada di luar radius lokasi kerja.');
-            $locationName = $match->name;
-        } else {
-            // Tanpa koordinat hanya diizinkan di environment lokal (demo tanpa GPS).
-            abort_unless(app()->environment('local'), 422, 'Koordinat GPS wajib diisi untuk absen masuk.');
-        }
         $lateMinutes = $this->late($shift, $now->format('H:i'));
         Attendance::create([
-            'employee_id' => $employee->id, 'date' => $now->toDateString(), 'clock_in' => $now->format('H:i'),
+            'employee_id' => $employee->id, 'shift_id' => $shift?->id, 'date' => $now->toDateString(), 'clock_in' => $now->format('H:i'),
             'late_minutes' => $lateMinutes, 'location_name' => $locationName,
+            'payroll_location' => $chosen->payroll_location ?? 'WS',
+            'clock_in_location_id' => $chosen->id,
         ]);
 
         // Keterlambatan otomatis masuk ke Koreksi Absensi (keterangan diisi karyawan, diputuskan HRD).
         if ($lateMinutes > 0) {
             $date = $now->toDateString();
             $existing = AttendanceCorrection::where('employee_id', $employee->id)
-                ->where('date', $date)->where('type', 'Terlambat')->first();
+                ->where('date', $date)->where('shift_id', $shift?->id)->where('type', 'Terlambat')->first();
             if (! $existing) {
                 AttendanceCorrection::create([
-                    'employee_id' => $employee->id, 'type' => 'Terlambat', 'date' => $date,
+                    'employee_id' => $employee->id, 'shift_id' => $shift?->id, 'type' => 'Terlambat', 'date' => $date,
                     'clock_in' => $now->format('H:i'), 'clock_out' => null, 'reason' => $pos['reason'] ?? '',
                 ]);
             } elseif ($existing->status === 'Menunggu' && trim($pos['reason'] ?? '') !== '') {
@@ -332,6 +345,7 @@ class AttendanceController extends Controller
             'clock_in' => ['required', 'date_format:H:i'],
             'clock_out' => [$isDinas ? 'required' : 'nullable', 'date_format:H:i'],
             'reason' => ['required', 'string', 'max:500'],
+            'location_id' => [$isDinas ? 'required' : 'nullable', 'integer', 'exists:work_locations,id'],
         ]);
 
         $employee = $this->me($request);
@@ -347,6 +361,7 @@ class AttendanceController extends Controller
             'clock_in' => $data['clock_in'],
             'clock_out' => $data['clock_out'] ?? null,
             'reason' => $data['reason'],
+            'location_id' => $data['location_id'] ?? null,
         ]);
 
         return response()->noContent(201);
@@ -354,31 +369,50 @@ class AttendanceController extends Controller
 
     public function decide(Request $request, AttendanceCorrection $correction)
     {
-        $status = $request->validate(['status' => ['required', Rule::in(['Disetujui', 'Ditolak'])]])['status'];
+        $data = $request->validate([
+            'status' => ['required', Rule::in(['Disetujui', 'Ditolak', 'Toleransi', 'Terlambat', 'Selesai'])],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+        $status = $data['status'];
+        $isLateCorrection = ($correction->type ?? 'Koreksi') === 'Terlambat';
+        abort_if(! $isLateCorrection && in_array($status, ['Toleransi', 'Terlambat', 'Selesai'], true), 422, 'Status tersebut hanya berlaku untuk review keterlambatan.');
+        if ($isLateCorrection) {
+            $status = match ($status) {
+                'Disetujui', 'Toleransi' => 'Selesai',
+                'Ditolak' => 'Terlambat',
+                default => $status,
+            };
+            abort_if($status === 'Selesai' && trim($data['reason'] ?? '') === '', 422, 'Alasan toleransi wajib diisi.');
+        }
         $user = $request->user();
         $me = Employee::where('user_id', $user->id)->value('id');
         $employee = $correction->employee;
-        abort_if($employee->id === $me, 403, 'Tidak bisa memutuskan pengajuan sendiri.');
-        abort_unless(in_array($user->role, ['admin', 'hrd'], true) || ($me && $employee->manager_id === $me), 403, 'Hanya atasan langsung atau HRD.');
+        $isHrd = in_array($user->role, ['admin', 'hrd'], true);
+        abort_unless($isHrd || ($me && $employee->manager_id === $me && $employee->id !== $me), 403, 'Hanya atasan langsung atau HRD.');
+        abort_if(! $isHrd && $employee->id === $me, 403, 'Tidak bisa memutuskan pengajuan sendiri.');
         abort_if($correction->status !== 'Menunggu', 422, 'Sudah diputuskan.');
 
-        DB::transaction(function () use ($correction, $employee, $status, $user) {
-            $correction->update(['status' => $status, 'decided_by' => $user->id]);
-            if ($status !== 'Disetujui') {
+        DB::transaction(function () use ($correction, $employee, $status, $user, $data, $isLateCorrection) {
+            $correction->update([
+                'status' => $status,
+                'decided_by' => $user->id,
+                ...($isLateCorrection && $status === 'Selesai' ? ['reason' => trim($data['reason'])] : []),
+            ]);
+            if ($isLateCorrection) {
+                if ($status === 'Selesai') {
+                    $shift = Shift::find($employee->shift_id) ?? Shift::orderBy('id')->first();
+                    Attendance::where('employee_id', $employee->id)
+                        ->where('date', substr($correction->date, 0, 10))
+                        ->when($correction->shift_id, fn ($query) => $query->where('shift_id', $correction->shift_id))
+                        ->update([
+                            'clock_in' => $shift?->start_time ? substr($shift->start_time, 0, 5) : $correction->clock_in,
+                            'late_minutes' => 0,
+                        ]);
+                }
                 return;
             }
 
             $shift = Shift::find($employee->shift_id) ?? Shift::orderBy('id')->first();
-
-            if (($correction->type ?? 'Koreksi') === 'Terlambat') {
-                // Keterangan keterlambatan diterima HRD: menit telat dihapus.
-                // Ditolak tidak mengubah absensi (telat tetap tercatat).
-                Attendance::where('employee_id', $employee->id)
-                    ->where('date', substr($correction->date, 0, 10))
-                    ->update(['late_minutes' => 0]);
-
-                return;
-            }
 
             if (($correction->type ?? 'Koreksi') === 'Dinas Luar Kota') {
                 $endDate = $correction->end_date ?: $correction->date;
@@ -389,11 +423,14 @@ class AttendanceController extends Controller
                 while ($date->lte($lastDate)) {
                     Attendance::create([
                         'employee_id' => $employee->id,
+                        'shift_id' => $shift?->id,
                         'date' => $date->toDateString(),
                         'clock_in' => $correction->clock_in,
                         'clock_out' => $correction->clock_out,
                         'late_minutes' => $this->late($shift, $correction->clock_in),
                         'location_name' => 'Dinas Luar Kota',
+                        'payroll_location' => 'LK',
+                        'clock_in_location_id' => $correction->location_id,
                     ]);
                     $date->addDay();
                 }
@@ -402,35 +439,34 @@ class AttendanceController extends Controller
 
             // Perilaku koreksi satu tanggal tetap seperti sebelumnya.
             $lateMinutes = $this->late($shift, $correction->clock_in);
+            $attendanceValues = [
+                'clock_in' => $correction->clock_in,
+                'clock_out' => $correction->clock_out,
+                'late_minutes' => $lateMinutes,
+            ];
+            if ($correction->location_id) {
+                $attendanceValues['clock_in_location_id'] = $correction->location_id;
+                $attendanceValues['location_name'] = WorkLocation::find($correction->location_id)?->name;
+                $attendanceValues['payroll_location'] = WorkLocation::find($correction->location_id)?->payroll_location ?? 'WS';
+            }
             Attendance::updateOrCreate(
-                ['employee_id' => $employee->id, 'date' => substr($correction->date, 0, 10)],
-                ['clock_in' => $correction->clock_in, 'clock_out' => $correction->clock_out, 'late_minutes' => $lateMinutes]
+                ['employee_id' => $employee->id, 'date' => substr($correction->date, 0, 10), 'shift_id' => $shift?->id],
+                $attendanceValues
             );
 
             // Input absen manual yang telat juga otomatis masuk Koreksi Absensi sebagai Terlambat.
             if ($lateMinutes > 0) {
                 $date = substr($correction->date, 0, 10);
                 $existing = AttendanceCorrection::where('employee_id', $employee->id)
-                    ->where('date', $date)->where('type', 'Terlambat')->first();
+                    ->where('date', $date)->where('shift_id', $shift?->id)->where('type', 'Terlambat')->first();
                 if (! $existing) {
                     AttendanceCorrection::create([
-                        'employee_id' => $employee->id, 'type' => 'Terlambat', 'date' => $date,
+                        'employee_id' => $employee->id, 'shift_id' => $shift?->id, 'type' => 'Terlambat', 'date' => $date,
                         'clock_in' => $correction->clock_in, 'clock_out' => null, 'reason' => $correction->reason,
                     ]);
                 }
             }
         });
-
-        return response()->noContent();
-    }
-
-    public function updateCorrectionReason(Request $request, AttendanceCorrection $correction)
-    {
-        $data = $request->validate(['reason' => ['required', 'string', 'max:500']]);
-        $employee = $this->me($request);
-        abort_unless($correction->employee_id === $employee->id, 403, 'Keterangan hanya bisa diisi oleh karyawan yang bersangkutan.');
-        abort_unless(($correction->type ?? '') === 'Terlambat' && $correction->status === 'Menunggu', 422, 'Keterangan hanya dapat diisi untuk koreksi terlambat yang masih menunggu.');
-        $correction->update(['reason' => $data['reason']]);
 
         return response()->noContent();
     }
@@ -494,7 +530,7 @@ class AttendanceController extends Controller
     {
         $data = $request->validate([
             'status' => ['required', Rule::in(['Disetujui', 'Ditolak'])],
-            'payroll_location' => ['nullable', Rule::in(['WS', 'LK'])],
+            'payroll_location' => ['nullable', Rule::in(['WS', 'LP', 'LK'])],
             'radius' => ['nullable', 'integer', 'between:10,100000'],
         ]);
         $status = $data['status'];
@@ -534,7 +570,9 @@ class AttendanceController extends Controller
             'longitude' => ['required', 'numeric', 'between:-180,180'],
             'radius' => ['required', 'integer', 'between:10,100000'],
             'status' => ['required', Rule::in(['Aktif', 'Nonaktif'])],
+            'payroll_location' => ['nullable', Rule::in(['WS', 'LP', 'LK'])],
         ]);
+        $data['payroll_location'] ??= 'WS';
         $location ? $location->update($data) : WorkLocation::create($data);
 
         return response()->noContent();
@@ -577,6 +615,29 @@ class AttendanceController extends Controller
         return $employee;
     }
 
+    private function shiftForTime(Employee $employee, string $time): ?Shift
+    {
+        $minutes = fn ($value) => (int) substr($value, 0, 2) * 60 + (int) substr($value, 3, 2);
+        $nowMinutes = $minutes($time);
+        $shifts = Shift::where('status', 'Aktif')->orderBy('id')->get();
+        $matching = $shifts->filter(function (Shift $shift) use ($minutes, $nowMinutes) {
+            $start = $minutes($shift->start_time);
+            $end = $minutes($shift->end_time);
+            $startWindow = ($start - (int) $shift->tolerance + 1440) % 1440;
+            $overnight = $end < $start;
+
+            return $overnight
+                ? ($nowMinutes >= $startWindow || $nowMinutes < $end)
+                : ($nowMinutes >= max(0, $start - (int) $shift->tolerance) && $nowMinutes < $end);
+        });
+
+        $assigned = $shifts->firstWhere('id', $employee->shift_id) ?? Shift::find($employee->shift_id);
+        return ($assigned ? $matching->firstWhere('id', $assigned->id) : null)
+            ?? $matching->first()
+            ?? $assigned
+            ?? $shifts->first();
+    }
+
     private function late(?Shift $shift, string $time): int
     {
         if (! $shift) {
@@ -584,6 +645,9 @@ class AttendanceController extends Controller
         }
         $minutes = fn ($t) => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
         $late = $minutes($time) - $minutes($shift->start_time);
+        if ($shift->end_time < $shift->start_time && $minutes($time) < $minutes($shift->start_time)) {
+            $late += 1440;
+        }
 
         return $late > $shift->tolerance ? $late : 0;
     }

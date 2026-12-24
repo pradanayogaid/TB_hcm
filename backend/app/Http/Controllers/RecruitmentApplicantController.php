@@ -389,6 +389,7 @@ class RecruitmentApplicantController extends Controller
             'source' => $applicant->source,
             'score' => (int) $applicant->score,
             'applied' => $applicant->applied_at?->format('Y-m-d'),
+            'applied_at' => $applicant->applied_at?->toIso8601String(),
             'stage' => $applicant->stage,
             'status' => $applicant->status,
             'documents' => $applicant->documents->map(fn ($doc) => [

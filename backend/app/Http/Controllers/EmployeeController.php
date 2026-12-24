@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Employee;
 use App\Models\Position;
-use App\Models\User;
 use App\Support\SpreadsheetReader;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +15,7 @@ class EmployeeController extends Controller
     private const RELATIONS = ['position.department.division', 'manager:id,name'];
 
     // Kolom informasi tambahan dari DATA KARYAWAN.xlsx (tidak divalidasi seperti field inti).
-    private const PROFILE_FIELDS = ['company', 'ptkp', 'nik', 'birth_place', 'address', 'education', 'major', 'blood_type', 'disc_character', 'note', 'coretax'];
+    private const PROFILE_FIELDS = ['company', 'coretax_status', 'ptkp', 'nik', 'birth_place', 'address', 'education', 'major', 'blood_type', 'disc_character', 'note', 'coretax'];
 
     public function index(Request $request)
     {
@@ -24,7 +23,7 @@ class EmployeeController extends Controller
 
         // gaji & rekening hanya untuk admin/HRD
         if ($this->canManage($request)) {
-            $employees->each->makeVisible(['base_salary', 'employer_contribution', 'bank_account']);
+            $employees->each->makeVisible(['base_salary', 'employer_contribution', 'bank_account', 'bank_account_number']);
         } else {
             $employees->each->makeHidden(['phone', 'birth_date']);
         }
@@ -40,24 +39,13 @@ class EmployeeController extends Controller
     public function store(Request $request)
     {
         $data = $this->validated($request);
-        // Form Tambah Karyawan hanya mengisi kolom Excel; nilai lain pakai default aman.
-        $data['status'] ??= 'Aktif';
-        $data['base_salary'] ??= 0;
-        $password = $request->validate([
-            'password' => ['required', 'string', 'min:8'],
-        ])['password'];
-
-        $employee = $this->createEmployee($data, $password);
+        $employee = $this->createEmployee($data);
 
         return response()->json($this->detail($request, $employee), 201);
     }
 
     public function update(Request $request, Employee $employee)
     {
-        $password = $request->validate([
-            'password' => ['nullable', 'string', 'min:8'],
-        ])['password'] ?? null;
-
         $oldPosition = $employee->position;
         $employee->update($this->validated($request, $employee));
         if ($employee->wasChanged('position_id')) {
@@ -68,26 +56,50 @@ class EmployeeController extends Controller
                 'note' => 'Dari jabatan '.$oldPosition->title,
             ]);
         }
-        // Sinkronkan data akun dan ubah password hanya jika HRD mengisinya.
-        $user = $employee->user;
-        if ($user) {
-            $user->forceFill([
-                'name' => $employee->name,
-                'email' => $employee->email,
-            ]);
-            if ($password !== null && $password !== '') {
-                $user->password = $password;
-            }
-            $user->save();
-        }
-        $employee->unsetRelation('user');
-
         return $this->detail($request, $employee);
+    }
+
+    public function deactivate(Request $request, Employee $employee)
+    {
+        abort_if($employee->status === 'Nonaktif', 422, 'Karyawan sudah berstatus Nonaktif.');
+        $employee->update(['status' => 'Nonaktif']);
+
+        return response()->noContent();
     }
 
     public function positions()
     {
         return Position::with('department.division')->where('status', 'Aktif')->orderBy('title')->get();
+    }
+
+    public function profilePhoto(Employee $employee)
+    {
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        abort_unless($employee->profile_photo_path && $disk->exists($employee->profile_photo_path), 404);
+        return $disk->response($employee->profile_photo_path, null, ['Cache-Control' => 'private, no-cache', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function uploadProfilePhoto(Request $request, Employee $employee)
+    {
+        $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $path = $request->file('photo')->store('employee-profile-photos', 'local');
+        abort_unless($path, 500, 'Foto gagal disimpan.');
+        try {
+            $previous = DB::transaction(function () use ($employee, $path) {
+                $row = Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
+                $previous = $row->profile_photo_path;
+                $row->forceFill(['profile_photo_path' => $path])->save();
+                return $previous;
+            });
+        } catch (\Throwable $error) {
+            $disk->delete($path);
+            throw $error;
+        }
+        if ($previous && $previous !== $path) {
+            $disk->delete($previous);
+        }
+        return response()->noContent();
     }
 
     // Import karyawan dari .xlsx/.xls/.csv (maks 5 MB). Per baris: sukses dibuat, gagal dilaporkan apa adanya.
@@ -122,8 +134,10 @@ class EmployeeController extends Controller
                 'employer_contribution' => ['employer_contribution', 'iuraperusahaan'],
                 'npwp' => ['npwp'],
                 'bpjs_number' => ['bpjs', 'nomorbpjs', 'bpjs_number'],
-                'bank_account' => ['bank_account', 'rekeningbank', 'norekening', 'rekening'],
+                'bank_account' => ['bank_account', 'rekeningbank', 'rekening'],
                 'bank' => ['bank', 'namabank'],
+                'bank_account_number' => ['no rekening', 'nomorrekening', 'norekeningbank'],
+                'coretax_status' => ['cek coretax', 'cekcoretax', 'coretax'],
                 'join_year' => ['tahungabung'],
                 'join_month' => ['bulangabung'],
                 'company' => ['company', 'perusahaan'],
@@ -159,22 +173,13 @@ class EmployeeController extends Controller
             try {
                 $data = $this->prepareImportRow($row);
 
-                $password = trim((string) ($row['password'] ?? ''));
-                if ($password === '') {
-                    $password = 'password123';
-                } elseif (strlen($password) < 8) {
-                    throw ValidationException::withMessages([
-                        'password' => 'Password minimal 8 karakter (atau kosongkan untuk Password123).',
-                    ]);
-                }
-
                 $validated = $this->validated(Request::create('/', 'POST', $data));
                 foreach (self::PROFILE_FIELDS as $field) {
                     if (($data[$field] ?? null) !== null) {
                         $validated[$field] = $data[$field];
                     }
                 }
-                $this->createEmployee($validated, $password);
+                $this->createEmployee($validated);
                 $imported++;
             } catch (ValidationException $e) {
                 $failed[] = [
@@ -217,22 +222,15 @@ class EmployeeController extends Controller
         }, 'template-import-karyawan.csv', ['Content-Type' => 'text/csv']);
     }
 
-    private function createEmployee(array $data, string $password): Employee
+    private function createEmployee(array $data): Employee
     {
-        return DB::transaction(function () use ($data, $password) {
+        return DB::transaction(function () use ($data) {
             // NO INDUK otomatis: tahun gabung + bulan gabung + nomor urut (2017-01 -> 201701001).
             $prefix = date('Ym', strtotime((string) $data['join_date']));
             $last = Employee::where('code', 'like', $prefix.'%')->pluck('code')->map(fn ($c) => (int) substr($c, 6))->max() ?? 0;
             $data['code'] = $prefix.sprintf('%03d', $last + 1);
 
-            $user = new User([
-                'name' => $data['name'],
-                'email' => $data['email'],
-                'password' => $password,
-            ]);
-            $user->forceFill(['role' => 'karyawan'])->save();
-
-            $employee = Employee::create($data + ['user_id' => $user->id]);
+            $employee = Employee::create($data);
             // Riwayat kerja otomatis untuk karyawan baru (manual untuk karyawan lama).
             $employee->load('position.department');
             \App\Models\EmployeeHistory::create([
@@ -303,21 +301,17 @@ class EmployeeController extends Controller
             return $v;
         };
 
-        // DATA KARYAWAN.xlsx: gabung TAHUN/BULAN GABUNG jadi tanggal, BANK + NO REKENING jadi satu.
+        // DATA KARYAWAN.xlsx: gabung TAHUN/BULAN GABUNG jadi tanggal.
         $joinDate = $row['join_date'] ?? null;
         if (($joinDate === null || $joinDate === '') && ($row['join_year'] ?? null) !== null && ($row['join_year'] ?? '') !== '') {
             $joinDate = sprintf('%04d-%02d-01', (int) $row['join_year'], max(1, min(12, (int) (($row['join_month'] ?? null) ?: 1))));
         }
 
-        $bankAccount = $row['bank_account'] ?? null;
-        $bankName = trim((string) ($row['bank'] ?? ''));
-        if ($bankAccount === null || $bankAccount === '') {
-            $bankAccount = null;
-        } elseif ($bankName !== '') {
-            $bankAccount = $bankName.' '.$bankAccount;
-        }
+        $bankName = trim((string) ($row['bank'] ?? '')) ?: null;
+        $bankAccountNumber = trim((string) ($row['bank_account_number'] ?? $row['bank_account'] ?? '')) ?: null;
+        $bankAccount = $bankAccountNumber ? trim(($bankName ? $bankName.' ' : '').$bankAccountNumber) : null;
 
-        $fields = ['name', 'email', 'phone', 'birth_date', 'join_date', 'employment_type', 'contract_end', 'status', 'work_location', 'position_id', 'manager_id', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account', ...self::PROFILE_FIELDS];
+        $fields = ['name', 'email', 'phone', 'birth_date', 'join_date', 'employment_type', 'contract_end', 'status', 'work_location', 'position_id', 'manager_id', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account', 'bank_name', 'bank_account_number', ...self::PROFILE_FIELDS];
         $data = [];
         foreach ($fields as $field) {
             $value = match ($field) {
@@ -326,6 +320,8 @@ class EmployeeController extends Controller
                 'gender' => $gender ?? null,
                 'join_date' => $joinDate,
                 'bank_account' => $bankAccount,
+                'bank_name' => $bankName,
+                'bank_account_number' => $bankAccountNumber,
                 'base_salary', 'employer_contribution' => $salary($row[$field] ?? null),
                 'status' => ($row['status'] ?? null) ?: 'Aktif',
                 'employment_type' => ($row['employment_type'] ?? null) ?: 'Tetap',
@@ -337,7 +333,7 @@ class EmployeeController extends Controller
             $data['base_salary'] = 0; // data tanpa kolom gaji (mis. DATA KARYAWAN.xlsx)
         }
         $data['gender'] = $gender === '' ? null : $gender;
-        foreach (['phone', 'npwp', 'bpjs_number', 'bank_account', 'nik', 'ptkp', 'company', 'coretax'] as $stringField) {
+        foreach (['phone', 'npwp', 'bpjs_number', 'bank_account', 'bank_name', 'bank_account_number', 'nik', 'ptkp', 'company', 'coretax_status', 'coretax'] as $stringField) {
             if (isset($data[$stringField])) {
                 $data[$stringField] = (string) $data[$stringField];
             }
@@ -357,9 +353,10 @@ class EmployeeController extends Controller
     private function detail(Request $request, Employee $employee): Employee
     {
         $employee->load(self::RELATIONS);
+        $employee->setAttribute('has_profile_photo', (bool) $employee->profile_photo_path);
 
         if ($this->canManage($request)) {
-            $employee->makeVisible(['base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account']);
+            $employee->makeVisible(['base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account', 'bank_account_number']);
         } else {
             $employee->makeHidden(['phone', 'birth_date']);
         }
@@ -391,17 +388,25 @@ class EmployeeController extends Controller
             'employer_contribution' => ['sometimes', 'integer', 'min:0'],
             'npwp' => ['nullable', 'string', 'max:50'],
             'bpjs_number' => ['nullable', 'string', 'max:50'],
+            'bpjs_jkk' => ['sometimes', 'nullable', 'boolean'],
+            'bpjs_jkm' => ['sometimes', 'nullable', 'boolean'],
+            'bpjs_jht' => ['sometimes', 'nullable', 'boolean'],
+            'bpjs_jp' => ['sometimes', 'nullable', 'boolean'],
+            'bpjs_jkp' => ['sometimes', 'nullable', 'boolean'],
             'bank_account' => ['nullable', 'string', 'max:100'],
-            'company' => ['nullable', 'string', 'max:100'],
-            'ptkp' => ['nullable', 'string', 'max:20'],
-            'nik' => ['nullable', 'string', 'max:50'],
-            'birth_place' => ['nullable', 'string', 'max:255'],
-            'address' => ['nullable', 'string', 'max:1000'],
-            'education' => ['nullable', 'string', 'max:100'],
+            'bank_name' => ['nullable', 'string', 'max:100'],
+            'bank_account_number' => ['nullable', 'string', 'max:100'],
+            'coretax_status' => ['nullable', 'string', 'max:20'],
+            'company' => ['nullable', 'string', 'max:50'],
+            'ptkp' => ['nullable', 'string', 'max:10'],
+            'nik' => ['nullable', 'string', 'max:20'],
+            'birth_place' => ['nullable', 'string', 'max:100'],
+            'address' => ['nullable', 'string'],
+            'education' => ['nullable', 'string', 'max:50'],
             'major' => ['nullable', 'string', 'max:100'],
-            'blood_type' => ['nullable', 'string', 'max:10'],
-            'disc_character' => ['nullable', 'string', 'max:100'],
-            'note' => ['nullable', 'string', 'max:1000'],
+            'blood_type' => ['nullable', 'string', 'max:5'],
+            'disc_character' => ['nullable', 'string'],
+            'note' => ['nullable', 'string'],
             'coretax' => ['nullable', 'string', 'max:50'],
         ], [
             'email.unique' => 'Email sudah dipakai karyawan lain.',
@@ -412,6 +417,19 @@ class EmployeeController extends Controller
 
         if ($data['employment_type'] === 'Tetap') {
             $data['contract_end'] = null;
+        }
+
+        if (array_key_exists('bpjs_number', $data) && trim((string) $data['bpjs_number']) === '') {
+            foreach (['bpjs_jkk', 'bpjs_jkm', 'bpjs_jht', 'bpjs_jp', 'bpjs_jkp'] as $program) {
+                $data[$program] = null;
+            }
+        }
+
+        // Keep the legacy combined field for payroll integrations while storing bank details separately.
+        $bankName = trim((string) ($data['bank_name'] ?? ''));
+        $bankNumber = trim((string) ($data['bank_account_number'] ?? ''));
+        if ($bankName !== '' || $bankNumber !== '') {
+            $data['bank_account'] = trim($bankName.' '.$bankNumber) ?: null;
         }
 
         if ($employee) {

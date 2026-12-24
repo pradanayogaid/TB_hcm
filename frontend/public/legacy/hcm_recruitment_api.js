@@ -41,21 +41,26 @@
         `<textarea class="textarea" name="${name}" ${required ? 'required' : ''}>${esc(value || '')}</textarea>`,
         true);
 
+    const departments = state.departments.map(d => d.name).filter(Boolean);
+    const departmentSelect = `<select class="select" name="dept" required><option value="">Pilih departemen</option>${departments.map(name => `<option value="${esc(name)}" ${name === v.dept ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`;
     return `
-      <div class="formgrid">
-        ${fld('Judul Lowongan', txt('title', v.title || '', 'text', 'required'))}
-        ${fld('Departemen', sel('dept', state.departments.map(d => d.name), v.dept || state.departments[0]?.name || ''))}
-        ${fld('Tipe', sel('type', ['Full-time', 'Kontrak', 'Magang'], v.type || 'Full-time'))}
-        ${fld('Lokasi', txt('location', v.location || 'Jakarta', 'text', 'required'))}
-        ${fld('Tanggal Ditutup', txt('closing', v.closing || '2027-01-31', 'date', 'required'))}
-        ${fld('Status', sel('status', ['Dibuka', 'Ditutup'], v.status || 'Dibuka'))}
-      </div>
-      <div class="panel-title" style="margin:20px 0 10px">Konten CMS</div>
-      <div class="formgrid">
-        ${area('summary', 'Ringkasan Lowongan', v.summary)}
-        ${area('description', 'Deskripsi Pekerjaan', v.description, true)}
-        ${area('requirements', 'Persyaratan', v.requirements)}
-        ${area('benefits', 'Benefit dan Fasilitas', v.benefits)}
+      <div class="vacancy-form-sections">
+        <fieldset class="employee-form-section"><legend>Kebutuhan Tim</legend><div class="formgrid">
+          ${fld('Judul Lowongan *', txt('title', v.title || '', 'text', 'required maxlength="255"'))}
+          ${fld('Departemen *', departmentSelect)}
+          ${fld('Tipe *', sel('type', ['Full-time', 'Kontrak', 'Magang'], v.type || 'Full-time'))}
+          ${fld('Lokasi *', txt('location', v.location || '', 'text', 'required maxlength="255"'))}
+        </div></fieldset>
+        <fieldset class="employee-form-section"><legend>Time Schedule</legend><div class="formgrid">
+          ${fld('Tanggal Ditutup *', txt('closing', v.closing || '', 'date', 'required'))}
+          ${fld('Status *', sel('status', ['Dibuka', 'Ditutup'], v.status || 'Dibuka'))}
+        </div></fieldset>
+        <fieldset class="employee-form-section"><legend>Deskripsi &amp; Persyaratan</legend><div class="formgrid">
+          ${area('summary', 'Ringkasan Lowongan', v.summary)}
+          ${area('description', 'Deskripsi Pekerjaan *', v.description, true)}
+          ${area('requirements', 'Persyaratan', v.requirements)}
+          ${area('benefits', 'Benefit dan Fasilitas', v.benefits)}
+        </div></fieldset>
       </div>
 `;
   }
@@ -63,10 +68,18 @@
   function openCmsForm(v = null) {
     const editing = !!v;
     formModal(
-      editing ? 'Edit Konten Lowongan' : 'Buka Lowongan — CMS',
+      editing ? 'Ubah Lowongan' : 'Buat Lowongan',
       cmsFields(v || {}),
       editing ? 'Simpan Perubahan' : 'Publikasikan',
       async data => {
+        if (!data.title?.trim() || !data.dept?.trim() || !data.location?.trim() || !data.closing || !data.description?.trim()) {
+          toast('Lengkapi semua kolom bertanda * sebelum menyimpan.');
+          return;
+        }
+        if (data.closing < new Date().toISOString().slice(0, 10)) {
+          toast('Tanggal ditutup tidak boleh sebelum hari ini.');
+          return;
+        }
         try {
           const result = editing
             ? await send('PUT', data, v.id)
@@ -98,34 +111,100 @@
       return originalOpenDetail.apply(this, arguments);
     }
 
-    const v = state.vacancies.find(x => String(x.code) === String(id));
+    const v = state.vacancies.find(x => String(x.code) === String(id) || String(x.id) === String(id));
     if (!v) return toast('Lowongan tidak ditemukan.');
 
-    const apps = state.applicants.filter(a => a.vacancy === v.code);
-    const content = `
-      <div class="formgrid">
-        ${info('Kode', esc(v.code))}
-        ${info('Departemen', esc(v.dept))}
-        ${info('Tipe', esc(v.type))}
-        ${info('Lokasi', esc(v.location))}
-        ${info('Dibuka', fmtDate(v.opened))}
-        ${info('Ditutup', fmtDate(v.closing))}
-        ${info('Pelamar', NUM(v.applicants))}
-        ${info('Status', badge(v.status))}
+    const apps = state.applicants.filter(a => a.vacancy === v.code)
+      .sort((a, b) => String(b.applied_at || b.applied || '').localeCompare(String(a.applied_at || a.applied || '')))
+      .slice(0, 5);
+    const detail = (label, value) => `<div class="vacancy-detail-item"><span>${label}</span><strong>${value}</strong></div>`;
+    const date = a => {
+      const value = a.applied_at || a.applied;
+      if (!value) return '—';
+      const parsed = new Date(value);
+      return Number.isNaN(parsed.getTime()) ? fmtDate(a.applied) : parsed.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    };
+    const time = a => {
+      if (!a.applied_at) return '—';
+      const parsed = new Date(a.applied_at);
+      return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false });
+    };
+    const content = `<div class="vacancy-detail-body">
+      <div class="vacancy-detail-summary">
+        <div><small>${esc(v.code)}</small><strong>${esc(v.title)}</strong></div>
+        ${badge(v.status)}
       </div>
-      <div class="panel-title" style="margin:18px 0 8px">Kandidat Terkait</div>
-      ${apps.length
-        ? table(['Nama', 'Tahap', 'Skor'], apps.map(a => [esc(a.name), badge(a.stage, 'purple'), a.score]))
-        : '<div class="muted">Belum ada pelamar terdata.</div>'}`;
+      <div class="vacancy-detail-grid">
+        ${detail('Departemen', esc(v.dept))}${detail('Tipe Pekerjaan', esc(v.type))}
+        ${detail('Lokasi', esc(v.location))}${detail('Total Pelamar', NUM(v.applicants))}
+        ${detail('Tanggal Dibuka', fmtDate(v.opened))}${detail('Tanggal Ditutup', fmtDate(v.closing))}
+      </div>
+      <div class="vacancy-candidates-head"><div><h3>Kandidat Terkait</h3><p>Lima lamaran terbaru untuk lowongan ini.</p></div><button type="button" class="vacancy-candidates-link" id="vacancyApplicantsLink" title="Lihat semua pelamar" aria-label="Lihat semua pelamar">${icon('arrow-right')}</button></div>
+      ${apps.length ? table(['Nama', 'Tanggal', 'Jam'], apps.map(a => [esc(a.name), date(a), time(a)])) : '<div class="vacancy-candidates-empty">Belum ada pelamar terdata.</div>'}
+    </div>`;
 
     const footer = v.id
-      ? '<button class="btn primary" id="cmsEditVacancy">Edit Konten CMS</button>'
+      ? `<button class="btn ${v.status === 'Dibuka' ? 'danger' : 'primary'}" id="cmsToggleVacancy">${v.status === 'Dibuka' ? 'Tutup Paksa' : 'Buka Lowongan'}</button><button class="btn" id="cmsEditVacancy">${icon('edit')} Edit</button>`
       : '';
 
-    modal('Lowongan — ' + esc(v.title), content, footer);
+    modal('Detail Lowongan', content, footer);
+    const dialog = document.querySelector('#modalRoot .modal');
+    dialog?.classList.add('employee-create-modal', 'vacancy-detail-modal');
+    const titleWrap = dialog?.querySelector('.modal-title-wrap');
+    titleWrap?.insertAdjacentHTML('afterbegin', `<span class="modal-title-icon">${icon('briefcase')}</span>`);
+    dialog?.querySelector('.modal-foot [data-mclose]')?.remove();
+    const applicantsLink = document.getElementById('vacancyApplicantsLink');
+    if (applicantsLink) applicantsLink.onclick = () => { closeModal(); go('applicants'); };
 
     const editButton = document.getElementById('cmsEditVacancy');
     if (editButton) editButton.onclick = () => openCmsForm(v);
+    const toggleButton = document.getElementById('cmsToggleVacancy');
+    if (toggleButton) toggleButton.onclick = () => {
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const closingExpired = v.status !== 'Dibuka' && String(v.closing || '') < today;
+      const nextStatus = v.status === 'Dibuka' ? 'Ditutup' : 'Dibuka';
+      modal(nextStatus === 'Ditutup' ? 'Konfirmasi Tutup Lowongan' : 'Konfirmasi Buka Lowongan',
+        `<div class="vacancy-confirm-body"><div class="vacancy-confirm-banner ${nextStatus === 'Ditutup' ? 'is-closing' : 'is-opening'}"><span>${icon(nextStatus === 'Ditutup' ? 'alert' : 'briefcase')}</span><div><strong>${nextStatus === 'Ditutup' ? 'Tutup lowongan sekarang?' : 'Buka kembali lowongan?'}</strong><p>${nextStatus === 'Ditutup' ? 'Lowongan tidak lagi menerima lamaran baru setelah ditutup.' : 'Pelamar dapat melihat lowongan dan mengirim lamaran setelah dibuka.'}</p></div></div><div class="vacancy-confirm-job"><small>${esc(v.code)}</small><strong>${esc(v.title)}</strong><span>${esc(v.dept)} · ${esc(v.type)}</span></div>${closingExpired ? `<label class="field vacancy-reopen-date">Tanggal penutupan baru *<input class="input" id="vacancyReopenClosing" type="text" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" autocomplete="off" required></label><p class="vacancy-confirm-note">Tanggal penutupan sebelumnya sudah lewat. Tentukan tanggal baru agar lowongan tampil di portal pelamar.</p>` : ''}</div>`,
+        `<button class="btn ${nextStatus === 'Ditutup' ? 'danger' : 'primary'}" id="confirmVacancyStatus">${nextStatus === 'Ditutup' ? 'Tutup Lowongan' : 'Buka Lowongan'}</button>`);
+      const confirmDialog = document.querySelector('#modalRoot .modal');
+      confirmDialog?.classList.add('vacancy-confirm-modal');
+      confirmDialog?.querySelector('.modal-foot [data-mclose]')?.remove();
+      const confirmButton = document.getElementById('confirmVacancyStatus');
+      if (confirmButton) confirmButton.onclick = async () => {
+        const closingInput = document.getElementById('vacancyReopenClosing');
+        if (closingInput && !closingInput.reportValidity()) return;
+        let newClosing = null;
+        if (closingInput) {
+          const match = closingInput.value.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+          if (!match) { closingInput.setCustomValidity('Gunakan format tanggal dd/mm/yyyy.'); closingInput.reportValidity(); return; }
+          const [, day, month, year] = match;
+          const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+          const now = new Date(); now.setHours(0, 0, 0, 0);
+          if (parsed.getFullYear() !== Number(year) || parsed.getMonth() !== Number(month) - 1 || parsed.getDate() !== Number(day) || parsed < now) {
+            closingInput.setCustomValidity('Masukkan tanggal yang valid dan tidak sebelum hari ini.'); closingInput.reportValidity(); return;
+          }
+          newClosing = `${year}-${month}-${day}`;
+        }
+        confirmButton.disabled = true;
+        try {
+          const result = await send('PUT', { status: nextStatus, ...(newClosing ? { closing: newClosing } : {}) }, v.id);
+          mergeVacancies([result]);
+          closeModal();
+          render();
+          toast(nextStatus === 'Ditutup' ? 'Lowongan berhasil ditutup.' : 'Lowongan berhasil dibuka.');
+        } catch (error) {
+          confirmButton.disabled = false;
+          toast(error?.message || 'Gagal mengubah status lowongan.');
+        }
+      };
+      const closingInput = document.getElementById('vacancyReopenClosing');
+      if (closingInput) closingInput.addEventListener('input', () => {
+        const digits = closingInput.value.replace(/\D/g, '').slice(0, 8);
+        closingInput.value = digits.length > 4 ? `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}` : digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+        closingInput.setCustomValidity('');
+      });
+    };
   };
 
   const originalInit = window.init;
@@ -274,16 +353,15 @@
       `<option value="${esc(v.code)}" ${prefill.vacancy === v.code ? 'selected' : ''}>${esc(v.code)} — ${esc(v.title)}</option>`
     ).join('');
 
-    const body = `<div class="formgrid">
-      ${fld('Nama Lengkap', txt('name', '', 'text', 'required'))}
-      ${fld('Lowongan', `<select class="select" name="vacancy" required>${options}</select>`)}
-      ${fld('Email', txt('email', '', 'email', 'required'))}
-      ${fld('Telepon', txt('phone', '', 'tel', 'required'))}
-      ${fld('Sumber', sel('source', ['Portal Karier', 'Referensi Internal', 'Job Fair', 'LinkedIn']))}
-      ${fld('Skor Awal', txt('score', 70, 'number', 'min="0" max="100"'))}
-    </div>`;
+    const body = `<div class="applicant-form-sections"><fieldset class="employee-form-section"><legend>Data Pelamar</legend><div class="formgrid">
+      ${fld('Nama Lengkap *', txt('name', '', 'text', 'required maxlength="255"'))}
+      ${fld('Lowongan *', `<select class="select" name="vacancy" required>${options}</select>`)}
+      ${fld('Email *', txt('email', '', 'email', 'required maxlength="255"'))}
+      ${fld('Telepon *', txt('phone', '', 'tel', 'required maxlength="50"'))}
+      ${fld('Sumber Lamaran', sel('source', ['Referensi Internal', 'Job Fair']))}
+    </div></fieldset></div>`;
 
-    return formModal('Tambah Pelamar', body, 'Simpan Pelamar', async d => {
+    return formModal('Tambah Pelamar', body, 'Simpan', async d => {
       try {
         const row = await api(applicantsUrl, {
           method: 'POST',
@@ -292,8 +370,7 @@
             vacancy: d.vacancy,
             email: d.email,
             phone: d.phone,
-            source: d.source,
-            score: Number(d.score) || 0
+            source: d.source
           }
         });
 

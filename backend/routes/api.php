@@ -27,7 +27,6 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::post('/attendance/clock', [AttendanceController::class, 'clock']);
     Route::post('/corrections', [AttendanceController::class, 'storeCorrection']);
     Route::put('/corrections/{correction}', [AttendanceController::class, 'decide']);
-    Route::put('/corrections/{correction}/reason', [AttendanceController::class, 'updateCorrectionReason']);
 
     // Draft form + import spreadsheet. Harus sebelum /employees/{employee} agar tidak tertangkap binding.
     Route::middleware('role:admin,hrd')->group(function () {
@@ -41,6 +40,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::middleware('role:admin,hrd,finance,manajemen')->group(function () {
         Route::get('/employees', [EmployeeController::class, 'index']);
         Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
+        Route::get('/employees/{employee}/profile-photo', [EmployeeController::class, 'profilePhoto']);
         Route::get('/organization', [OrganizationController::class, 'index']);
     });
 
@@ -79,6 +79,8 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
         Route::get('/positions', [EmployeeController::class, 'positions']);
         Route::post('/employees', [EmployeeController::class, 'store']);
         Route::put('/employees/{employee}', [EmployeeController::class, 'update']);
+        Route::post('/employees/{employee}/profile-photo', [EmployeeController::class, 'uploadProfilePhoto']);
+        Route::post('/employees/{employee}/deactivate', [EmployeeController::class, 'deactivate']);
         Route::post('/departments', [OrganizationController::class, 'saveDepartment']);
         Route::put('/departments/{department}', [OrganizationController::class, 'saveDepartment']);
         Route::post('/positions', [OrganizationController::class, 'savePosition']);

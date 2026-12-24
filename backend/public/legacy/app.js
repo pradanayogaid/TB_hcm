@@ -3452,17 +3452,15 @@ LIST_BUILDERS['attendance-location'] = () => ({
   actions: attAdd('location', 'Tambah Lokasi') + (att.me ? attBtn('location-request', 'Ajukan Titik Lokasi', 'btn') : '')
 });
 LIST_BUILDERS['attendance-correction'] = () => ({
-  title: 'Koreksi Absensi', sub: 'Koreksi dan dinas luar kota diputuskan atasan langsung atau HRD.',
+  title: 'Koreksi Absensi', sub: 'Keterlambatan ditinjau admin/HRD; koreksi dan dinas diputuskan atasan langsung atau HRD.',
   cols: ['Karyawan', 'Jenis', 'Tanggal', 'Masuk', 'Pulang', 'Alasan', 'Status', 'Aksi'],
   rows: att.corrections.map(c => {
-    let act = c.type === 'Terlambat' && c.status === 'Menunggu' && String(c.employee_id) === String(att.me)
-      ? attBtn('correction-reason:' + c.id, 'Isi Keterangan')
-      : c.status === 'Menunggu' && c.employee_id !== att.me && (canManageEmployees() || c.employee.manager_id === att.me)
-        ? attBtn('approve:' + c.id, 'Setujui') + ' · ' + attBtn('reject:' + c.id, 'Tolak') : '—';
-    if (canManageEmployees()) act = (act !== '—' ? act + ' · ' : '') + attBtn('correction-delete:' + c.id, 'Hapus');
+    let act = c.status === 'Menunggu' && (canManageEmployees() || (c.employee_id !== att.me && c.employee.manager_id === att.me))
+      ? attBtn('approve:' + c.id, c.type === 'Terlambat' ? 'Hapus Status Telat' : 'Setujui') + ' · ' + attBtn('reject:' + c.id, c.type === 'Terlambat' ? 'Pertahankan Status Telat' : 'Tolak') : '—';
+    if (canManageEmployees() && c.type !== 'Terlambat') act = (act !== '—' ? act + ' · ' : '') + attBtn('correction-delete:' + c.id, 'Hapus Koreksi');
     return [who(c), esc(c.type || 'Koreksi'),
       c.end_date && c.end_date !== c.date ? day(c.date) + ' – ' + day(c.end_date) : day(c.date),
-      c.clock_in || '—', c.clock_out || '—', c.reason ? esc(c.reason) : '<span class="muted">Belum ada keterangan</span>', badge(c.status), act];
+      c.clock_in || '—', c.clock_out || '—', c.reason ? esc(c.reason) : '<span class="muted">Belum ada keterangan</span>', badge(c.type === 'Terlambat' ? (c.status === 'Selesai' || c.status === 'Toleransi' || c.status === 'Disetujui' ? 'Selesai' : c.status === 'Terlambat' || c.status === 'Ditolak' ? 'Tetap Terlambat' : 'Menunggu Review') : c.status), act];
   }),
   actions: att.me ? attBtn('correction', 'Ajukan Koreksi / Dinas', 'btn primary') : ''
 });
@@ -3867,7 +3865,6 @@ function attAct(kind, id) {
     attForm(
       'Absen Masuk — Serlok Lokasi',
       '<label>Lokasi Kerja<br>' + selectHtml('location_id', activeLocations) + '</label>' +
-      (isLateIn ? input('Keterangan telat', 'reason', 'text', '', 'required') : '') +
       serlokFields() +
       '<p class="muted serlok-wrap">Marker mengikuti GPS perangkat. Geser marker bila perlu; absen hanya diterima di dalam radius lokasi terpilih.</p>',
       '/api/attendance/clock',
@@ -3983,10 +3980,6 @@ function attAct(kind, id) {
       updateType();
     }
     return;
-  }
-  if (kind === 'correction-reason') {
-    const c = att.corrections.find(x => String(x.id) === String(id)) || {};
-    return attForm('Keterangan Keterlambatan', input('Keterangan telat (alasan keterlambatan)', 'reason', 'text', c.reason || ''), '/api/corrections/' + id + '/reason', 'PUT');
   }
   if (kind === 'correction-delete') {
     const c = att.corrections.find(x => String(x.id) === String(id)) || {};

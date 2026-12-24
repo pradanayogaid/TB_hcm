@@ -10,5 +10,6 @@ class WorkLocation extends Model
 
     protected $guarded = ['id'];
 
-    public function employee() { return $this->belongsTo(Employee::class); }
+    public function attendances() { return $this->hasMany(Attendance::class, 'clock_in_location_id'); }
+    public function clockOutAttendances() { return $this->hasMany(Attendance::class, 'clock_out_location_id'); }
 }

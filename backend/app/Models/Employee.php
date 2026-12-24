@@ -13,18 +13,24 @@ class Employee extends Model
         'birth_date', 'join_date', 'employment_type', 'contract_end', 'work_location',
         'payroll_scheme', 'payroll_category', 'payroll_location',
         'payroll_kkb_daily_rate', 'payroll_tb_daily_rate',
-        'status', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account',
-        'company', 'ptkp', 'nik', 'birth_place', 'address', 'education', 'major', 'blood_type', 'disc_character', 'note', 'coretax',
+        'status', 'base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account', 'bank_name', 'bank_account_number',
+        'bpjs_jkk', 'bpjs_jkm', 'bpjs_jht', 'bpjs_jp', 'bpjs_jkp',
+        'company', 'coretax_status', 'ptkp', 'nik', 'birth_place', 'address', 'education', 'major', 'blood_type', 'disc_character', 'note', 'coretax',
     ];
 
     // tidak ikut keluar di response JSON kecuali dibuka dengan sengaja
-    protected $hidden = ['base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account'];
+    protected $hidden = ['base_salary', 'employer_contribution', 'npwp', 'bpjs_number', 'bank_account', 'bank_account_number', 'profile_photo_path'];
 
     protected function casts(): array
     {
         return [
             'birth_date' => 'date:Y-m-d', 'join_date' => 'date:Y-m-d', 'contract_end' => 'date:Y-m-d',
-            'npwp' => 'encrypted', 'bpjs_number' => 'encrypted', 'bank_account' => 'encrypted',
+            'npwp' => 'encrypted', 'bpjs_number' => 'encrypted', 'bank_account' => 'encrypted', 'bank_account_number' => 'encrypted',
+            'bpjs_jkk' => 'boolean',
+            'bpjs_jkm' => 'boolean',
+            'bpjs_jht' => 'boolean',
+            'bpjs_jp' => 'boolean',
+            'bpjs_jkp' => 'boolean',
         ];
     }
 

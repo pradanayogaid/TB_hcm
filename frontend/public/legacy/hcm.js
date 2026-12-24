@@ -28,7 +28,7 @@ for(const period of ['Oktober 2026','November 2026'])if(!state.batches[period]){
 persist();
 function createBatch(){if(state.batches[payPeriod])return toast('Snapshot periode sudah tersedia.');if(state.adjustments.some(a=>(a.period||'Desember 2026')===payPeriod&&a.status==='Menunggu')||state.timesheets.some(t=>periodFromDate(t.date)===payPeriod&&t.status==='Menunggu')||state.overtimes.some(t=>periodFromDate(t.date)===payPeriod&&t.status==='Menunggu'))return toast('Selesaikan approval timesheet, lembur dan penyesuaian terlebih dahulu.');const rows=Object.fromEntries(state.employees.filter(e=>e.status==='Aktif').map(e=>[e.id,payrollFor(e,payPeriod)]));if(Object.values(rows).some(r=>r.net<0))return toast('Netto negatif perlu review.');state.batches[payPeriod]={status:'Direview',journal:'Belum dikirim',rows,allocation:buildAlloc(payPeriod,rows),paid:{}};state.periods.find(p=>p.period===payPeriod).status='Direview';done('Snapshot payroll dibuat. Belum dibayar.');}
 const originalProcess=processPayroll;processPayroll=function(){if(state.batches[payPeriod])return go('payroll-batch-approval');originalProcess();};
-const allocRows=()=>state.batches[payPeriod]?.allocation||buildAlloc(payPeriod,Object.fromEntries(state.employees.filter(e=>e.status==='Aktif').map(e=>[e.id,payrollFor(e,payPeriod)])));
+const allocRows=(period=payPeriod)=>state.batches[period]?.allocation||buildAlloc(period,Object.fromEntries(state.employees.filter(e=>e.status==='Aktif').map(e=>[e.id,payrollFor(e,period)])));
 function allocationView(aggregate=false){const rows=allocRows();const map={};rows.forEach(r=>{const z=map[r.project]??={hours:0,amount:0};z.hours+=r.hours;z.amount+=r.amount;});return {title:aggregate?'Biaya Tenaga Kerja Proyek':'Alokasi Biaya Tenaga Kerja',sub:'Distribusi gross salary + iuran perusahaan; bukan beban tambahan. Periode '+payPeriod,actions:picker(),extraToolbar:csv,cols:aggregate?['Proyek / Cost center','Jam basis','Biaya dialokasikan']:['Karyawan','Proyek / Cost center','Jam basis','Biaya dialokasikan'],rows:aggregate?Object.entries(map).map(([p,r])=>[projCell(p),NUM(r.hours),FMT(r.amount)]):rows.map(r=>[avatarCell(emp(r.emp)),projCell(r.project),NUM(r.hours),FMT(r.amount)]),stats:[rowStats('Total biaya',FMT(rows.reduce((a,r)=>a+r.amount,0)),'gross + employer contribution'),rowStats('Basis demo','160 jam','per karyawan, selisih ke overhead'),rowStats('Status',state.batches[payPeriod]?'Snapshot':'Pratinjau','Mock / bukan jurnal')],note:'Basis alokasi 160 jam ilustratif, bukan kebijakan TekBer. Jam tanpa timesheet proyek masuk overhead. Overtime/kapitalisasi harus mengikuti kebijakan Finance. Tidak ada posting nyata.'};}
 function assignmentsView(history=false){return {title:history?'Riwayat Penugasan':'Penugasan Personel',sub:'Referensi proyek dari ERP Project Management (MOCK).',cols:['ID','Personel','Proyek','Lokasi','Mulai','Selesai','Peran','Status','Aksi'],rows:state.assignments.filter(a=>!history||a.status==='Selesai'||a.end<TODAY).map(a=>[esc(a.id),avatarCell(emp(a.emp)),projCell(a.project),esc(project(a.project).site),fmtDate(a.start),fmtDate(a.end),esc(a.role),badge(a.status),a.status==='Aktif'?btn('hcm:finish:'+a.id,'Selesaikan'):'—']),add:history?null:{kind:'assignment',label:'Tambah Penugasan'},extraToolbar:csv,note:'Konflik jadwal dan cuti approved dicek saat penugasan. Sertifikasi wajib perlu verifikasi QHSE.'};}
 Object.assign(LIST_BUILDERS,{
@@ -192,3 +192,62 @@ LIST_BUILDERS['payroll-batch-approval']=()=>{
 };
 for(const key of ['salary-periods','salary-calc','salary-adjustments','salary-approval','report-payroll']){const original=LIST_BUILDERS[key];LIST_BUILDERS[key]=()=>{const d=original();return {...d,actions:picker()+(d.actions||'')+(key==='salary-approval'?btn('goto:payroll-batch-approval','Approval Payroll Batch',true):''),note:key==='salary-periods'?'Snapshot, approval, posting mock dan pembayaran dicatat terpisah.':d.note};};}
 // Show model status explicitly for recruitment privacy; demo has no actual verification.
+
+window.hcmSalaryMasterRows = () => state.employees.map(employee => {
+  const { pph, bpjs } = deductionFor(employee);
+  return { id: employee.id, name: employee.name, base: employee.base ?? 0,
+    allowance: allowanceFor(employee), demoPph: pph, demoBpjs: bpjs,
+    employer: employee.employer ?? 250000 };
+});
+window.hcmSaveSalaryMaster = (id, values) => {
+  const employee = state.employees.find(row => row.id === id);
+  if (!employee) throw new Error('Karyawan tidak ditemukan.');
+  Object.assign(employee, values);
+  done('Master gaji demo diperbarui.');
+};
+
+window.hcmLaborAllocation = selected => {
+  const periods = state.periods.map(item => item.period);
+  const period = periods.includes(selected) ? selected
+    : periods.includes(payPeriod) ? payPeriod : periods[0] || '';
+  const saved = state.batches[period]?.allocation;
+  const rows = period ? allocRows(period).map(row => ({
+    ...row,
+    employeeName: emp(row.emp).name,
+    projectName: project(row.project).name,
+  })) : [];
+  return { periods, period, rows, fromSnapshot: Boolean(saved) };
+};
+
+window.hcmPayrollBatch = () => {
+  const periods = state.periods.map(item => item.period);
+  const period = periods.includes(payPeriod) ? payPeriod : periods[0] || '';
+  const batch = state.batches[period];
+  return {
+    periods, period, exists: Boolean(batch),
+    status: batch?.status || 'Draft',
+    journal: batch?.journal || 'Belum dikirim',
+    canApprove: batch?.status === 'Direview' && (!window.__payrollLive || batch.canDecide === true),
+    pendingApproval: batch?.pendingApproval,
+    employees: Object.entries(batch?.rows || {}).map(([id, row]) => ({
+      id, name: emp(id).name, net: row.net, paid: Boolean(batch.paid?.[id]),
+    })),
+  };
+};
+window.hcmPayrollBatchSelect = period => {
+  window.hcmSelectSalaryCalcPeriod(period);
+  render();
+};
+window.hcmPayrollBatchAction = (period, action) => {
+  window.hcmSelectSalaryCalcPeriod(period);
+  return act(action);
+};
+
+window.hcmPayrollApprovalRows = () => Object.entries(state.batches || {})
+  .filter(([, batch]) => batch?.pk)
+  .map(([period, batch]) => ({
+    id: batch.pk, period, status: batch.status,
+    pendingApproval: batch.pendingApproval,
+    progress: batch.approvalProgress || [],
+    canDecide: batch.canDecide === true && batch.status === 'Direview',
+  }));

@@ -25,7 +25,7 @@ trait Auditable
             }
 
             // nomor sensitif tidak pernah disalin ke log
-            $secret = in_array($key, ['npwp', 'bpjs_number', 'bank_account', 'password']);
+            $secret = in_array($key, ['npwp', 'bpjs_number', 'bank_account', 'bank_account_number', 'password']);
             $old = $action === 'ubah' ? $this->getRawOriginal($key) : null;
 
             if ($action === 'tambah' && $new === null) {
