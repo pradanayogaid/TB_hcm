@@ -10,9 +10,12 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::put('/leaves/{leave}/decision', [LeaveController::class, 'decide']);
     Route::put('/leaves/{leave}/cancel', [LeaveController::class, 'cancel']);
 
-    Route::middleware('role:admin,hrd')->group(function () {
+    Route::middleware('role:hrd')->group(function () {
         Route::post('/leave-types', [LeaveController::class, 'saveType']);
         Route::put('/leave-types/{leaveType}', [LeaveController::class, 'saveType']);
+    });
+
+    Route::middleware('role:admin,hrd')->group(function () {
         Route::post('/holidays', [LeaveController::class, 'saveHoliday']);
         Route::put('/holidays/{holiday}', [LeaveController::class, 'saveHoliday']);
         Route::delete('/holidays/{holiday}', [LeaveController::class, 'deleteHoliday']);
