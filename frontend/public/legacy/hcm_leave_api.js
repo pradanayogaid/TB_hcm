@@ -23,6 +23,9 @@
     return d;
   }
   window.hcmReloadLeave = async function () { await loadLeave(); render(); };
+  window.hcmLeaveDocumentLink = leave => leave.documentName && leave.pk
+    ? `<a class="link" href="/api/leaves/${encodeURIComponent(leave.pk)}/document" target="_blank" rel="noopener">${esc(leave.documentName)}</a>`
+    : '—';
 
   // --- muat data setelah init HCM ---
   const oldInit = window.init;
@@ -146,6 +149,7 @@
     const body = `<div class="formgrid">
       ${canRequestForOthers ? fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`) : ''}
       ${fld('Jenis Cuti', sel('type', types))}
+      ${fld('Dokumen Pendukung (PDF/Gambar)', '<input class="input" type="file" name="document" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"><small id="leaveDocumentRequirement" class="muted"></small>', true)}
       ${fld('Informasi Saldo Cuti', '<div id="leaveBalanceInfo" class="muted">Memuat saldo cuti...</div>')}
       ${fld('Tanggal Mulai', txt('start', TODAY, 'date', 'required'))}
       ${fld('Tanggal Selesai', txt('end', TODAY, 'date', 'required'))}
@@ -164,16 +168,34 @@
       if (t.deducts && b && days > b.quota - b.used - b.pending) return toast('Saldo cuti tahunan tidak mencukupi.');
       busy = true;
       try {
-        const res = await window.api('/api/leaves', { method: 'POST', body: {
-          ...(canRequestForOthers ? { emp: d.emp } : {}),
-          type: d.type, start_date: d.start, end_date: d.end, reason: d.reason
-        } });
+        const body = new FormData();
+        if (canRequestForOthers) body.append('emp', d.emp);
+        body.append('type', d.type);
+        body.append('start_date', d.start);
+        body.append('end_date', d.end);
+        body.append('reason', d.reason);
+        if (d.document && d.document.size > 0) body.append('document', d.document);
+        const res = await window.api('/api/leaves', { method: 'POST', body });
         await loadLeave();
         done('Pengajuan cuti ' + ((res && res.number) || '') + ' terkirim.');
       } catch (e) {
         toast(e.message || 'Pengajuan gagal dikirim.');
       } finally { busy = false; }
     });
+
+    const updateDocumentRequirement = () => {
+      const type = state.leaveTypes.find(x => x.name === $('#appForm select[name="type"]').value);
+      const requirement = String(type?.doc || '').trim();
+      const required = requirement !== '' && !['-', 'tidak wajib', 'opsional', 'optional', 'tidak ada'].includes(requirement.toLowerCase());
+      const input = $('#appForm input[name="document"]');
+      input.required = required;
+      $('#leaveDocumentRequirement').textContent = required
+        ? `Wajib: ${requirement}. Format PDF/JPG/PNG/WEBP, maksimal 10 MB.`
+        : 'Opsional. Format PDF/JPG/PNG/WEBP, maksimal 10 MB.';
+    };
+    const leaveTypeSelect = $('#appForm select[name="type"]');
+    leaveTypeSelect.addEventListener('change', updateDocumentRequirement);
+    updateDocumentRequirement();
 
     const updateLeaveBalance = () => {
       const emp = canRequestForOthers ? $('#appForm select[name="emp"]').value : ownEmployeeCode;

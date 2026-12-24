@@ -10,6 +10,8 @@ class LeaveRequest extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['document_path', 'document_original_name', 'document_mime_type'];
+
     protected function casts(): array
     {
         return ['start_date' => 'date:Y-m-d', 'end_date' => 'date:Y-m-d', 'l1_at' => 'datetime', 'l2_at' => 'datetime'];
