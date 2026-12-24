@@ -7,6 +7,7 @@
   window.__hcmLeaveApi = true;
   window.__leaveLive = false;
   let busy = false;
+  let ownEmployeeCode = null;
 
   async function loadLeave() {
     const d = await window.api('/api/leaves-hcm');
@@ -16,6 +17,8 @@
     state.balances = d.balances;
     state.leaveTypes = d.leaveTypes;
     state.holidays = d.holidays;
+    ownEmployeeCode = d.me;
+    window.__leaveMeCode = d.me;
     window.__leaveLive = true;
     return d;
   }
@@ -37,14 +40,66 @@
     return r;
   };
 
+  LIST_BUILDERS['leave-recap'] = () => {
+    const byEmployee = new Map();
+    for (const leave of state.leaves) {
+      let summary = byEmployee.get(leave.emp);
+      if (!summary) {
+        summary = { total: 0, approved: 0, pending: 0, rejected: 0, approvedDays: 0 };
+        byEmployee.set(leave.emp, summary);
+      }
+      summary.total++;
+      if (leave.status === 'Disetujui') {
+        summary.approved++;
+        summary.approvedDays += Number(leave.days) || 0;
+      } else if (leave.status === 'Menunggu') {
+        summary.pending++;
+      } else if (leave.status === 'Ditolak') {
+        summary.rejected++;
+      }
+    }
+
+    const approved = state.leaves.filter(leave => leave.status === 'Disetujui');
+    const pending = state.leaves.filter(leave => leave.status === 'Menunggu');
+    const rejected = state.leaves.filter(leave => leave.status === 'Ditolak');
+    const summaries = [...byEmployee.entries()].sort(([a], [b]) => a.localeCompare(b));
+
+    return {
+      title: 'Rekap Cuti',
+      sub: `Ringkasan pengajuan cuti seluruh karyawan tahun ${new Date().getFullYear()}.`,
+      cols: ['Karyawan', 'Total Pengajuan', 'Disetujui', 'Menunggu', 'Ditolak', 'Hari Disetujui'],
+      rows: summaries.map(([code, summary]) => [
+        avatarCell(emp(code)), summary.total, summary.approved, summary.pending, summary.rejected,
+        summary.approvedDays + ' hari'
+      ]),
+      stats: [
+        { label: 'Total Pengajuan', value: state.leaves.length, sub: 'pengajuan' },
+        { label: 'Disetujui', value: approved.length, sub: 'pengajuan' },
+        { label: 'Menunggu', value: pending.length, sub: 'pengajuan' },
+        { label: 'Hari Disetujui', value: approved.reduce((sum, leave) => sum + (Number(leave.days) || 0), 0), sub: 'hari' }
+      ],
+      extraPanels: panel('Rincian Pengajuan', 'Status dan periode cuti setiap karyawan.',
+        table(
+          ['No. Pengajuan', 'Karyawan', 'Jenis', 'Periode', 'Hari', 'Status'],
+          state.leaves.map(leave => [
+            esc(leave.no), avatarCell(emp(leave.emp)), esc(leave.type),
+            fmtDate(leave.start) + ' – ' + fmtDate(leave.end), leave.days, badge(leave.status)
+          ])
+        )
+      ),
+      note: 'Hari disetujui menjumlahkan semua jenis cuti yang berstatus Disetujui.'
+    };
+  };
+
   // --- form Ajukan Cuti / Izin (markup dan validasi = HCM) ---
   const oldForm = openForm;
   openForm = function (kind, prefill) {
     if (kind !== 'leave' || !window.__leaveLive) return oldForm.apply(this, arguments);
     prefill = prefill || {};
     const types = state.leaveTypes.filter(t => t.status === 'Aktif').map(t => t.name);
+    const canRequestForOthers = window.userRole === 'hrd';
     const body = `<div class="formgrid">
-      ${fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)}
+      ${canRequestForOthers ? fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`) : ''}
       ${fld('Jenis Cuti', sel('type', types))}
       ${fld('Informasi Saldo Cuti', '<div id="leaveBalanceInfo" class="muted">Memuat saldo cuti...</div>')}
       ${fld('Tanggal Mulai', txt('start', TODAY, 'date', 'required'))}
@@ -59,11 +114,15 @@
       const t = state.leaveTypes.find(x => x.name === d.type) || {};
       const days = workDays(d.start, d.end);
       if (!days && !t.calendar) return toast('Tidak ada hari kerja pada rentang ini.');
-      const b = state.balances.find(x => x.emp === d.emp);
+      const employeeCode = canRequestForOthers ? d.emp : ownEmployeeCode;
+      const b = state.balances.find(x => x.emp === employeeCode);
       if (t.deducts && b && days > b.quota - b.used - b.pending) return toast('Saldo cuti tahunan tidak mencukupi.');
       busy = true;
       try {
-        const res = await window.api('/api/leaves', { method: 'POST', body: { emp: d.emp, type: d.type, start_date: d.start, end_date: d.end, reason: d.reason } });
+        const res = await window.api('/api/leaves', { method: 'POST', body: {
+          ...(canRequestForOthers ? { emp: d.emp } : {}),
+          type: d.type, start_date: d.start, end_date: d.end, reason: d.reason
+        } });
         await loadLeave();
         done('Pengajuan cuti ' + ((res && res.number) || '') + ' terkirim.');
       } catch (e) {
@@ -72,7 +131,7 @@
     });
 
     const updateLeaveBalance = () => {
-      const emp = $('#appForm select[name="emp"]').value;
+      const emp = canRequestForOthers ? $('#appForm select[name="emp"]').value : ownEmployeeCode;
       const info = $('#leaveBalanceInfo');
       const b = state.balances.find(x => x.emp === emp);
 
@@ -84,7 +143,7 @@
       const quota = Number(b.quota) || 0;
       const used = Number(b.used) || 0;
       const pending = Number(b.pending) || 0;
-      const remaining = Math.max(0, quota - used - pending);
+      const remaining = b.remaining ?? Math.max(0, quota - used - pending);
 
       info.textContent =
         `Jatah: ${quota} hari | Terpakai: ${used} hari | Menunggu: ${pending} hari | Sisa: ${remaining} hari`;
@@ -93,8 +152,8 @@
     const empSelect = $('#appForm select[name="emp"]');
     if (empSelect) {
       empSelect.addEventListener('change', updateLeaveBalance);
-      updateLeaveBalance();
     }
+    updateLeaveBalance();
   };
 
   // --- setujui / tolak (tombol approve:leave:NO dan reject:leave:NO memanggil decide) ---

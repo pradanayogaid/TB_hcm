@@ -57,9 +57,10 @@ class LeaveController extends Controller
                 $quota = $quotas[$e->id] ?? $this->defaultQuota($e);
                 $used = (int) $rows->firstWhere('status', 'Disetujui')?->total;
                 $pending = (int) $rows->firstWhere('status', 'Menunggu')?->total;
+                $remaining = max(0, $quota - $used - $pending);
 
                 return ['employee_id' => $e->id, 'code' => $e->code, 'name' => $e->name, 'quota' => $quota,
-                    'used' => $used, 'pending' => $pending, 'remaining' => $quota - $used - $pending];
+                    'used' => $used, 'pending' => $pending, 'remaining' => $remaining];
             });
 
         return [
@@ -117,10 +118,12 @@ class LeaveController extends Controller
             ->orderBy('code')->get(['id', 'code', 'employment_type'])
             ->map(function ($e) use ($sums, $quotas) {
                 $rows = $sums->get($e->id, collect());
+                $quota = (int) ($quotas[$e->id] ?? $this->defaultQuota($e));
+                $used = (int) $rows->firstWhere('status', 'Disetujui')?->total;
+                $pending = (int) $rows->firstWhere('status', 'Menunggu')?->total;
 
-                return ['emp' => $e->code, 'quota' => (int) ($quotas[$e->id] ?? $this->defaultQuota($e)),
-                    'used' => (int) $rows->firstWhere('status', 'Disetujui')?->total,
-                    'pending' => (int) $rows->firstWhere('status', 'Menunggu')?->total];
+                return ['emp' => $e->code, 'quota' => $quota, 'used' => $used, 'pending' => $pending,
+                    'remaining' => max(0, $quota - $used - $pending)];
             })->values();
 
         $leaveTypes = LeaveType::orderBy('id')->get()->map(fn ($t) => [
@@ -163,10 +166,10 @@ class LeaveController extends Controller
         }
 
         $user = $request->user();
-        $isHr = in_array($user->role, ['admin', 'hrd'], true);
+        $canRequestForOthers = $user->role === 'hrd';
         $me = Employee::where('user_id', $user->id)->first();
         if (! empty($data['employee_id']) && (int) $data['employee_id'] !== $me?->id) {
-            abort_unless($isHr, 403, 'Hanya HRD yang bisa mengajukan untuk karyawan lain.');
+            abort_unless($canRequestForOthers, 403, 'Hanya HRD yang bisa mengajukan untuk karyawan lain.');
             $employee = Employee::findOrFail($data['employee_id']);
         } else {
             abort_unless($me, 422, 'Akun ini tidak terhubung ke data karyawan.');

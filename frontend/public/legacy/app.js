@@ -466,8 +466,7 @@ const GROUPS = [
   { id: 'leave', label: 'LEAVE MANAGEMENT', icon: 'calendar', items: [
     ['leave-requests', 'Pengajuan Cuti & Izin', 'calendar'],
     ['leave-balance', 'Saldo Cuti', 'wallet'],
-    ['leave-types', 'Jenis Cuti', 'layers'],
-      ['leave-calendar', 'Kalender Cuti', 'calendar']
+    ['leave-types', 'Jenis Cuti', 'layers']
   ] },
   { id: 'timesheet', label: 'TIMESHEET & OVERTIME', icon: 'timer', items: [
     ['timesheet-daily', 'Timesheet Harian', 'clipboard'],
@@ -516,6 +515,9 @@ const GROUPS = [
     ['ess', 'Employee Self Service', 'user']
   ] }
 ];
+if (window.userRole === 'hrd') {
+  GROUPS.find(g => g.id === 'leave').items.push(['leave-recap', 'Rekap Cuti', 'list']);
+}
 if (['admin', 'hrd'].includes(window.userRole)) {
   GROUPS.find(g => g.id === 'settings').items.push(['audit-log', 'Audit Log', 'history']);
 }
@@ -953,7 +955,7 @@ function leaveCalendarCategory(type) {
 
 function showLeaveCalendarDay(iso) {
   const leaves = state.leaves.filter(l =>
-    l.start <= iso && iso <= l.end && l.status !== 'Ditolak'
+    l.emp === window.__leaveMeCode && l.start <= iso && iso <= l.end && l.status !== 'Ditolak'
   );
   const holidays = state.holidays.filter(h =>
     h.date === iso && h.status === 'Aktif'
@@ -1043,7 +1045,7 @@ function leaveCalendar() {
     }
 
     const leaves = state.leaves.filter(l =>
-      l.start <= c.iso && c.iso <= l.end && l.status !== 'Ditolak'
+      l.emp === window.__leaveMeCode && l.start <= c.iso && c.iso <= l.end && l.status !== 'Ditolak'
     );
 
     const holidays = state.holidays.filter(h =>
@@ -1071,7 +1073,10 @@ function leaveCalendar() {
     </button>`;
   }).join('');
 
-  return header('Kalender Cuti', 'Kalender cuti, izin, sakit, dan hari libur.',
+  const employee = state.employees.find(e => e.id === window.__leaveMeCode);
+  return header('Kalender Cuti', employee
+    ? `Kalender cuti, izin, sakit, dan hari libur untuk ${employee.name}.`
+    : 'Kalender cuti, izin, sakit, dan hari libur untuk akun Anda.',
     `<button class="btn primary" data-action="add:leave">${icon('plus')}Ajukan Cuti</button>`)
     + panel('Kalender', '',
       `<div class="leave-calendar">

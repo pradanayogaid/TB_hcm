@@ -48,6 +48,7 @@ touch database/database.sqlite
 grep -q '^APP_KEY=.\+' .env || php artisan key:generate --force
 
 php artisan migrate --seed --force
+php artisan db:seed --class=HrisDemoSeeder --force
 php artisan storage:link || true
 
 echo

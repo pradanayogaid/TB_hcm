@@ -1,3 +1,5 @@
+# PERUBAHAN MULAI 24-12-2026
+
 # TekBer ERP (HRIS)
 
 - Backend: Laravel 13, Sanctum (SPA cookie), **PostgreSQL**
