@@ -845,6 +845,9 @@ html.dark .payslip-head img { filter: brightness(0) invert(1); }
 .modal-head h2 { margin: 0; font-size: 18px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 9px; margin-top: 18px; flex-wrap: wrap; }
 .modal .payslip { border: none; padding: 0; }
+.serlok-wrap { grid-column: 1 / -1; }
+.serlok-map { height: 300px; width: 100%; border: 1px solid var(--line); border-radius: 10px; z-index: 0; }
+#serlokReadout { margin-top: 6px; font-size: 12px; }
 
 /* ---------------------------------------------------------------- Toast */
 .toast {
