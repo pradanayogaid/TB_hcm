@@ -3,7 +3,7 @@ import { installReactPages } from './seam.jsx';
 import pages from '../pages';
 
 // Naikkan angka ini setiap kali app.js / hcm.js di public/legacy diganti, agar browser tidak memakai cache lama.
-const LEGACY_VERSION = '11';
+const LEGACY_VERSION = '15';
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
