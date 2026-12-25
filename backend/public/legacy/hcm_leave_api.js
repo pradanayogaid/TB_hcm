@@ -6,6 +6,7 @@
   if (window.__hcmLeaveApi) return;
   window.__hcmLeaveApi = true;
   window.__leaveLive = false;
+  window.hcmLeaveSnapshot = () => ({ leaves: state.leaves || [], employees: state.employees || [] });
   let busy = false;
   let ownEmployeeCode = null;
 
@@ -157,15 +158,24 @@
       ${fld('Status Awal', sel('status', ['Menunggu'], 'Menunggu'))}
       ${fld('Alasan', `<textarea class="textarea" name="reason" required></textarea>`, true)}
     </div>`;
-    formModal('Ajukan Cuti / Izin', body, 'Kirim Pengajuan', async d => {
+    const showError = message => {
+      const alert = $('#leaveSubmitError');
+      if (!alert) return;
+      alert.textContent = message;
+      alert.hidden = false;
+      alert.scrollIntoView({ block: 'nearest' });
+    };
+    const errorNotice = '<div id="leaveSubmitError" class="notice warning" role="alert" hidden></div>';
+    formModal('Ajukan Cuti / Izin', body + errorNotice, 'Kirim Pengajuan', async d => {
       if (busy) return;
-      if (d.end < d.start) return toast('Tanggal selesai harus setelah atau sama dengan tanggal mulai.');
+      $('#leaveSubmitError').hidden = true;
+      if (d.end < d.start) return showError('Tanggal selesai harus setelah atau sama dengan tanggal mulai.');
       const t = state.leaveTypes.find(x => x.name === d.type) || {};
       const days = workDays(d.start, d.end);
-      if (!days && !t.calendar) return toast('Tidak ada hari kerja pada rentang ini.');
+      if (!days && !t.calendar) return showError('Tidak ada hari kerja pada rentang ini.');
       const employeeCode = canRequestForOthers ? d.emp : ownEmployeeCode;
       const b = state.balances.find(x => x.emp === employeeCode);
-      if (t.deducts && b && days > b.quota - b.used - b.pending) return toast('Saldo cuti tahunan tidak mencukupi.');
+      if (t.deducts && b && days > b.quota - b.used - b.pending) return showError('Saldo cuti tahunan tidak mencukupi.');
       busy = true;
       try {
         const body = new FormData();
@@ -179,7 +189,7 @@
         await loadLeave();
         done('Pengajuan cuti ' + ((res && res.number) || '') + ' terkirim.');
       } catch (e) {
-        toast(e.message || 'Pengajuan gagal dikirim.');
+        showError(e.message || 'Pengajuan gagal dikirim.');
       } finally { busy = false; }
     });
 

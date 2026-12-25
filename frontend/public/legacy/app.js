@@ -472,9 +472,9 @@ const GROUPS = [
     ['leave-requests', 'Pengajuan Cuti & Izin', 'calendar']
   ] },
   { id: 'timesheet', label: 'TIMESHEET & OVERTIME', icon: 'timer', items: [
-    ['timesheet-daily', 'Timesheet Harian', 'clipboard'],
     ['overtime-requests', 'Pengajuan Lembur', 'timer'],
-    ['timesheet-approval', 'Persetujuan Timesheet', 'check']
+    ['overtime-approval', 'Persetujuan Lembur', 'check'],
+    ['overtime-recap', 'Rekap Lembur', 'chart']
   ] },
   { id: 'payroll', label: 'PAYROLL MANAGEMENT', icon: 'wallet', items: [
     ['salary-components', 'Komponen Gaji', 'list'],
@@ -529,7 +529,6 @@ if (['admin', 'hrd'].includes(window.userRole)) {
 GROUPS.splice(GROUPS.findIndex(g=>g.id==='timesheet'),0,{id:'workforce',label:'PROJECT WORKFORCE',icon:'briefcase',items:[['workforce-requests','Kebutuhan Personel','clipboard'],['workforce-assignments','Penugasan Personel','briefcase'],['workforce-availability','Ketersediaan Personel','users'],['workforce-calendar','Kalender Penugasan','calendar'],['workforce-history','Riwayat Penugasan','history']]});
 GROUPS.splice(GROUPS.findIndex(g=>g.id==='payroll'),0,{id:'competency',label:'COMPETENCY & CERTIFICATION',icon:'shield',items:[['skill-matrix','Skill Matrix','chart'],['competency-register','Kompetensi Karyawan','users'],['certification-register','Register Sertifikasi','file'],['certification-expiry','Masa Berlaku Sertifikasi','clock'],['training-history','Riwayat Pelatihan','history']]});
 const addMenu=(g,...items)=>GROUPS.find(x=>x.id===g).items.push(...items);
-addMenu('timesheet',['timesheet-project','Timesheet Proyek','briefcase'],['timesheet-production','Timesheet Produksi','building']);
 addMenu('payroll',['salary-master','Gaji Karyawan','wallet'],['labor-allocation','Alokasi Biaya Tenaga Kerja','chart'],['payroll-batch','Approval & Integrasi Payroll','check'],['payroll-batch-approval','Approval Payroll Batch','check']);
 addMenu('reports',['report-manhour','Laporan Man-hour','clock'],['report-utilization','Ketersediaan & Utilisasi','chart'],['report-labor','Biaya Tenaga Kerja Proyek','wallet']);
 addMenu('settings',['settings-payroll','Konfigurasi Payroll','calculator'],['settings-roles','Hak Akses (Konsep)','shield'],['integration-status','Integrasi ERP','git-branch']);
@@ -719,7 +718,8 @@ function nav() {
   const search = collapsed ? '' : ($('#sidebarSearchInput')?.value || '').trim().toLowerCase();
   for (const g of GROUPS) {
     if (HIDDEN_MENU_GROUPS.has(g.id)) continue;
-    const visibleItems = g.items.filter(([id]) => !HIDDEN_MENU_ITEMS.has(id));
+    const visibleItems = g.items.filter(([id]) => !HIDDEN_MENU_ITEMS.has(id)
+      && (!['overtime-approval', 'overtime-recap'].includes(id) || window.userRole === 'hrd'));
     const items = search
       ? visibleItems.filter(([, label]) => `${g.label} ${label}`.toLowerCase().includes(search))
       : visibleItems;
@@ -771,6 +771,10 @@ function updateSidebarControls() {
   }
 }
 function go(id) {
+  if (['overtime-approval', 'overtime-recap'].includes(id) && window.userRole !== 'hrd') {
+    toast('Menu ini hanya dapat diakses oleh HRD.');
+    return;
+  }
   if (!meta[id] || DISABLED_MENU_GROUPS.has(meta[id].gid)) return;
   current = id;
   window.dispatchEvent(new CustomEvent('hcm:page-change', {
@@ -951,7 +955,9 @@ function dashRecruitment() {
 function attendanceToday() {
   const rows = state.attendanceToday.map(a => {
     const e = emp(a.emp);
-    return [avatarCell(e), esc(a.shift), a.in === '-' ? 'â€”' : a.in, a.out === '-' ? 'â€”' : a.out, badge(a.status), esc(a.location), `<button class="link" data-action="detail:attendance:${a.emp}">Detail</button>`];
+    const clockOut = String(a.out || '').slice(0, 5);
+    const overtimeStatus = /^(2[0-3]:[0-5]\d|24:00|00:00)$/.test(clockOut) ? 'Lembur' : 'Reguler';
+    return [avatarCell(e), esc(a.shift), a.in === '-' ? '—' : a.in, a.out === '-' ? '—' : a.out, badge(a.status), esc(a.location), badge(overtimeStatus), `<button class="link" data-action="detail:attendance:${a.emp}">Detail</button>`];
   });
   return header('Absensi Hari Ini', 'Senin, 7 Desember 2026 Â· clock in/out simulasi dengan validasi lokasi dan shift.',
     `<button class="btn primary" data-action="add:correction">${icon('edit')}Koreksi Absensi</button>`)
@@ -962,7 +968,7 @@ function attendanceToday() {
       ${kpi('SAKIT', NUM(attendanceCount('Sakit')), 'heart', 'Dokumen', 'surat dokter', 'red')}
       ${kpi('DINAS LUAR', NUM(attendanceCount('Dinas Luar')), 'map-pin', 'Site', 'lokasi terverifikasi')}
     </div>`
-    + panel('Daftar Kehadiran', 'Klik detail untuk melihat riwayat singkat karyawan.', searchBar() + table(['Karyawan', 'Shift', 'Masuk', 'Keluar', 'Status', 'Lokasi', 'Aksi'], filterRows(rows)))
+    + panel('Daftar Kehadiran', 'Klik detail untuk melihat riwayat singkat karyawan.', searchBar() + table(['Karyawan', 'Shift', 'Masuk', 'Keluar', 'Status', 'Status', 'Lokasi', 'Aksi'], filterRows(rows)))
     + `<p class="footnote">Jam dan status bersifat ilustrasi. Pada sistem produksi, absensi akan berasal dari perangkat/mesin absensi dengan validasi lokasi.</p>`;
 }
 
@@ -1646,13 +1652,25 @@ Object.assign(LIST_BUILDERS, {
     note: 'Timesheet bukan pengganti absensi; keduanya dapat direkonsiliasi pada implementasi produksi.'
   }),
   'overtime-requests': () => ({
-    title: 'Pengajuan Lembur', sub: 'Pengajuan lembur TekBer dihitung dari jam pulang dan proyek.',
-    cols: ['No. Lembur', 'Karyawan', 'Tanggal', 'Proyek', 'Jam Pulang', 'Jam Dihitung', 'Alasan', 'Status', 'Aksi'],
-    rows: state.overtimes.map(o => [`<b>${esc(o.no)}</b>`, avatarCell(emp(o.emp)), fmtDate(o.date), esc((state.projects.find(p => p.id === o.project) || {}).name || o.project || '-'), esc(o.clock_out || '-'), NUM(o.hours) + ' jam', esc(o.reason), badge(o.status), detailBtn('overtime', o.no)]),
+    title: 'Pengajuan Lembur', sub: 'Hanya menampilkan pengajuan lembur milik Anda.',
+    cols: ['No. Lembur', 'Karyawan', 'Tanggal', 'Proyek', 'Alasan', 'Status', 'Aksi'],
+    rows: state.overtimes.map(o => { const project = (state.overtimeProjects || []).find(p => p.id === o.project) || (state.projects.find(p => p.id === o.project) || {}); return [`<b>${esc(o.no)}</b>`, avatarCell(o.employee_name ? { id: o.emp, name: o.employee_name } : emp(o.emp)), fmtDate(o.date), esc(project.name || o.project || '-'), esc(o.reason), badge(o.status), detailBtn('overtime', o.no)]; }),
     add: window.userRole === 'hrd' ? { kind: 'overtime-manual', label: 'Tambah Lembur' } : { kind: 'overtime', label: 'Ajukan Lembur' },
     stats: [{ label: 'Total Jam', value: NUM(state.overtimes.reduce((s, o) => s + o.hours, 0)), sub: 'jam' }, { label: 'Menunggu', value: state.overtimes.filter(o => o.status === 'Menunggu').length, sub: 'pengajuan' }],
     note: 'Rumus TB: mulai 20.00, bertambah 0,5 jam tiap 30 menit, maksimal 5,5 jam pada 24.00.'
   }),
+  'overtime-recap': () => {
+    const map = {};
+    state.overtimes.filter(o => o.status === 'Disetujui').forEach(o => { map[o.emp] = (map[o.emp] || 0) + o.hours; });
+    const rows = Object.entries(map).map(([id, hours]) => [avatarCell(emp(id)), NUM(hours) + ' jam', state.overtimes.filter(o => o.emp === id).length + ' pengajuan', badge('Disetujui', 'green')]);
+    return {
+      title: 'Rekap Lembur', sub: 'Akumulasi jam lembur yang disetujui per karyawan.',
+      cols: ['Karyawan', 'Total Jam Disetujui', 'Pengajuan', 'Status'],
+      rows,
+      stats: [{ label: 'Total Jam', value: NUM(Object.values(map).reduce((s, v) => s + v, 0)), sub: 'jam disetujui' }, { label: 'Karyawan', value: Object.keys(map).length, sub: 'terlibat' }],
+      note: 'Rekap hanya menghitung pengajuan berstatus Disetujui. Perhitungan tarif lembur belum tersedia.'
+    };
+  },
   'timesheet-approval': () => {
     const pend = state.timesheets.filter(t => t.status === 'Menunggu');
     return {
@@ -1662,7 +1680,7 @@ Object.assign(LIST_BUILDERS, {
       stats: [{ label: 'Menunggu', value: pend.length, sub: 'timesheet' }, { label: 'Total Jam', value: pend.reduce((s, t) => s + t.hours, 0), sub: 'jam' }],
       note: 'Persetujuan timesheet memengaruhi rekap proyek secara simulasi.'
     };
-  }
+  },
 });
 
 Object.assign(LIST_BUILDERS, {
@@ -1984,23 +2002,43 @@ const TB_OVERTIME_TABLE = [
   ['20:00', 1.5], ['20:30', 2], ['21:00', 2.5], ['21:30', 3], ['22:00', 3.5],
   ['22:30', 4], ['23:00', 4.5], ['23:30', 5], ['24:00', 5.5]
 ];
-function tbOvertimeHours(clockOut) {
-  const row = TB_OVERTIME_TABLE.find(([time]) => time === clockOut);
-  return row ? row[1] : null;
+function tbOvertimeFromClockOut(clockOut) {
+  const time = String(clockOut || '').slice(0, 5);
+  if (time === '00:00' || time === '24:00') return { clock_out: '24:00', hours: 5.5 };
+  if (!/^2[0-3]:[0-5]\d$/.test(time)) return null;
+  const [hour, minute] = time.split(':').map(Number);
+  const minutesAfterMidnight = hour * 60 + minute;
+  const bucketMinutes = (20 * 60) + Math.floor((minutesAfterMidnight - 20 * 60) / 30) * 30;
+  const bucketClockOut = String(Math.floor(bucketMinutes / 60)).padStart(2, '0') + ':' + String(bucketMinutes % 60).padStart(2, '0');
+  const row = TB_OVERTIME_TABLE.find(([bucket]) => bucket === bucketClockOut);
+  if (!row) return null;
+  return {
+    clock_out: time,
+    hours: row[1]
+  };
+}
+function tbOvertimeFromAttendance(employeeCode, date) {
+  const attendances = window.hcmAttendanceSnapshot ? window.hcmAttendanceSnapshot().attendances : [];
+  const attendance = (attendances || []).find(row =>
+    row.employee?.code === employeeCode &&
+    String(row.date).slice(0, 10) === date &&
+    row.clock_out
+  );
+  return attendance ? tbOvertimeFromClockOut(attendance.clock_out) : null;
 }
 function overtimeFormFields(prefill) {
-  const projects = state.projects.filter(p => p.status === 'Aktif');
+  const projects = Array.isArray(state.overtimeProjects) ? state.overtimeProjects : [];
   const selectedProject = prefill.project || '';
   const projectOptions = projects.map(p => `<option value="${esc(p.id)}" ${p.id === selectedProject ? 'selected' : ''}>${esc(p.name || p.id)}</option>`).join('');
-  const timeOptions = TB_OVERTIME_TABLE.map(([time, hours]) =>
-    `<option value="${time}" ${time === (prefill.clock_out || '20:00') ? 'selected' : ''}>${time.replace(':', '.')} - ${String(hours).replace('.', ',')} jam</option>`
-  ).join('');
+  const employeeField = window.userRole === 'hrd'
+    ? fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)
+    : '';
 
   return `<div class="formgrid">
-    ${fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)}
+    ${employeeField}
     ${fld('Tanggal', txt('date', prefill.date || TODAY, 'date', 'required'))}
     ${fld('Proyek', `<select class="select" name="project" required><option value="">${projects.length ? 'Pilih proyek' : 'Tidak ada proyek aktif'}</option>${projectOptions}</select>`)}
-    ${fld('Jam Pulang Lembur (TB)', `<select class="select" name="clock_out" required>${timeOptions}</select>`)}
+    <p class="muted full">Pengajuan lembur akan dikirim ke HRD untuk persetujuan. Jam lembur dihitung setelah absensi pulang tercatat.</p>
     ${fld('Alasan / Pekerjaan', `<textarea class="textarea" name="reason" required>${esc(prefill.reason || '')}</textarea>`, true)}
   </div>`;
 }
@@ -2045,11 +2083,11 @@ function openForm(kind, prefill) {
     label = manual ? 'Simpan Data Lembur' : 'Kirim Pengajuan';
     body = overtimeFormFields(prefill);
     handler = d => {
-      const hours = tbOvertimeHours(d.clock_out);
-      if (hours === null) return toast('Jam pulang lembur tidak valid.');
+      const overtime = tbOvertimeFromAttendance(d.emp, d.date) || { clock_out: null, hours: 0 };
+      if (!overtime) return toast('Lembur hanya dihitung jika absen pulang tercatat antara 20.00 dan 24.00.');
       if (!state.projects.some(p => p.id === d.project && p.status === 'Aktif')) return toast('Proyek tidak aktif.');
       const no = nextId('OT-2026-', state.overtimes, 'no');
-      state.overtimes.unshift({ no, emp: d.emp, date: d.date, project: d.project, clock_out: d.clock_out, hours, overtime_type: 'TB', reason: d.reason, status: manual ? 'Disetujui' : 'Menunggu' });
+      state.overtimes.unshift({ no, emp: d.emp, date: d.date, project: d.project, clock_out: overtime.clock_out, hours: overtime.hours, overtime_type: 'TB', reason: d.reason, status: manual ? 'Disetujui' : 'Menunggu' });
       done(manual ? 'Data lembur ' + no + ' tersimpan.' : 'Pengajuan lembur ' + no + ' terkirim.');
     };
   } else if (kind === 'timesheet') {
@@ -2190,7 +2228,7 @@ function openDetail(type, id) {
   if (type === 'overtime') {
     const o = ot(id); if (!o) return toast('Pengajuan tidak ditemukan.');
     return modal('Lembur ' + esc(o.no),
-      `<div class="formgrid">${info('Karyawan', esc(emp(o.emp).name))}${info('Tanggal', fmtDate(o.date))}${info('Proyek', esc((state.projects.find(p => p.id === o.project) || {}).name || o.project || '-'))}${info('Jam Pulang', esc(o.clock_out || '-'))}${info('Jam Dihitung', NUM(o.hours) + ' jam')}${info('Status', badge(o.status))}${info('Alasan', esc(o.reason))}</div>`,
+      `<div class="formgrid">${info('Karyawan', esc(emp(o.emp).name))}${info('Tanggal', fmtDate(o.date))}${info('Nama Proyek', esc(((state.overtimeProjects || []).find(p => p.id === o.project) || (state.projects.find(p => p.id === o.project) || {})).name || '—'))}${info('Kode Proyek', esc(o.project || '—'))}${info('Status', badge(o.status))}${info('Alasan', esc(o.reason))}</div>`,
       o.status === 'Menunggu' && (!window.__tsLive || o.can_decide === true || o.canDecide === true)
         ? `<button class="btn" data-action="reject:overtime:${o.no}">Tolak</button><button class="btn primary" data-action="approve:overtime:${o.no}">Setujui</button>`
         : '');
@@ -4296,7 +4334,8 @@ async function initSerlokMap(state, { draggable = true, gpsOnly = false } = {}) 
       readout.textContent = state.latitude != null
         ? Number(state.latitude).toFixed(7) + ', ' + Number(state.longitude).toFixed(7)
           + (state.accuracy ? ' · akurasi ±' + Math.round(state.accuracy) + ' m' : '')
-        : (gpsOnly ? 'Menunggu koordinat GPS perangkat...' : 'Titik belum dipilih. Klik peta atau geser marker.');    }
+        : (gpsOnly ? 'Menunggu koordinat GPS perangkat...' : 'Titik belum dipilih. Klik peta atau geser marker.');
+    }
   };
   paint();
 
