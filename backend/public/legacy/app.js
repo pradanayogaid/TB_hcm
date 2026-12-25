@@ -3680,7 +3680,7 @@ let records = { documents: [], contracts: [], histories: [], processes: [] };
 window.hcmDocumentsSnapshot = () => ({ documents: records.documents || [] });
 window.hcmHistorySnapshot = () => ({ histories: records.histories || [] });
 window.hcmOffboardingSnapshot = () => ({ processes: (records.processes || []).filter(process => process.type === 'offboarding'), documents: records.documents || [], paklarings: paklarings || [] });
-window.hcmSalaryComponentsSnapshot = () => ({ components: state.components || [] });
+window.hcmSalaryComponentsSnapshot = () => ({ components: state.components || [], employees: window.__salaryActiveEmployees || [] });
 window.hcmSalaryPeriodsSnapshot = () => ({ periods: (state.periods || []).map(period => ({ ...period, employeeCount: payrollTotals(period.period).count })) });
 window.hcmOpenPayrollProcess = period => { payPeriod = period; processPayroll(); };
 window.hcmSalaryCalcSnapshot = () => ({ period: payPeriod, periods: state.periods || [], items: (window.__payrollItemsByPeriod && window.__payrollItemsByPeriod[payPeriod]) || [] });

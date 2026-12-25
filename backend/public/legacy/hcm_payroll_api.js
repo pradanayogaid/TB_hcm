@@ -42,11 +42,36 @@
     toast(e && e.message ? e.message : 'Gagal memproses payroll ke server.');
   }
 
+  function formatComponentAmount(c) {
+    if (!c) return '—';
+    if (c.calc === 'Gaji Pokok') return 'Sesuai kontrak';
+    if (c.calc === 'Manual') return 'Input manual';
+    const num = Number(c.value || 0);
+    if (c.calc === 'Persen') return `${num}%`;
+    return 'Rp ' + new Intl.NumberFormat('id-ID').format(num);
+  }
+
   async function refreshPayroll() {
     const data = await send('GET', '/api/salary');
     if (!data || !Array.isArray(data.periods) || !Array.isArray(data.items)) {
       throw new Error('Respons /api/salary tidak sesuai kontrak.');
     }
+
+    if (Array.isArray(data.components)) {
+      state.components = data.components.map(c => ({
+        id: c.id,
+        name: c.name,
+        type: c.type,
+        calc: c.calc,
+        value: Number(c.value || 0),
+        amount: formatComponentAmount(c),
+        taxable: c.taxable || '—',
+        employee_count: Number(c.employee_count ?? 0),
+        employee_ids: Array.isArray(c.employee_ids) ? c.employee_ids : [],
+        status: c.status || 'Aktif'
+      }));
+    }
+    window.__salaryActiveEmployees = Array.isArray(data.active_employees) ? data.active_employees : [];
 
     periodsByName = {};
     itemsByPeriod = {};

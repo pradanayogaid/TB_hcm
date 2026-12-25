@@ -33,9 +33,94 @@ class SalaryController extends Controller
                 ->where('payroll_period_id', $selected->id)->get()->sortBy('employee.code')->values()
             : [];
 
+        $activeEmployees = Employee::where('status', 'Aktif')
+            ->with(['profile:id,employee_id,bpjs_tk_member', 'position:id,title'])
+            ->orderBy('code')
+            ->get();
+
+        $latestPeriodWithLines = DB::table('payroll_items')
+            ->join('payroll_item_lines', 'payroll_item_lines.payroll_item_id', '=', 'payroll_items.id')
+            ->join('payroll_periods', 'payroll_periods.id', '=', 'payroll_items.payroll_period_id')
+            ->orderByDesc('payroll_periods.year')
+            ->orderByDesc('payroll_periods.month')
+            ->value('payroll_items.payroll_period_id');
+
+        $lineCountsByName = $latestPeriodWithLines
+            ? DB::table('payroll_item_lines')
+                ->join('payroll_items', 'payroll_items.id', '=', 'payroll_item_lines.payroll_item_id')
+                ->where('payroll_items.payroll_period_id', $latestPeriodWithLines)
+                ->selectRaw('payroll_item_lines.name, COUNT(DISTINCT payroll_items.employee_id) as cnt')
+                ->groupBy('payroll_item_lines.name')
+                ->pluck('cnt', 'name')
+            : collect();
+
+        $activeIds = $activeEmployees->pluck('id')->all();
+        $activeCount = $activeEmployees->count();
+        $bpjsTkFlaggedCount = $activeEmployees->filter(fn ($e) => (bool) optional($e->profile)->bpjs_tk_member || $e->bpjs_jht || $e->bpjs_jp || $e->bpjs_jkk || $e->bpjs_jkm)->count();
+        $tetapCount = $activeEmployees->where('employment_type', 'Tetap')->count();
+        $bpjsKesCount = $activeEmployees->filter(fn ($e) => trim((string) $e->bpjs_number) !== '')->count();
+        $npwpCount = $activeEmployees->filter(fn ($e) => trim((string) $e->npwp) !== '')->count();
+        $leaderCount = $activeEmployees->filter(fn ($e) => str_starts_with(trim((string) optional($e->position)->title), 'Leader'))->count();
+
+        $components = SalaryComponent::with(['employees:id,status'])
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->map(function (SalaryComponent $c) use (
+                $activeIds, $activeCount, $lineCountsByName,
+                $bpjsTkFlaggedCount, $tetapCount, $bpjsKesCount, $npwpCount, $leaderCount
+            ) {
+                $assignedIds = $c->employees->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+                $assignedActiveCount = count(array_intersect($assignedIds, $activeIds));
+
+                if ($c->status !== 'Aktif') {
+                    $employeeCount = 0;
+                } elseif (count($assignedIds) > 0) {
+                    $employeeCount = $assignedActiveCount;
+                } elseif ($lineCountsByName->has($c->name)) {
+                    $employeeCount = (int) $lineCountsByName->get($c->name);
+                } else {
+                    $lower = strtolower($c->name);
+                    if (str_contains($lower, 'bpjs ketenagakerjaan') || str_contains($lower, 'bpjs jht') || str_contains($lower, 'bpjs jp')) {
+                        $employeeCount = $bpjsTkFlaggedCount > 0 ? $bpjsTkFlaggedCount : $tetapCount;
+                    } elseif (str_contains($lower, 'bpjs kesehatan')) {
+                        $employeeCount = $bpjsKesCount;
+                    } elseif (str_contains($lower, 'pph 21') || str_contains($lower, 'pph21')) {
+                        $employeeCount = $npwpCount;
+                    } elseif (str_contains($lower, 'leader')) {
+                        $employeeCount = $leaderCount;
+                    } elseif ($c->calc === 'Manual') {
+                        $employeeCount = 0;
+                    } else {
+                        $employeeCount = $activeCount;
+                    }
+                }
+
+                return [
+                    'id' => $c->id,
+                    'name' => $c->name,
+                    'type' => $c->type,
+                    'calc' => $c->calc,
+                    'value' => $c->value,
+                    'taxable' => $c->taxable,
+                    'status' => $c->status,
+                    'sort_order' => $c->sort_order,
+                    'employee_count' => $employeeCount,
+                    'employee_ids' => $assignedIds,
+                ];
+            })
+            ->values();
+
         return [
             'role' => $request->user()->role,
-            'components' => SalaryComponent::orderBy('sort_order')->orderBy('id')->get(),
+            'components' => $components,
+            'active_employees' => $activeEmployees->map(fn ($e) => [
+                'id' => $e->id,
+                'code' => $e->code,
+                'name' => $e->name,
+                'employment_type' => $e->employment_type,
+                'position' => optional($e->position)->title,
+            ])->values(),
             'periods' => $periods,
             'selected' => $selected?->id,
             'items' => $items,
@@ -73,7 +158,11 @@ class SalaryController extends Controller
             'value' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'taxable' => ['required', Rule::in(['Ya', 'Tidak', '—'])],
             'status' => ['required', Rule::in(['Aktif', 'Nonaktif'])],
+            'employee_ids' => ['nullable', 'array'],
+            'employee_ids.*' => ['integer', 'exists:employees,id'],
         ]);
+        $employeeIds = array_key_exists('employee_ids', $data) ? ($data['employee_ids'] ?? []) : null;
+        unset($data['employee_ids']);
         $data['value'] = in_array($data['calc'], ['Gaji Pokok', 'Manual'], true) ? 0 : ($data['value'] ?? 0);
 
         abort_if($data['calc'] === 'Persen' && $data['value'] > 100, 422, 'Persentase maksimal 100.');
@@ -86,9 +175,21 @@ class SalaryController extends Controller
 
         if ($salaryComponent) {
             $salaryComponent->update($data);
+            $component = $salaryComponent;
         } else {
-            SalaryComponent::create($data + ['sort_order' => (int) SalaryComponent::max('sort_order') + 1]);
+            $component = SalaryComponent::create($data + ['sort_order' => (int) SalaryComponent::max('sort_order') + 1]);
         }
+
+        if ($employeeIds !== null) {
+            $component->employees()->sync($employeeIds);
+        }
+
+        return response()->json($component->load('employees:id'), $salaryComponent ? 200 : 201);
+    }
+
+    public function destroyComponent(SalaryComponent $salaryComponent)
+    {
+        $salaryComponent->delete();
 
         return response()->noContent();
     }

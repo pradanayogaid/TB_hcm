@@ -24,6 +24,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::middleware('role:admin,hrd')->group(function () {
         Route::post('/salary-components', [SalaryController::class, 'saveComponent']);
         Route::put('/salary-components/{salaryComponent}', [SalaryController::class, 'saveComponent']);
+        Route::delete('/salary-components/{salaryComponent}', [SalaryController::class, 'destroyComponent']);
         Route::post('/payroll-periods', [SalaryController::class, 'storePeriod']);
         Route::put('/payroll-periods/{period}', [SalaryController::class, 'updatePeriod']);
         Route::post('/payroll-periods/{period}/calculate', [SalaryController::class, 'calculate']);

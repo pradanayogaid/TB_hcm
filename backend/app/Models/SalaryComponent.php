@@ -14,4 +14,9 @@ class SalaryComponent extends Model
     {
         return ['value' => 'decimal:2'];
     }
+
+    public function employees()
+    {
+        return $this->belongsToMany(Employee::class, 'salary_component_employee')->withTimestamps();
+    }
 }
