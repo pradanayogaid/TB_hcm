@@ -103,7 +103,8 @@ class TimesheetController extends Controller
             ->orderByDesc('work_date')->orderByDesc('id')->get()
             ->map(fn ($r) => [
                 'no' => $r->number, 'date' => $r->work_date->toDateString(), 'emp' => $r->employee->code,
-                'hours' => (float) $r->hours, 'reason' => $r->reason,
+                'project' => $r->project, 'clock_out' => $r->clock_out, 'hours' => (float) $r->hours,
+                'reason' => $r->reason, 'overtime_type' => $r->overtime_type,
             ] + $step($r))->values();
 
         return [

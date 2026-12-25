@@ -14,6 +14,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
 
     Route::get('/overtimes', [OvertimeController::class, 'index']);
     Route::post('/overtimes', [OvertimeController::class, 'store']);
+    Route::post('/overtimes/manual', [OvertimeController::class, 'storeManual'])->middleware('role:hrd');
     Route::put('/overtimes/{overtime}/decision', [OvertimeController::class, 'decide']);
     Route::put('/overtimes/{overtime}/cancel', [OvertimeController::class, 'cancel']);
     Route::get('/overtime-recap', [OvertimeController::class, 'recap'])->middleware('role:admin,hrd,finance,manajemen');

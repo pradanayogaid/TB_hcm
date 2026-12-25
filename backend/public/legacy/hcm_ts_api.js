@@ -3,12 +3,12 @@
  * Flow, form, dan validasi HCM tetap; data timesheet/lembur diambil dari / disimpan ke backend.
  * Bila server gagal dimuat, mode demo lokal HCM tetap berjalan (window.__tsLive = false).
  *
- * Catatan: markup form di bawah adalah SALINAN PERSIS dari openForm di app.js (kind 'overtime' dan 'timesheet').
- * Bila form itu di app.js diubah, ubah juga di sini. */
+ * Form lembur memakai markup bersama app.js; pengiriman live ditangani di lapisan API ini. */
 (function () {
   if (window.__hcmTsApi) return;
   window.__hcmTsApi = true;
   window.__tsLive = false;
+  window.hcmTimesheetSnapshot = () => ({ timesheets: state.timesheets || [], overtimes: state.overtimes || [], employees: state.employees || [], projects: state.projects || [] });
   let busy = false;
 
   async function syncPending() {
@@ -106,26 +106,29 @@
     return r;
   };
 
-  // --- form Ajukan Lembur / Isi Timesheet (markup dan validasi = HCM) ---
+  // --- form Ajukan Lembur / Isi Timesheet ---
   const oldForm = openForm;
   openForm = function (kind, prefill) {
-    if ((kind !== 'timesheet' && kind !== 'overtime') || !window.__tsLive) return oldForm.apply(this, arguments);
+    if ((kind !== 'timesheet' && kind !== 'overtime' && kind !== 'overtime-manual') || !window.__tsLive) return oldForm.apply(this, arguments);
     prefill = prefill || {};
 
-    if (kind === 'overtime') {
-      const body = `<div class="formgrid">
-      ${fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)}
-      ${fld('Tanggal', txt('date', TODAY, 'date', 'required'))}
-      ${fld('Jumlah Jam', txt('hours', 2, 'number', 'min="1" max="12" required'))}
-      ${fld('Alasan / Pekerjaan', `<textarea class="textarea" name="reason" required></textarea>`, true)}
-    </div>`;
-      return formModal('Ajukan Lembur', body, 'Kirim Pengajuan', async d => {
+    if (kind === 'overtime' || kind === 'overtime-manual') {
+      const manual = kind === 'overtime-manual';
+      const body = overtimeFormFields(prefill);
+      return formModal(manual ? 'Tambah Data Lembur' : 'Ajukan Lembur', body, manual ? 'Simpan Data Lembur' : 'Kirim Pengajuan', async d => {
         if (busy) return;
+        if (!tbOvertimeHours(d.clock_out)) return toast('Jam pulang lembur tidak valid.');
+        if (!state.projects.some(p => p.id === d.project && p.status === 'Aktif')) return toast('Proyek tidak aktif.');
         busy = true;
         try {
-          const res = await window.api('/api/overtimes', { method: 'POST', body: { emp: d.emp, work_date: d.date, hours: parseInt(d.hours, 10) || 0, reason: d.reason } });
+          const res = await window.api(manual ? '/api/overtimes/manual' : '/api/overtimes', {
+            method: 'POST',
+            body: { emp: d.emp, work_date: d.date, project: d.project, clock_out: d.clock_out, reason: d.reason }
+          });
           await loadTs();
-          done('Pengajuan lembur ' + ((res && res.number) || '') + ' terkirim.');
+          done(manual
+            ? 'Data lembur ' + ((res && res.number) || '') + ' tersimpan.'
+            : 'Pengajuan lembur ' + ((res && res.number) || '') + ' terkirim.');
         } catch (e) {
           toast(e.message || 'Pengajuan lembur gagal dikirim.');
         } finally { busy = false; }

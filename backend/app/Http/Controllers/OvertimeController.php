@@ -4,19 +4,32 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\FollowsHcmRules;
 use App\Http\Controllers\Concerns\HandlesApprovalRequests;
+use App\Models\Assignment;
 use App\Models\Employee;
 use App\Models\Overtime;
+use App\Models\Project;
 use App\Services\ApprovalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class OvertimeController extends Controller
 {
-    use HandlesApprovalRequests, FollowsHcmRules;
+    use FollowsHcmRules, HandlesApprovalRequests;
 
     private const FLOW = 'Lembur';
-    // aturan HCM: jam lembur bilangan bulat 1-12 per pengajuan; HCM tidak membatasi jumlah pengajuan per tanggal
-    private const MAX_HOURS = 12;
+
+    private const TB_OVERTIME_HOURS = [
+        '20:00' => 1.5,
+        '20:30' => 2.0,
+        '21:00' => 2.5,
+        '21:30' => 3.0,
+        '22:00' => 3.5,
+        '22:30' => 4.0,
+        '23:00' => 4.5,
+        '23:30' => 5.0,
+        '24:00' => 5.5,
+    ];
 
     public function index(Request $request, ApprovalService $approvals)
     {
@@ -43,39 +56,76 @@ class OvertimeController extends Controller
 
     public function store(Request $request, ApprovalService $approvals)
     {
+        [$data, $employee, $project, $date] = $this->validatedOvertime($request);
+        $row = $this->createOvertime($data, $employee, $project, $date, 'Menunggu', $approvals);
+
+        return response()->json($row->load('employee:id,code,name,manager_id', 'steps'), 201);
+    }
+
+    public function storeManual(Request $request)
+    {
+        abort_unless($request->user()->role === 'hrd', 403, 'Hanya HRD yang dapat menambahkan data lembur.');
+        [$data, $employee, $project, $date] = $this->validatedOvertime($request);
+        $row = $this->createOvertime($data, $employee, $project, $date, 'Disetujui');
+
+        return response()->json($row->load('employee:id,code,name,manager_id', 'steps'), 201);
+    }
+
+    private function validatedOvertime(Request $request): array
+    {
         $data = $request->validate([
             'employee_id' => ['nullable', 'exists:employees,id'],
-            'emp' => ['nullable', 'string', 'max:30'],                 // kode karyawan gaya HCM (EMP-001)
+            'emp' => ['nullable', 'string', 'max:30', 'required_without:employee_id'],
             'work_date' => ['required', 'date_format:Y-m-d'],
-            'hours' => ['required', 'integer', 'between:1,'.self::MAX_HOURS],
+            'project' => ['required', 'string', 'max:20', 'exists:projects,code'],
+            'clock_out' => ['required', Rule::in(array_keys(self::TB_OVERTIME_HOURS))],
             'reason' => ['required', 'string', 'max:500'],
-        ], array_fill_keys(
-            ['hours.required', 'hours.integer', 'hours.between'],
-            'Jam lembur harus bilangan bulat 1 sampai '.self::MAX_HOURS.'.'
-        ));
+        ]);
         $me = $this->meOf($request);
         $employeeId = $this->employeeIdFromCode($data['emp'] ?? null, isset($data['employee_id']) ? (int) $data['employee_id'] : null);
         $employee = $this->targetEmployee($request, (int) ($employeeId ?? 0), $me);
+        $project = Project::where('code', $data['project'])->where('status', 'Aktif')->first();
+        abort_unless($project, 422, 'Proyek tidak aktif atau tidak ditemukan.');
 
         $date = $this->day($data['work_date']);
+        abort_if($this->periodLocked($data['work_date']), 422, 'Periode payroll terkunci.');
 
-        $row = DB::transaction(function () use ($employee, $data, $date, $approvals) {
+        if ($project->kind !== 'Internal') {
+            $assigned = Assignment::where('employee_id', $employee->id)
+                ->where('project_id', $project->id)
+                ->where('status', 'Aktif')
+                ->whereDate('start_date', '<=', $data['work_date'])
+                ->whereDate('end_date', '>=', $data['work_date'])
+                ->exists();
+            abort_unless($assigned, 422, 'Karyawan belum ditugaskan pada proyek ini.');
+        }
+
+        return [$data, $employee, $project, $date];
+    }
+
+    private function createOvertime(array $data, Employee $employee, Project $project, $date, string $status, ?ApprovalService $approvals = null): Overtime
+    {
+        return DB::transaction(function () use ($data, $employee, $project, $date, $status, $approvals) {
             Employee::whereKey($employee->id)->lockForUpdate()->first();
 
             $row = Overtime::create([
                 'number' => $this->nextNumber(Overtime::class, 'OT-'.$date->year.'-'),
                 'employee_id' => $employee->id,
                 'work_date' => $data['work_date'],
-                'hours' => $data['hours'],
+                'project' => $project->code,
+                'clock_out' => $data['clock_out'],
+                'hours' => self::TB_OVERTIME_HOURS[$data['clock_out']],
+                'overtime_type' => 'TB',
                 'reason' => $data['reason'],
-                'current_level' => 1,
+                'status' => $status,
+                'current_level' => $status === 'Menunggu' ? 1 : 0,
             ]);
-            $approvals->start($row, $employee, self::FLOW);
+            if ($approvals) {
+                $approvals->start($row, $employee, self::FLOW);
+            }
 
             return $row;
         });
-
-        return response()->json($row->load('employee:id,code,name,manager_id', 'steps'), 201);
     }
 
     public function decide(Request $request, Overtime $overtime, ApprovalService $approvals)

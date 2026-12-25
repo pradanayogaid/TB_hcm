@@ -469,8 +469,7 @@ const GROUPS = [
   { id: 'timesheet', label: 'TIMESHEET & OVERTIME', icon: 'timer', items: [
     ['timesheet-daily', 'Timesheet Harian', 'clipboard'],
     ['overtime-requests', 'Pengajuan Lembur', 'timer'],
-    ['timesheet-approval', 'Persetujuan Timesheet', 'check'],
-    ['overtime-recap', 'Rekap Lembur', 'chart']
+    ['timesheet-approval', 'Persetujuan Timesheet', 'check']
   ] },
   { id: 'payroll', label: 'PAYROLL MANAGEMENT', icon: 'wallet', items: [
     ['salary-components', 'Komponen Gaji', 'list'],
@@ -525,7 +524,7 @@ if (['admin', 'hrd'].includes(window.userRole)) {
 GROUPS.splice(GROUPS.findIndex(g=>g.id==='timesheet'),0,{id:'workforce',label:'PROJECT WORKFORCE',icon:'briefcase',items:[['workforce-requests','Kebutuhan Personel','clipboard'],['workforce-assignments','Penugasan Personel','briefcase'],['workforce-availability','Ketersediaan Personel','users'],['workforce-calendar','Kalender Penugasan','calendar'],['workforce-history','Riwayat Penugasan','history']]});
 GROUPS.splice(GROUPS.findIndex(g=>g.id==='payroll'),0,{id:'competency',label:'COMPETENCY & CERTIFICATION',icon:'shield',items:[['skill-matrix','Skill Matrix','chart'],['competency-register','Kompetensi Karyawan','users'],['certification-register','Register Sertifikasi','file'],['certification-expiry','Masa Berlaku Sertifikasi','clock'],['training-history','Riwayat Pelatihan','history']]});
 const addMenu=(g,...items)=>GROUPS.find(x=>x.id===g).items.push(...items);
-addMenu('timesheet',['timesheet-project','Timesheet Proyek','briefcase'],['timesheet-production','Timesheet Produksi','building'],['overtime-approval','Persetujuan Lembur','check']);
+addMenu('timesheet',['timesheet-project','Timesheet Proyek','briefcase'],['timesheet-production','Timesheet Produksi','building']);
 addMenu('payroll',['salary-master','Gaji Karyawan','wallet'],['labor-allocation','Alokasi Biaya Tenaga Kerja','chart'],['payroll-batch','Approval & Integrasi Payroll','check'],['payroll-batch-approval','Approval Payroll Batch','check']);
 addMenu('reports',['report-manhour','Laporan Man-hour','clock'],['report-utilization','Ketersediaan & Utilisasi','chart'],['report-labor','Biaya Tenaga Kerja Proyek','wallet']);
 addMenu('settings',['settings-payroll','Konfigurasi Payroll','calculator'],['settings-roles','Hak Akses (Konsep)','shield'],['integration-status','Integrasi ERP','git-branch']);
@@ -1486,12 +1485,12 @@ Object.assign(LIST_BUILDERS, {
     note: 'Timesheet bukan pengganti absensi; keduanya dapat direkonsiliasi pada implementasi produksi.'
   }),
   'overtime-requests': () => ({
-    title: 'Pengajuan Lembur', sub: 'Pengajuan lembur beserta alasan dan status persetujuan.',
-    cols: ['No. Lembur', 'Karyawan', 'Tanggal', 'Jam', 'Alasan', 'Status', 'Aksi'],
-    rows: state.overtimes.map(o => [`<b>${esc(o.no)}</b>`, avatarCell(emp(o.emp)), fmtDate(o.date), o.hours + ' jam', esc(o.reason), badge(o.status), detailBtn('overtime', o.no)]),
-    add: { kind: 'overtime', label: 'Ajukan Lembur' },
+    title: 'Pengajuan Lembur', sub: 'Pengajuan lembur TekBer dihitung dari jam pulang dan proyek.',
+    cols: ['No. Lembur', 'Karyawan', 'Tanggal', 'Proyek', 'Jam Pulang', 'Jam Dihitung', 'Alasan', 'Status', 'Aksi'],
+    rows: state.overtimes.map(o => [`<b>${esc(o.no)}</b>`, avatarCell(emp(o.emp)), fmtDate(o.date), esc((state.projects.find(p => p.id === o.project) || {}).name || o.project || '-'), esc(o.clock_out || '-'), NUM(o.hours) + ' jam', esc(o.reason), badge(o.status), detailBtn('overtime', o.no)]),
+    add: window.userRole === 'hrd' ? { kind: 'overtime-manual', label: 'Tambah Lembur' } : { kind: 'overtime', label: 'Ajukan Lembur' },
     stats: [{ label: 'Total Jam', value: NUM(state.overtimes.reduce((s, o) => s + o.hours, 0)), sub: 'jam' }, { label: 'Menunggu', value: state.overtimes.filter(o => o.status === 'Menunggu').length, sub: 'pengajuan' }],
-    note: 'Perhitungan upah lembur belum dihitung otomatis pada MVP; rekap lembur bersifat informatif.'
+    note: 'Rumus TB: mulai 20.00, bertambah 0,5 jam tiap 30 menit, maksimal 5,5 jam pada 24.00.'
   }),
   'timesheet-approval': () => {
     const pend = state.timesheets.filter(t => t.status === 'Menunggu');
@@ -1501,18 +1500,6 @@ Object.assign(LIST_BUILDERS, {
       rows: pend.map(t => [`<b>${esc(t.id)}</b>`, avatarCell(emp(t.emp)), fmtDate(t.date), esc(t.project), esc(t.activity), t.hours + ' jam', rowActions('timesheet', t.id)]),
       stats: [{ label: 'Menunggu', value: pend.length, sub: 'timesheet' }, { label: 'Total Jam', value: pend.reduce((s, t) => s + t.hours, 0), sub: 'jam' }],
       note: 'Persetujuan timesheet memengaruhi rekap proyek secara simulasi.'
-    };
-  },
-  'overtime-recap': () => {
-    const map = {};
-    state.overtimes.filter(o => o.status === 'Disetujui').forEach(o => { map[o.emp] = (map[o.emp] || 0) + o.hours; });
-    const rows = Object.entries(map).map(([id, hours]) => [avatarCell(emp(id)), NUM(hours) + ' jam', state.overtimes.filter(o => o.emp === id).length + ' pengajuan', badge('Disetujui', 'green')]);
-    return {
-      title: 'Rekap Lembur', sub: 'Akumulasi jam lembur yang disetujui per karyawan.',
-      cols: ['Karyawan', 'Total Jam Disetujui', 'Pengajuan', 'Status'],
-      rows,
-      stats: [{ label: 'Total Jam', value: NUM(Object.values(map).reduce((s, v) => s + v, 0)), sub: 'jam disetujui' }, { label: 'Karyawan', value: Object.keys(map).length, sub: 'terlibat' }],
-      note: 'Rekap hanya menghitung pengajuan berstatus Disetujui. Perhitungan tarif lembur belum tersedia.'
     };
   }
 });
@@ -1825,6 +1812,30 @@ function nextId(prefix, arr, key, pad) {
 function fld(label, inner, full) { return `<label class="field${full ? ' full' : ''}">${label}${inner}</label>`; }
 function txt(name, value, type, attrs) { return `<input class="input" name="${name}" type="${type || 'text'}" value="${esc(value == null ? '' : value)}" ${attrs || ''}>`; }
 function sel(name, arr, selected) { return `<select class="select" name="${name}">${options(arr, selected)}</select>`; }
+const TB_OVERTIME_TABLE = [
+  ['20:00', 1.5], ['20:30', 2], ['21:00', 2.5], ['21:30', 3], ['22:00', 3.5],
+  ['22:30', 4], ['23:00', 4.5], ['23:30', 5], ['24:00', 5.5]
+];
+function tbOvertimeHours(clockOut) {
+  const row = TB_OVERTIME_TABLE.find(([time]) => time === clockOut);
+  return row ? row[1] : null;
+}
+function overtimeFormFields(prefill) {
+  const projects = state.projects.filter(p => p.status === 'Aktif');
+  const selectedProject = prefill.project || '';
+  const projectOptions = projects.map(p => `<option value="${esc(p.id)}" ${p.id === selectedProject ? 'selected' : ''}>${esc(p.name || p.id)}</option>`).join('');
+  const timeOptions = TB_OVERTIME_TABLE.map(([time, hours]) =>
+    `<option value="${time}" ${time === (prefill.clock_out || '20:00') ? 'selected' : ''}>${time.replace(':', '.')} - ${String(hours).replace('.', ',')} jam</option>`
+  ).join('');
+
+  return `<div class="formgrid">
+    ${fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)}
+    ${fld('Tanggal', txt('date', prefill.date || TODAY, 'date', 'required'))}
+    ${fld('Proyek', `<select class="select" name="project" required><option value="">${projects.length ? 'Pilih proyek' : 'Tidak ada proyek aktif'}</option>${projectOptions}</select>`)}
+    ${fld('Jam Pulang Lembur (TB)', `<select class="select" name="clock_out" required>${timeOptions}</select>`)}
+    ${fld('Alasan / Pekerjaan', `<textarea class="textarea" name="reason" required>${esc(prefill.reason || '')}</textarea>`, true)}
+  </div>`;
+}
 
 function openForm(kind, prefill) {
   prefill = prefill || {};
@@ -1860,19 +1871,18 @@ function openForm(kind, prefill) {
       if (bal && d.type==='Cuti Tahunan') bal.pending += days;
       done('Pengajuan cuti ' + no + ' terkirim.');
     };
-  } else if (kind === 'overtime') {
-    title = 'Ajukan Lembur'; label = 'Kirim Pengajuan';
-    body = `<div class="formgrid">
-      ${fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)}
-      ${fld('Tanggal', txt('date', TODAY, 'date', 'required'))}
-      ${fld('Kategori Lembur', sel('overtime_type', ['KKB', 'TB', 'WAJIB_KKB', 'WAJIB_TB'], prefill.overtime_type || 'KKB'))}
-      ${fld('Jumlah Jam', txt('hours', 2, 'number', 'min="1" max="12" required'))}
-      ${fld('Alasan / Pekerjaan', `<textarea class="textarea" name="reason" required></textarea>`, true)}
-    </div>`;
+  } else if (kind === 'overtime' || kind === 'overtime-manual') {
+    const manual = kind === 'overtime-manual';
+    title = manual ? 'Tambah Data Lembur' : 'Ajukan Lembur';
+    label = manual ? 'Simpan Data Lembur' : 'Kirim Pengajuan';
+    body = overtimeFormFields(prefill);
     handler = d => {
+      const hours = tbOvertimeHours(d.clock_out);
+      if (hours === null) return toast('Jam pulang lembur tidak valid.');
+      if (!state.projects.some(p => p.id === d.project && p.status === 'Aktif')) return toast('Proyek tidak aktif.');
       const no = nextId('OT-2026-', state.overtimes, 'no');
-      state.overtimes.unshift({ no, emp: d.emp, date: d.date, hours: parseInt(d.hours, 10) || 0, overtime_type: d.overtime_type, reason: d.reason, status: 'Menunggu' });
-      done('Pengajuan lembur ' + no + ' terkirim.');
+      state.overtimes.unshift({ no, emp: d.emp, date: d.date, project: d.project, clock_out: d.clock_out, hours, overtime_type: 'TB', reason: d.reason, status: manual ? 'Disetujui' : 'Menunggu' });
+      done(manual ? 'Data lembur ' + no + ' tersimpan.' : 'Pengajuan lembur ' + no + ' terkirim.');
     };
   } else if (kind === 'timesheet') {
     title = 'Isi Timesheet'; label = 'Simpan Timesheet';
@@ -2013,7 +2023,7 @@ function openDetail(type, id) {
   if (type === 'overtime') {
     const o = ot(id); if (!o) return toast('Pengajuan tidak ditemukan.');
     return modal('Lembur ' + esc(o.no),
-      `<div class="formgrid">${info('Karyawan', esc(emp(o.emp).name))}${info('Tanggal', fmtDate(o.date))}${info('Jumlah Jam', o.hours + ' jam')}${info('Status', badge(o.status))}${info('Alasan', esc(o.reason))}</div>`,
+      `<div class="formgrid">${info('Karyawan', esc(emp(o.emp).name))}${info('Tanggal', fmtDate(o.date))}${info('Proyek', esc((state.projects.find(p => p.id === o.project) || {}).name || o.project || '-'))}${info('Jam Pulang', esc(o.clock_out || '-'))}${info('Jam Dihitung', NUM(o.hours) + ' jam')}${info('Status', badge(o.status))}${info('Alasan', esc(o.reason))}</div>`,
       o.status === 'Menunggu' && (!window.__tsLive || o.can_decide === true || o.canDecide === true)
         ? `<button class="btn" data-action="reject:overtime:${o.no}">Tolak</button><button class="btn primary" data-action="approve:overtime:${o.no}">Setujui</button>`
         : '');
