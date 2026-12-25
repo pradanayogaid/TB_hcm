@@ -530,8 +530,9 @@ addMenu('payroll',['salary-master','Gaji Karyawan','wallet'],['labor-allocation'
 addMenu('hradmin',['assignment-letters','Surat Penugasan','file']);
 addMenu('reports',['report-manhour','Laporan Man-hour','clock'],['report-utilization','Ketersediaan & Utilisasi','chart'],['report-labor','Biaya Tenaga Kerja Proyek','wallet']);
 addMenu('settings',['settings-payroll','Konfigurasi Payroll','calculator'],['settings-roles','Hak Akses (Konsep)','shield'],['integration-status','Integrasi ERP','git-branch']);
-// Disembunyikan dari sidebar saja; definisi menu dan akses go() tetap dipertahankan.
-const HIDDEN_MENU_GROUPS = new Set(['organization', 'workforce', 'competency']);
+// Grup ini disembunyikan dari sidebar; Reports, Settings, dan Portal juga diblokir dari navigasi halaman.
+const HIDDEN_MENU_GROUPS = new Set(['organization', 'workforce', 'competency', 'reports', 'settings', 'portal']);
+const DISABLED_MENU_GROUPS = new Set(['reports', 'settings', 'portal']);
 const HIDDEN_MENU_ITEMS = new Set(['performance-analysis']);
 const meta = {};
 GROUPS.forEach(g => g.items.forEach(it => { meta[it[0]] = { title: it[1], group: g.label, icon: it[2], gid: g.id }; }));
@@ -711,7 +712,7 @@ function nav() {
   }));
 }
 function go(id) {
-  if (!meta[id]) return;
+  if (!meta[id] || DISABLED_MENU_GROUPS.has(meta[id].gid)) return;
   current = id;
   filterText = '';
   openGroups.add(meta[id].gid);
