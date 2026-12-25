@@ -1661,14 +1661,28 @@ Object.assign(LIST_BUILDERS, {
   }),
   'overtime-recap': () => {
     const map = {};
-    state.overtimes.filter(o => o.status === 'Disetujui').forEach(o => { map[o.emp] = (map[o.emp] || 0) + o.hours; });
-    const rows = Object.entries(map).map(([id, hours]) => [avatarCell(emp(id)), NUM(hours) + ' jam', state.overtimes.filter(o => o.emp === id).length + ' pengajuan', badge('Disetujui', 'green')]);
+    const approved = state.overtimes.filter(o => o.status === 'Disetujui');
+    approved.forEach(o => {
+      const item = map[o.emp] || (map[o.emp] = { hours: 0, score: 0 });
+      item.hours += Number(o.hours || 0);
+      item.score += Number(o.score || 0);
+    });
+    const totalHours = Object.values(map).reduce((sum, item) => sum + item.hours, 0);
+    const totalScore = Object.values(map).reduce((sum, item) => sum + item.score, 0);
+    const rows = Object.entries(map).map(([id, item]) => [
+      avatarCell(emp(id)), NUM(item.hours) + ' jam', NUM(item.score),
+      state.overtimes.filter(o => o.emp === id).length + ' pengajuan', badge('Disetujui', 'green')
+    ]);
     return {
-      title: 'Rekap Lembur', sub: 'Akumulasi jam lembur yang disetujui per karyawan.',
-      cols: ['Karyawan', 'Total Jam Disetujui', 'Pengajuan', 'Status'],
+      title: 'Rekap Lembur', sub: 'Akumulasi jam dan skor lembur yang disetujui per karyawan.',
+      cols: ['Karyawan', 'Total Jam Disetujui', 'Skor Lembur', 'Pengajuan', 'Status'],
       rows,
-      stats: [{ label: 'Total Jam', value: NUM(Object.values(map).reduce((s, v) => s + v, 0)), sub: 'jam disetujui' }, { label: 'Karyawan', value: Object.keys(map).length, sub: 'terlibat' }],
-      note: 'Rekap hanya menghitung pengajuan berstatus Disetujui. Perhitungan tarif lembur belum tersedia.'
+      stats: [
+        { label: 'Total Jam Disetujui', value: NUM(totalHours), sub: 'jam disetujui' },
+        { label: 'Skor Lembur', value: NUM(totalScore), sub: 'skor disetujui' },
+        { label: 'Pengajuan', value: state.overtimes.length, sub: 'pengajuan' }
+      ],
+      note: 'Skor mengikuti jam pulang shift: 1 setelah jam pulang hingga sebelum 20.00; mulai 20.00 mengikuti tabel sampai 5,5 pada 24.00.'
     };
   },
   'timesheet-approval': () => {

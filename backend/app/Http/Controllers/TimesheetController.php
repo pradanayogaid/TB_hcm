@@ -107,22 +107,88 @@ class TimesheetController extends Controller
                 'project' => $r->project, 'activity' => $r->activity, 'hours' => (float) $r->hours,
             ] + $step($r))->values();
 
-        $overtimes = Overtime::query()->where('status', '!=', 'Dibatalkan')
+        $overtimeRows = Overtime::query()->where('status', '!=', 'Dibatalkan')
             ->when($otIds, fn ($q) => $q->whereIn('employee_id', $otIds))
             ->with('employee:id,code,name,manager_id', 'steps')
-            ->orderByDesc('work_date')->orderByDesc('id')->get()
-            ->map(fn ($r) => [
+            ->orderByDesc('work_date')->orderByDesc('id')->get();
+
+        $overtimeEmployeeIds = $overtimeRows->pluck('employee_id')->unique()->all();
+        $employeeShiftIds = $overtimeEmployeeIds
+            ? Employee::whereIn('id', $overtimeEmployeeIds)->pluck('shift_id', 'id')
+            : collect();
+        $attendanceByKey = $overtimeEmployeeIds
+            ? DB::table('attendances')->whereIn('employee_id', $overtimeEmployeeIds)
+                ->get(['employee_id', 'date', 'clock_out', 'shift_id'])
+                ->keyBy(fn ($a) => (int) $a->employee_id.'|'.substr((string) $a->date, 0, 10))
+            : collect();
+        $shiftEndTimes = DB::table('shifts')->pluck('end_time', 'id');
+
+        $overtimes = $overtimeRows->map(function ($r) use ($attendanceByKey, $employeeShiftIds, $shiftEndTimes, $step, $projectNames) {
+            $attendance = $attendanceByKey->get((int) $r->employee_id.'|'.$r->work_date->toDateString());
+            $shiftId = $attendance?->shift_id ?: $employeeShiftIds->get((int) $r->employee_id);
+            $shiftEnd = $shiftId ? $shiftEndTimes->get($shiftId) : null;
+            $score = $r->status === 'Disetujui'
+                ? $this->tbOvertimeScoreFromClockOut($attendance?->clock_out, $shiftEnd)
+                : 0.0;
+
+            return [
                 'no' => $r->number, 'date' => $r->work_date->toDateString(), 'emp' => $r->employee->code,
                 'employee_name' => $r->employee->name,
                 'project' => $r->project, 'project_name' => $projectNames[$r->project] ?? null,
-                'clock_out' => $r->clock_out, 'hours' => (float) $r->hours,
+                'clock_out' => $attendance?->clock_out ?? $r->clock_out,
+                'hours' => (float) $r->hours, 'score' => $score,
                 'reason' => $r->reason, 'overtime_type' => $r->overtime_type,
-            ] + $step($r))->values();
+            ] + $step($r);
+        })->values();
 
         return [
             'today' => now(self::TZ)->toDateString(), 'me' => $me?->code,
             'timesheets' => $timesheets, 'overtimes' => $overtimes, 'legacySkipped' => $skipped,
         ];
+    }
+
+    private function tbOvertimeScoreFromClockOut(?string $clockOut, ?string $shiftEnd): float
+    {
+        if (! $clockOut || ! $shiftEnd) {
+            return 0.0;
+        }
+
+        $clockOut = substr($clockOut, 0, 5);
+        $shiftEnd = substr($shiftEnd, 0, 5);
+        if ($clockOut === '00:00') {
+            $clockOut = '24:00';
+        }
+        if ($shiftEnd === '00:00') {
+            $shiftEnd = '24:00';
+        }
+
+        $validTime = fn (string $time): bool =>
+            $time === '24:00' || (bool) preg_match('/^(?:[01]\\d|2[0-3]):[0-5]\\d$/D', $time);
+        if (! $validTime($clockOut) || ! $validTime($shiftEnd)) {
+            return 0.0;
+        }
+
+        [$endHour, $endMinute] = array_map('intval', explode(':', $shiftEnd));
+        [$outHour, $outMinute] = array_map('intval', explode(':', $clockOut));
+        $shiftMinutes = $endHour * 60 + $endMinute;
+        $clockMinutes = $outHour * 60 + $outMinute;
+
+        if ($clockMinutes <= $shiftMinutes) {
+            return 0.0;
+        }
+        if ($clockMinutes < 1200) {
+            return 1.0;
+        }
+
+        $bucketMinutes = 1200 + intdiv($clockMinutes - 1200, 30) * 30;
+        $bucket = sprintf('%02d:%02d', intdiv($bucketMinutes, 60), $bucketMinutes % 60);
+        $scores = [
+            '20:00' => 1.5, '20:30' => 2.0, '21:00' => 2.5,
+            '21:30' => 3.0, '22:00' => 3.5, '22:30' => 4.0,
+            '23:00' => 4.5, '23:30' => 5.0, '24:00' => 5.5,
+        ];
+
+        return $scores[$bucket] ?? 0.0;
     }
 
     public function store(Request $request, ApprovalService $approvals)

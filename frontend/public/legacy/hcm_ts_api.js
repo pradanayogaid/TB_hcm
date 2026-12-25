@@ -13,7 +13,7 @@
   let activeProjectLoadError = null;
 
   async function loadActiveProjects() {
-    const data = await window.api('/api/integrations/active-projects');
+    const data = await window.api('/api/overtime-projects');
     if (!data || !Array.isArray(data.projects) || !data.projects.every(project =>
       project && typeof project.id === 'string' && typeof project.name === 'string' && project.status === 'Aktif'
     )) {
@@ -203,22 +203,13 @@
     const isTs = kind === 'timesheet';
     const find = () => (isTs ? ts(id) : ot(id));
     const row = find();
-    let approvedHours = null;
-    if (!isTs && status === 'Disetujui' && window.userRole === 'hrd') {
-      const value = window.prompt('Tentukan durasi lembur yang disetujui (0,5–5,5 jam):', '');
-      if (value === null) return;
-      approvedHours = Number(String(value).replace(',', '.'));
-      if (!Number.isFinite(approvedHours) || approvedHours < 0.5 || approvedHours > 5.5 || approvedHours * 2 % 1 !== 0) {
-        return toast('Durasi harus 0,5 sampai 5,5 jam dengan kelipatan 0,5.');
-      }
-    }
     if (row && state.batches && state.batches[periodFromDate(row.date)]) return toast('Periode payroll terkunci.');
     if (!row || row.status !== 'Menunggu') return toast(isTs ? 'Timesheet sudah diproses.' : 'Pengajuan sudah diproses.');
     if (!row.pk) return toast('Data belum tersinkron. Muat ulang halaman.');
     if (busy) return;
     busy = true;
     try {
-      await window.api((isTs ? '/api/timesheets/' : '/api/overtimes/') + row.pk + '/decision', { method: 'PUT', body: { status, ...(approvedHours !== null ? { hours: approvedHours } : {}) } });
+      await window.api((isTs ? '/api/timesheets/' : '/api/overtimes/') + row.pk + '/decision', { method: 'PUT', body: { status } });
       await loadTs();
       const n = find();
       closeModal();

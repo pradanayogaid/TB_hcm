@@ -22,6 +22,12 @@ class PayrollService
         'WAJIB_TB' => 'Jam Lembur Wajib TB',
     ];
 
+    private const TB_OVERTIME_HOURS = [
+        '20:00' => 1.5, '20:30' => 2.0, '21:00' => 2.5,
+        '21:30' => 3.0, '22:00' => 3.5, '22:30' => 4.0,
+        '23:00' => 4.5, '23:30' => 5.0, '24:00' => 5.5,
+    ];
+
     public function calculate(PayrollPeriod $period): int
     {
         return DB::transaction(function () use ($period) {
@@ -103,6 +109,7 @@ class PayrollService
                 'work_date',
                 'hours',
                 'status',
+                'clock_out',
             ])) {
                 $overtimeRows = DB::table('overtimes')
                     ->where('status', 'Disetujui')
@@ -120,6 +127,8 @@ class PayrollService
                         'Kolom kategori lembur belum tersedia. Migration kategori lembur perlu diterapkan sebelum payroll dihitung.'
                     );
 
+                    $shiftEndTimes = DB::table('shifts')->pluck('end_time', 'id');
+
                     foreach ($overtimeRows as $row) {
                         abort_unless(
                             isset(self::OVERTIME_TYPES[$row->overtime_type ?? '']),
@@ -129,6 +138,43 @@ class PayrollService
                             .' tanggal '.$row->work_date
                             .'. HRD harus menentukan kategorinya terlebih dahulu.'
                         );
+
+                        if ($row->overtime_type !== 'TB') {
+                            continue;
+                        }
+
+                        $attendance = $attendances
+                            ->get((int) $row->employee_id, collect())
+                            ->first(fn ($item) => substr((string) $item->date, 0, 10) === substr((string) $row->work_date, 0, 10));
+                        abort_unless(
+                            $attendance && ! empty($attendance->clock_out),
+                            422,
+                            'Absensi pulang belum tercatat untuk lembur TB karyawan ID '
+                            .$row->employee_id.' tanggal '.$row->work_date.'.'
+                        );
+
+                        $employee = $employees->firstWhere('id', (int) $row->employee_id);
+                        $shiftId = $attendance->shift_id ?: $employee?->shift_id;
+                        $shiftEnd = $shiftId ? $shiftEndTimes->get($shiftId) : null;
+                        abort_unless(
+                            $shiftEnd,
+                            422,
+                            'Shift belum ditentukan untuk lembur TB karyawan ID '
+                            .$row->employee_id.' tanggal '.$row->work_date.'.'
+                        );
+
+                        $clockOut = substr((string) $attendance->clock_out, 0, 5);
+                        $hours = $this->tbOvertimeHoursFromClockOut(
+                            $clockOut,
+                            substr((string) $shiftEnd, 0, 5)
+                        );
+
+                        DB::table('overtimes')->where('id', $row->id)->update([
+                            'clock_out' => $clockOut,
+                            'hours' => $hours,
+                        ]);
+                        $row->clock_out = $clockOut;
+                        $row->hours = $hours;
                     }
                 }
             }
@@ -464,5 +510,40 @@ class PayrollService
         }
 
         abort(422, 'Skema kontrak tidak dikenal: '.$scheme);
+    }
+
+    private function tbOvertimeHoursFromClockOut(string $clockOut, string $shiftEnd): float
+    {
+        $clockOut = substr($clockOut, 0, 5);
+        $shiftEnd = substr($shiftEnd, 0, 5);
+        if ($clockOut === '00:00') {
+            $clockOut = '24:00';
+        }
+        if ($shiftEnd === '00:00') {
+            $shiftEnd = '24:00';
+        }
+
+        $validTime = fn (string $time): bool =>
+            $time === '24:00' || (bool) preg_match('/^(?:[01]\\d|2[0-3]):[0-5]\\d$/D', $time);
+        if (! $validTime($clockOut) || ! $validTime($shiftEnd)) {
+            return 0.0;
+        }
+
+        [$hour, $minute] = array_map('intval', explode(':', $clockOut));
+        [$endHour, $endMinute] = array_map('intval', explode(':', $shiftEnd));
+        $clockMinutes = $hour * 60 + $minute;
+        $shiftMinutes = $endHour * 60 + $endMinute;
+
+        if ($clockMinutes <= $shiftMinutes) {
+            return 0.0;
+        }
+        if ($clockMinutes < 1200) {
+            return 1.0;
+        }
+
+        $bucketMinutes = 1200 + intdiv($clockMinutes - 1200, 30) * 30;
+        $bucket = sprintf('%02d:%02d', intdiv($bucketMinutes, 60), $bucketMinutes % 60);
+
+        return self::TB_OVERTIME_HOURS[$bucket] ?? 0.0;
     }
 }

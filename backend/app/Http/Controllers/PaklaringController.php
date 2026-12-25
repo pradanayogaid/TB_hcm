@@ -151,7 +151,7 @@ class PaklaringController extends Controller
             'recipient_email' => $p->recipient_email,
             'status' => $p->status,
             'sent_at' => $p->sent_at?->toIso8601String(),
-            'document_url' => '/api/paklarings/'.$p->id.'/document',
+            'document_url' => '/paklarings/'.$p->id.'/document',
         ];
     }
 

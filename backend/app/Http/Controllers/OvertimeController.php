@@ -25,18 +25,6 @@ class OvertimeController extends Controller
         return ['projects' => $activeProjects->active()];
     }
 
-    private const TB_OVERTIME_HOURS = [
-        '20:00' => 1.5,
-        '20:30' => 2.0,
-        '21:00' => 2.5,
-        '21:30' => 3.0,
-        '22:00' => 3.5,
-        '22:30' => 4.0,
-        '23:00' => 4.5,
-        '23:30' => 5.0,
-        '24:00' => 5.5,
-    ];
-
     public function index(Request $request, ApprovalService $approvals)
     {
         $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? null;
@@ -114,8 +102,6 @@ class OvertimeController extends Controller
             ->whereDate('date', $data['work_date'])
             ->whereNotNull('clock_out')
             ->first();
-        $overtime = $this->tbOvertimeFromClockOut($attendance?->clock_out);
-
         if ($project && $project->kind !== 'Internal') {
             $assigned = Assignment::where('employee_id', $employee->id)
                 ->where('project_id', $project->id)
@@ -126,35 +112,35 @@ class OvertimeController extends Controller
             abort_unless($assigned, 422, 'Karyawan belum ditugaskan pada proyek ini.');
         }
 
-        return [$data, $employee, $data['project'], $date, $overtime['clock_out'] ?? null, $overtime['hours'] ?? 0.0];
-    }
-
-    private function tbOvertimeFromClockOut(?string $clockOut): ?array
-    {
-        $clockOut = substr((string) $clockOut, 0, 5);
-        if ($clockOut === '00:00' || $clockOut === '24:00') {
-            return ['clock_out' => '24:00', 'hours' => 5.5];
-        }
-
-        if (! preg_match('/^2[0-3]:[0-5]\d$/D', $clockOut)) {
-            return null;
-        }
-
-        [$hour, $minute] = array_map('intval', explode(':', $clockOut));
-        $minutesAfterMidnight = $hour * 60 + $minute;
-        $bucketMinutes = (20 * 60) + intdiv($minutesAfterMidnight - (20 * 60), 30) * 30;
-        $bucketClockOut = sprintf('%02d:%02d', intdiv($bucketMinutes, 60), $bucketMinutes % 60);
-
-        return [
-            'clock_out' => $clockOut,
-            'hours' => self::TB_OVERTIME_HOURS[$bucketClockOut],
-        ];
+        return [$data, $employee, $data['project'], $date, $attendance?->clock_out, 0.0];
     }
 
     private function createOvertime(array $data, Employee $employee, string $projectCode, $date, ?string $clockOut, float $hours, string $status, ?ApprovalService $approvals = null): Overtime
     {
         return DB::transaction(function () use ($data, $employee, $projectCode, $date, $clockOut, $hours, $status, $approvals) {
             Employee::whereKey($employee->id)->lockForUpdate()->first();
+
+            $dailyRequests = Overtime::query()
+                ->where('employee_id', $employee->id)
+                ->whereDate('work_date', $data['work_date'])
+                ->whereIn('status', ['Menunggu', 'Disetujui', 'Ditolak'])
+                ->get(['status']);
+
+            abort_unless(
+                ! $dailyRequests->contains('status', 'Disetujui'),
+                422,
+                'Pengajuan lembur hari ini sudah disetujui. Maksimal satu pengajuan disetujui per hari.'
+            );
+            abort_unless(
+                ! $dailyRequests->contains('status', 'Menunggu'),
+                422,
+                'Masih ada pengajuan lembur hari ini yang menunggu persetujuan.'
+            );
+            abort_unless(
+                $dailyRequests->where('status', 'Ditolak')->count() < 3,
+                422,
+                'Maksimal tiga pengajuan lembur yang ditolak per hari sudah tercapai.'
+            );
 
             $row = Overtime::create([
                 'number' => $this->nextNumber(Overtime::class, 'OT-'.$date->year.'-'),
@@ -181,12 +167,8 @@ class OvertimeController extends Controller
         abort_if($this->periodLocked($overtime->work_date->toDateString()), 422, 'Periode payroll terkunci.');
         $decision = $request->validate([
             'status' => ['required', 'in:Disetujui,Ditolak'],
-            'hours' => ['required_if:status,Disetujui', 'numeric', 'between:0.5,5.5', 'multiple_of:0.5'],
         ]);
         abort_unless($request->user()->role === 'hrd', 403, 'Hanya HRD yang dapat menyetujui lembur.');
-        if ($decision['status'] === 'Disetujui') {
-            $overtime->update(['hours' => $decision['hours']]);
-        }
         $this->decideRequest($request, $overtime, $approvals, self::FLOW);
 
         return response()->noContent();
