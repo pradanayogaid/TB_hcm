@@ -527,7 +527,6 @@ GROUPS.splice(GROUPS.findIndex(g=>g.id==='payroll'),0,{id:'competency',label:'CO
 const addMenu=(g,...items)=>GROUPS.find(x=>x.id===g).items.push(...items);
 addMenu('timesheet',['timesheet-project','Timesheet Proyek','briefcase'],['timesheet-production','Timesheet Produksi','building'],['overtime-approval','Persetujuan Lembur','check']);
 addMenu('payroll',['salary-master','Gaji Karyawan','wallet'],['labor-allocation','Alokasi Biaya Tenaga Kerja','chart'],['payroll-batch','Approval & Integrasi Payroll','check'],['payroll-batch-approval','Approval Payroll Batch','check']);
-addMenu('hradmin',['assignment-letters','Surat Penugasan','file']);
 addMenu('reports',['report-manhour','Laporan Man-hour','clock'],['report-utilization','Ketersediaan & Utilisasi','chart'],['report-labor','Biaya Tenaga Kerja Proyek','wallet']);
 addMenu('settings',['settings-payroll','Konfigurasi Payroll','calculator'],['settings-roles','Hak Akses (Konsep)','shield'],['integration-status','Integrasi ERP','git-branch']);
 // Grup ini disembunyikan dari sidebar; Reports, Settings, dan Portal juga diblokir dari navigasi halaman.
