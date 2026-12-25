@@ -13,11 +13,12 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::put('/timesheets/{timesheet}/cancel', [TimesheetController::class, 'cancel']);
 
     Route::get('/overtimes', [OvertimeController::class, 'index']);
+    Route::get('/overtime-projects', [OvertimeController::class, 'projects']);
     Route::post('/overtimes', [OvertimeController::class, 'store']);
     Route::post('/overtimes/manual', [OvertimeController::class, 'storeManual'])->middleware('role:hrd');
     Route::put('/overtimes/{overtime}/decision', [OvertimeController::class, 'decide']);
     Route::put('/overtimes/{overtime}/cancel', [OvertimeController::class, 'cancel']);
-    Route::get('/overtime-recap', [OvertimeController::class, 'recap'])->middleware('role:admin,hrd,finance,manajemen');
+    Route::get('/overtime-recap', [OvertimeController::class, 'recap'])->middleware('role:hrd');
 
     // Import endpoint is protected by both Sanctum and role authorization.
     Route::post('/hcm-sync/pending', [HcmPendingSyncController::class, 'store'])

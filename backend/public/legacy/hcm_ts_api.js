@@ -10,11 +10,29 @@
   window.__tsLive = false;
   window.hcmTimesheetSnapshot = () => ({ timesheets: state.timesheets || [], overtimes: state.overtimes || [], employees: state.employees || [], projects: state.projects || [] });
   let busy = false;
+  let activeProjectLoadError = null;
+
+  async function loadActiveProjects() {
+    const data = await window.api('/api/integrations/active-projects');
+    if (!data || !Array.isArray(data.projects) || !data.projects.every(project =>
+      project && typeof project.id === 'string' && typeof project.name === 'string' && project.status === 'Aktif'
+    )) {
+      throw new Error('Format daftar proyek aktif tidak valid.');
+    }
+
+    state.overtimeProjects = data.projects;
+    activeProjectLoadError = null;
+  }
 
   async function syncPending() {
-    const pendingTs = (state.timesheets || []).filter(x => x.status === 'Menunggu');
-    const pendingOt = (state.overtimes || []).filter(x => x.status === 'Menunggu');
-    const pendingAdj = (state.adjustments || []).filter(x => x.status === 'Menunggu');
+    const pending = key => (state[key] || []).filter(row =>
+      row.status === 'Menunggu' && !(defaultData[key] || []).some(sample =>
+        Object.keys(sample).every(field => sample[field] === row[field])
+      )
+    );
+    const pendingTs = pending('timesheets');
+    const pendingOt = pending('overtimes');
+    const pendingAdj = pending('adjustments');
 
     const result = { failedTs: [], failedOt: [], failedAdj: [], sent: 0 };
     async function send(kind, row, payload, failed) {
@@ -79,6 +97,7 @@
     if (miss.length) throw new Error('kunci tidak ada di /api/timesheets-hcm: ' + miss.join(', '));
     state.timesheets = d.timesheets;
     state.overtimes = d.overtimes;
+    window.__leaveMeCode = d.me || window.__leaveMeCode || null;
     window.__tsLive = true;
     return d;
   }
@@ -88,6 +107,14 @@
   const oldInit = window.init;
   window.init = async function () {
     const r = await oldInit.apply(this, arguments);
+    try {
+      await loadActiveProjects();
+    } catch (e) {
+      state.overtimeProjects = [];
+      activeProjectLoadError = e.message || 'Gagal memuat proyek aktif.';
+      console.warn('[hcm_ts_api] gagal memuat proyek aktif:', e);
+    }
+
     try {
       const sync = await syncPending();
       const d = await loadTs();
@@ -100,8 +127,12 @@
       if (d.legacySkipped) console.warn('[hcm_ts_api] ' + d.legacySkipped + ' timesheet lama (proyek teks bebas) tidak ditampilkan');
     } catch (e) {
       window.__tsLive = false;
+      // Never leave shared demo overtime rows visible when the authenticated API fails.
+      state.timesheets = [];
+      state.overtimes = [];
       console.warn('[hcm_ts_api]', e);
-      toast('Data timesheet dari server gagal dimuat; memakai data demo lokal.');
+      render();
+      toast('Data lembur/timesheet gagal dimuat dari server. Coba muat ulang.');
     }
     return r;
   };
@@ -113,17 +144,22 @@
     prefill = prefill || {};
 
     if (kind === 'overtime' || kind === 'overtime-manual') {
+      if (activeProjectLoadError) return toast('Daftar proyek aktif gagal dimuat: ' + activeProjectLoadError);
+      if (!state.overtimeProjects.length) return toast('Tidak ada proyek aktif yang tersedia.');
       const manual = kind === 'overtime-manual';
       const body = overtimeFormFields(prefill);
       return formModal(manual ? 'Tambah Data Lembur' : 'Ajukan Lembur', body, manual ? 'Simpan Data Lembur' : 'Kirim Pengajuan', async d => {
         if (busy) return;
-        if (!tbOvertimeHours(d.clock_out)) return toast('Jam pulang lembur tidak valid.');
-        if (!state.projects.some(p => p.id === d.project && p.status === 'Aktif')) return toast('Proyek tidak aktif.');
+        const selectedProject = state.overtimeProjects.find(p =>
+          (String(p.id).trim() === String(d.project || '').trim() || String(p.name).trim() === String(d.project || '').trim())
+          && String(p.status).toLowerCase() === 'aktif'
+        );
+        if (!selectedProject) return toast('Proyek tidak aktif. Muat ulang daftar proyek lalu pilih kembali.');
         busy = true;
         try {
           const res = await window.api(manual ? '/api/overtimes/manual' : '/api/overtimes', {
             method: 'POST',
-            body: { emp: d.emp, work_date: d.date, project: d.project, clock_out: d.clock_out, reason: d.reason }
+            body: { emp: d.emp, work_date: d.date, project: selectedProject.id, reason: d.reason }
           });
           await loadTs();
           done(manual
@@ -167,13 +203,22 @@
     const isTs = kind === 'timesheet';
     const find = () => (isTs ? ts(id) : ot(id));
     const row = find();
+    let approvedHours = null;
+    if (!isTs && status === 'Disetujui' && window.userRole === 'hrd') {
+      const value = window.prompt('Tentukan durasi lembur yang disetujui (0,5–5,5 jam):', '');
+      if (value === null) return;
+      approvedHours = Number(String(value).replace(',', '.'));
+      if (!Number.isFinite(approvedHours) || approvedHours < 0.5 || approvedHours > 5.5 || approvedHours * 2 % 1 !== 0) {
+        return toast('Durasi harus 0,5 sampai 5,5 jam dengan kelipatan 0,5.');
+      }
+    }
     if (row && state.batches && state.batches[periodFromDate(row.date)]) return toast('Periode payroll terkunci.');
     if (!row || row.status !== 'Menunggu') return toast(isTs ? 'Timesheet sudah diproses.' : 'Pengajuan sudah diproses.');
     if (!row.pk) return toast('Data belum tersinkron. Muat ulang halaman.');
     if (busy) return;
     busy = true;
     try {
-      await window.api((isTs ? '/api/timesheets/' : '/api/overtimes/') + row.pk + '/decision', { method: 'PUT', body: { status } });
+      await window.api((isTs ? '/api/timesheets/' : '/api/overtimes/') + row.pk + '/decision', { method: 'PUT', body: { status, ...(approvedHours !== null ? { hours: approvedHours } : {}) } });
       await loadTs();
       const n = find();
       closeModal();

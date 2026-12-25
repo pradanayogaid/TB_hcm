@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'active_projects' => [
+        'url' => env('ACTIVE_PROJECTS_API_URL', 'http://192.168.1.2:8000/api/v1/integration/active-projects'),
+        'token' => env('ACTIVE_PROJECTS_API_TOKEN'),
+    ],
+
 ];

@@ -8,6 +8,7 @@ use App\Models\AttendanceCorrection;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\LeaveRequest;
+use App\Models\Overtime;
 use App\Models\Shift;
 use App\Models\WorkLocation;
 use App\Models\WorkLocationRequest;
@@ -20,6 +21,17 @@ class AttendanceController extends Controller
 {
     private const TZ = 'Asia/Jakarta';
 
+    private function tbOvertimeFromClockOut(string $time): ?array
+    {
+        $time = substr($time, 0, 5);
+        if ($time === '00:00') $time = '24:00';
+        if (! preg_match('/^2[0-3]:[0-5]\d$/D', $time) && $time !== '24:00') return null;
+        [$h, $m] = array_map('intval', explode(':', $time));
+        $bucket = 1200 + intdiv(($h * 60 + $m) - 1200, 30) * 30;
+        $clock = sprintf('%02d:%02d', intdiv($bucket, 60), $bucket % 60);
+        $hours = ['20:00'=>1.5,'20:30'=>2.0,'21:00'=>2.5,'21:30'=>3.0,'22:00'=>3.5,'22:30'=>4.0,'23:00'=>4.5,'23:30'=>5.0,'24:00'=>5.5];
+        return isset($hours[$clock]) ? ['clock_out'=>$time,'hours'=>$hours[$clock]] : null;
+    }
     public function index(Request $request)
     {
         $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? now(self::TZ)->format('Y-m');
@@ -288,7 +300,10 @@ class AttendanceController extends Controller
                 }
                 abort_if($now->lt($endAt), 422, 'Belum jam pulang ('.$endAt->format('H:i').'). Absen pulang dapat dilakukan setelah jam tersebut.');
             }
-            $open->update(['clock_out' => $now->format('H:i'), 'clock_out_location_id' => $chosen->id]);
+            $clockOut = $now->format('H:i');
+            $open->update(['clock_out' => $clockOut, 'clock_out_location_id' => $chosen->id]);
+            $overtime = $this->tbOvertimeFromClockOut($clockOut);
+            if ($overtime) Overtime::where('employee_id', $employee->id)->whereDate('work_date', substr($open->date, 0, 10))->where('status', 'Disetujui')->update($overtime);
 
             return ['message' => 'Absen pulang tercatat.'];
         }

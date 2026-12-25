@@ -33,6 +33,10 @@ class ApprovalService
 
     public function labels(string $type): array
     {
+        if ($type === 'Lembur') {
+            return ['HRD'];
+        }
+
         $flow = ApprovalFlow::where('type', $type)->where('status', 'Aktif')->first();
         $labels = $flow ? array_values(array_filter([$flow->level1, $flow->level2, $flow->level3])) : [];
 

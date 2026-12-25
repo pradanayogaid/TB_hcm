@@ -57,6 +57,8 @@ class WorkforceController extends Controller
     // ---------- proyek (referensi) ----------
     public function saveProject(Request $request, ?Project $project = null)
     {
+        abort(410, 'Pembuatan dan pengubahan proyek lokal dihentikan. Gunakan layanan proyek eksternal.');
+
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20', Rule::unique('projects', 'code')->ignore($project?->id)],
             'name' => ['required', 'string', 'max:150'],

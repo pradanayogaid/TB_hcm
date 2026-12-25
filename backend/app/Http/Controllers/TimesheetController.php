@@ -10,6 +10,7 @@ use App\Models\Overtime;
 use App\Models\Project;
 use App\Models\Timesheet;
 use App\Services\ApprovalService;
+use App\Services\ActiveProjectService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -52,14 +53,14 @@ class TimesheetController extends Controller
      * Dipakai lapisan tipis frontend `hcm_ts_api.js`. Pengajuan Dibatalkan tidak ikut.
      * Timesheet lama dengan proyek teks bebas (bukan kode proyek) tidak ikut; jumlahnya di `legacySkipped`.
      */
-    public function hcm(Request $request, ApprovalService $approvals)
+    public function hcm(Request $request, ApprovalService $approvals, ActiveProjectService $activeProjects)
     {
         $user = $request->user();
         $me = $this->meOf($request);
         $codes = Project::pluck('code')->all();
 
         $tsIds = $this->visibleIds($request, $me, ['admin', 'hrd', 'manajemen']);
-        $otIds = $this->visibleIds($request, $me, ['admin', 'hrd', 'manajemen', 'finance']);
+        $otIds = $user->role === 'hrd' ? null : collect([$me?->id ?? 0]);
 
         // Project Manager dapat melihat timesheet karyawan pada proyek yang dikelolanya.
         if ($tsIds !== null && $me) {
@@ -89,6 +90,15 @@ class TimesheetController extends Controller
             ];
         };
 
+        $projectNames = Project::query()->pluck('name', 'code')->all();
+        try {
+            foreach ($activeProjects->active() as $project) {
+                $projectNames[$project['id']] = $project['name'];
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
         $timesheets = $tsBase->whereIn('project', $codes)
             ->with('employee:id,code,name,manager_id', 'steps')
             ->orderByDesc('work_date')->orderByDesc('id')->get()
@@ -103,7 +113,9 @@ class TimesheetController extends Controller
             ->orderByDesc('work_date')->orderByDesc('id')->get()
             ->map(fn ($r) => [
                 'no' => $r->number, 'date' => $r->work_date->toDateString(), 'emp' => $r->employee->code,
-                'project' => $r->project, 'clock_out' => $r->clock_out, 'hours' => (float) $r->hours,
+                'employee_name' => $r->employee->name,
+                'project' => $r->project, 'project_name' => $projectNames[$r->project] ?? null,
+                'clock_out' => $r->clock_out, 'hours' => (float) $r->hours,
                 'reason' => $r->reason, 'overtime_type' => $r->overtime_type,
             ] + $step($r))->values();
 
