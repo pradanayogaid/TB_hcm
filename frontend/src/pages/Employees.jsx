@@ -37,12 +37,12 @@ export default function Employees({ detail = false }) {
   const [form, setForm] = useState(null);
   const [mode, setMode] = useState('manual');
   const [positions, setPositions] = useState([]);
-  const [candidates, setCandidates] = useState([]);
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const refresh = async () => {
+    const mode = 'manual';
     const records = await api('/api/employees');
     if (detail) {
       const employee = records.find(row => String(row.code) === code);
@@ -220,7 +220,7 @@ export default function Employees({ detail = false }) {
     {form && <div className="modalback"><form onSubmit={save} className={form.id ? "modal employee-create-modal employee-edit-modal" : "modal employee-create-modal"} role="dialog" aria-modal="true" aria-labelledby="employee-form-title">
       <div className="modal-head"><h2 id="employee-form-title">{form.id ? 'Edit Karyawan' : 'Tambah Karyawan'}</h2><button type="button" className="btn" disabled={busy} onClick={() => setForm(null)}>Tutup</button></div>
       <div className={form.id ? "employee-edit-content" : undefined}>
-      {!form.id && <div className="employee-form-tabs">{Object.entries({manual:'Input Manual',excel:'Import Excel',recruitment:'Data Recruitment'}).map(([key,label]) => <button type="button" key={key} disabled={busy} aria-pressed={mode===key} className={'emp-mode-btn '+(mode===key?'is-active':'')} onClick={() => {setMode(key);if(key==='recruitment') void run(async () => setCandidates(await api('/api/recruitment-applicants')));}}>{label}</button>)}</div>}
+      {!form.id && <div className="employee-form-tabs">{Object.entries({manual:'Input Manual',excel:'Import Excel'}).map(([key,label]) => <button type="button" key={key} disabled={busy} aria-pressed={mode===key} className={'emp-mode-btn '+(mode===key?'is-active':'')} onClick={() => {setMode(key);}}>{label}</button>)}</div>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {mode === 'manual' && groups.map(([group,items]) => <fieldset className="employee-form-section" key={group} disabled={busy}><legend>{group}</legend><div className="formgrid">{Object.entries(items).filter(([key]) => !hiddenPayrollFields.has(key) && !bpjsPrograms.includes(key) && (key !== 'payroll_scheme' || form.employment_type === 'Kontrak')).map(([key,label]) => {
@@ -237,9 +237,8 @@ export default function Employees({ detail = false }) {
         </div>}
       </div></fieldset>)}
       {mode==='excel' && <div className="formgrid"><a href="/api/employees/import-template">Unduh template impor</a><label>File Excel atau CSV<input type="file" required accept=".xlsx,.xls,.csv" onChange={event=>setFile(event.target.files?.[0])}/></label></div>}
-      {mode==='recruitment' && <div className="formgrid"><label>Pilih kandidat<select className="select" value="" onChange={event=>{const candidate=candidates.find(item=>String(item.id)===event.target.value);if(!candidate)return;setForm(current=>({...current,name:candidate.name,email:candidate.email,phone:candidate.phone,position_id:positions.find(item=>item.title.toLowerCase()===String(candidate.vacancy_title || candidate.vacancy || '').toLowerCase())?.id || current.position_id}));setMode('manual');}}><option value="">Pilih kandidat</option>{candidates.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>}
       </div>
-      <div className="modal-foot">{!form.id && mode==='manual' && <button type="button" className="btn" disabled={busy} onClick={()=>void run(async()=>{await api('/api/employees/draft',{method:'PUT',body:{payload:payload()}});setNotice('Draft tersimpan.');})}>Simpan Draft</button>}{mode!=='recruitment' && <button className="btn primary" disabled={busy}>{busy?'Memproses…':mode==='excel'?'Impor':'Simpan'}</button>}</div>
+      <div className="modal-foot">{!form.id && mode==='manual' && <button type="button" className="btn" disabled={busy} onClick={()=>void run(async()=>{await api('/api/employees/draft',{method:'PUT',body:{payload:payload()}});setNotice('Draft tersimpan.');})}>Simpan Draft</button>}<button className="btn primary" disabled={busy}>{busy?'Memproses…':mode==='excel'?'Impor':'Simpan'}</button></div>
     </form></div>}
   </>;
 }

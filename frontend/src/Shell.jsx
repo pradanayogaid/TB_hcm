@@ -19,8 +19,6 @@ async function logout() {
 const PAGE_PATH = {
   overview: '/dashboard',
   'employee-directory': '/direktori-karyawan',
-  applicants: '/pelamar',
-  'job-vacancies': '/lowongan',
 };
 
 function pathFor(page, param) {
@@ -36,8 +34,6 @@ function pageForPath(path) {
   if (parts[0] === 'direktori-karyawan') {
     return parts[1] ? { page: 'employee-detail', param: parts[1] } : { page: 'employee-directory' };
   }
-  if (parts[0] === 'pelamar') return { page: 'applicants' };
-  if (parts[0] === 'lowongan') return { page: 'job-vacancies' };
   return { page: parts[0] };
 }
 

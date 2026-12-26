@@ -79,6 +79,22 @@ export default function SalaryCalc() {
       return;
     }
     const chosenPeriod = periods.find(item => String(item.id) === draft.periodId);
+    if (!chosenPeriod) {
+      setError('Periode tidak ditemukan.');
+      return;
+    }
+    const startDate = chosenPeriod.attendance_start_date
+      || (chosenPeriod.year && chosenPeriod.month
+        ? new Date(Number(chosenPeriod.year), Number(chosenPeriod.month) - 2, 26).toISOString().slice(0, 10)
+        : '');
+    const endDate = chosenPeriod.attendance_end_date
+      || (chosenPeriod.year && chosenPeriod.month
+        ? new Date(Number(chosenPeriod.year), Number(chosenPeriod.month) - 1, 25).toISOString().slice(0, 10)
+        : '');
+    if (!startDate || !endDate) {
+      setError('Rentang tanggal absensi periode belum diatur.');
+      return;
+    }
     setLoadingAttendance(true);
     setAttendance({ attendances: [], daily_payroll_inputs: [] });
     setOvertimeRows([]);
@@ -89,12 +105,12 @@ export default function SalaryCalc() {
     setApplied({ periodId: '', employeeId: '' });
     try {
       const [snapshots, overtime] = await Promise.all([
-        Promise.all(monthsBetween(chosenPeriod.attendance_start_date, chosenPeriod.attendance_end_date)
+        Promise.all(monthsBetween(startDate, endDate)
           .map(month => api(`/api/attendance?month=${encodeURIComponent(month)}`))),
-        api(`/api/salary/overtime-calculation?period_id=${encodeURIComponent(draft.periodId)}&employee_id=${encodeURIComponent(draft.employeeId)}`),
+        api(`/api/salary/overtime-calculation?period_id=${encodeURIComponent(draft.periodId)}&employee_id=${encodeURIComponent(draft.employeeId)}`).catch(() => ({ rows: [] })),
       ]);
-      const inPeriod = row => dateKey(row.date) >= dateKey(chosenPeriod.attendance_start_date)
-        && dateKey(row.date) <= dateKey(chosenPeriod.attendance_end_date)
+      const inPeriod = row => dateKey(row.date) >= dateKey(startDate)
+        && dateKey(row.date) <= dateKey(endDate)
         && String(row.employee_id) === draft.employeeId;
       const unique = key => [...new Map(snapshots.flatMap(snapshot => snapshot[key] || []).filter(inPeriod)
         .map(row => [String(row.id), row])).values()];

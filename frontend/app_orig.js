@@ -410,8 +410,7 @@ const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); 
 const GROUPS = [
   { id: 'dashboard', label: 'DASHBOARD', icon: 'layout', items: [
     ['overview', 'Dashboard HRIS', 'layout'],
-    ['dash-attendance', 'Dashboard Kehadiran', 'clock'],
-    ['dash-recruitment', 'Dashboard Rekrutmen', 'briefcase']
+    ['dash-attendance', 'Dashboard Kehadiran', 'clock']
   ] },
   { id: 'employee', label: 'EMPLOYEE MANAGEMENT', icon: 'users', items: [
     ['employee-directory', 'Direktori Karyawan', 'users'],
@@ -458,12 +457,6 @@ const GROUPS = [
     ['payslips', 'Slip Gaji', 'file'],
     ['salary-history', 'Riwayat Gaji', 'history']
   ] },
-  { id: 'recruitment', label: 'RECRUITMENT', icon: 'briefcase', items: [
-    ['job-vacancies', 'Lowongan Kerja', 'briefcase'],
-    ['applicants', 'Pelamar', 'users'],
-    ['recruitment-selections', 'Tahapan Seleksi', 'git-branch'],
-    ['recruitment-history', 'Riwayat Rekrutmen', 'history']
-  ] },
   { id: 'hradmin', label: 'HR ADMINISTRATION', icon: 'shield', items: [
     ['announcements', 'Pengumuman', 'megaphone'],
     ['warnings', 'Surat Peringatan', 'alert'],
@@ -475,8 +468,7 @@ const GROUPS = [
     ['report-attendance', 'Laporan Absensi', 'clock'],
     ['report-leave', 'Laporan Cuti', 'calendar'],
     ['report-overtime', 'Laporan Lembur', 'timer'],
-    ['report-payroll', 'Laporan Gaji', 'wallet'],
-    ['report-recruitment', 'Laporan Rekrutmen', 'briefcase']
+    ['report-payroll', 'Laporan Gaji', 'wallet']
   ] },
   { id: 'settings', label: 'SETTINGS', icon: 'settings', items: [
     ['settings-hr', 'Konfigurasi HR', 'settings'],

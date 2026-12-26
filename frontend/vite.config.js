@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { readdir, rm } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
 
-const backend = 'http://192.168.1.2:8002';
+const backend = 'http://192.168.1.5:8000';
 
 // Arsip backup tetap berada di public sebagai sumber,
 // tetapi tidak disertakan dalam hasil build production.
@@ -54,6 +54,6 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3002,
     strictPort: true,
-    proxy: { '/api': backend, '/sanctum': backend },
+    proxy: { '/api': backend, '/sanctum': backend, '/assets': backend },
   },
 });
