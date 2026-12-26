@@ -79,6 +79,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
         Route::get('/positions', [EmployeeController::class, 'positions']);
         Route::post('/employees', [EmployeeController::class, 'store']);
         Route::put('/employees/{employee}', [EmployeeController::class, 'update']);
+        Route::put('/employees/{employee}/ptkp', [EmployeeController::class, 'updatePtkp']);
         Route::post('/employees/{employee}/profile-photo', [EmployeeController::class, 'uploadProfilePhoto']);
         Route::post('/employees/{employee}/deactivate', [EmployeeController::class, 'deactivate']);
         Route::post('/departments', [OrganizationController::class, 'saveDepartment']);

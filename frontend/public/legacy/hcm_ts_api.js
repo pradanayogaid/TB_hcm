@@ -139,12 +139,18 @@
 
   // --- form Ajukan Lembur / Isi Timesheet ---
   const oldForm = openForm;
-  openForm = function (kind, prefill) {
-    if ((kind !== 'timesheet' && kind !== 'overtime' && kind !== 'overtime-manual') || !window.__tsLive) return oldForm.apply(this, arguments);
+  openForm = async function (kind, prefill) {
+    if (kind !== 'timesheet' && kind !== 'overtime' && kind !== 'overtime-manual') return oldForm.apply(this, arguments);
+    if (kind === 'timesheet' && !window.__tsLive) return oldForm.apply(this, arguments);
     prefill = prefill || {};
 
     if (kind === 'overtime' || kind === 'overtime-manual') {
-      if (activeProjectLoadError) return toast('Daftar proyek aktif gagal dimuat: ' + activeProjectLoadError);
+      try {
+        await loadActiveProjects();
+      } catch (e) {
+        activeProjectLoadError = e.message || 'Gagal memuat proyek aktif.';
+        return toast('Daftar proyek aktif gagal dimuat: ' + activeProjectLoadError);
+      }
       if (!state.overtimeProjects.length) return toast('Tidak ada proyek aktif yang tersedia.');
       const manual = kind === 'overtime-manual';
       const body = overtimeFormFields(prefill);
@@ -159,7 +165,7 @@
         try {
           const res = await window.api(manual ? '/api/overtimes/manual' : '/api/overtimes', {
             method: 'POST',
-            body: { emp: d.emp, work_date: d.date, project: selectedProject.id, reason: d.reason }
+            body: { emp: d.emp, work_date: d.date, company: d.company, project: selectedProject.id, reason: d.reason }
           });
           await loadTs();
           done(manual

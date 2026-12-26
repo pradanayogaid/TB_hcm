@@ -1,0 +1,7 @@
+.employee-salary-modal { width: min(1060px, calc(100vw - 28px)); }
+.employee-salary-component-table { min-width: 900px; }
+.employee-salary-rate-cell { min-width: 150px; white-space: normal; }
+.employee-salary-rate-cell > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 12px; }
+.employee-salary-rate-cell > div + div { border-top: 1px solid #edf1f6; }
+.employee-salary-rate-cell span { color: #52637a; }
+.employee-salary-rate-cell strong { white-space: nowrap; font-weight: 600; }

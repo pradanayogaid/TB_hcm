@@ -1,4 +1,10 @@
 /* ERP TekBer HCM shared design tokens and typography. */
+@layer legacy, theme, utilities;
+@import url("/legacy/style.css") layer(legacy);
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@source "./pages/Employees.jsx";
+
 @font-face {
   font-family: 'Plus Jakarta Sans';
   font-style: normal;
@@ -62,3 +68,33 @@ html:not(.dark) {
 .attendance-reason{max-width:250px;white-space:normal!important;line-height:1.5}.attendance-recap-controls{display:flex;align-items:center;gap:10px}.attendance-month-control{display:flex;align-items:center;gap:7px;color:#718096;font-size:11px;font-weight:700;white-space:nowrap}.attendance-month-control input{border:1px solid #dce4ee;border-radius:7px;padding:8px;color:#34445d;font:inherit}.attendance-recap-controls .attendance-search{width:min(230px,35vw)}@media(max-width:760px){.attendance-recap-controls{align-items:stretch;flex-direction:column}.attendance-recap-controls .attendance-search{width:auto}.attendance-heading-actions{align-items:stretch}.attendance-reason{min-width:180px}}
 .attendance-period-select{display:flex;align-items:center;gap:8px;color:#718096;font-size:11px;font-weight:700;white-space:nowrap}.attendance-period-select select{min-width:160px;border:1px solid #dce4ee;border-radius:7px;background:#fff;padding:9px 11px;color:#34445d;font:inherit;font-size:12px;outline:0}.attendance-period-select select:focus{border-color:#7da8ee;box-shadow:0 0 0 3px #2563eb18}
 .attendance-amount-negative{color:#b42318!important;font-weight:700}.attendance-muted{color:#94a3b8}
+.standalone-payroll-table thead th{border:1px solid #d5deea;text-align:center}
+.attendance-allowance-modal { width: min(680px, 100%); }
+.attendance-allowance-modal h2 { margin-bottom: 20px; }
+.attendance-allowance-tabs { display:flex; gap:8px; border-bottom:1px solid #dfe7f1; margin-bottom:18px; }
+.attendance-allowance-tabs button { border:1px solid #d6e0ed; border-bottom:0; border-radius:8px 8px 0 0; background:#f8fafc; padding:10px 18px; color:#475569; font-weight:650; cursor:pointer; }
+.attendance-allowance-tabs button.is-active { color:#1d4ed8; background:#eff6ff; border-color:#93c5fd; }
+.attendance-allowance-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.attendance-allowance-fields label { display:grid; gap:6px; color:#475569; font-size:12px; font-weight:650; }
+.attendance-allowance-fields input,.attendance-allowance-fields select { min-height:40px; padding:8px 10px; border:1px solid #d6e0ed; border-radius:8px; background:#fff; color:#1e293b; }
+@media(max-width:560px){.attendance-allowance-fields{grid-template-columns:1fr}.attendance-allowance-tabs button{flex:1;padding:10px 8px}}
+/* Shared page foundation based on the Salary Calculation refresh. */
+.erp-page{display:grid;gap:22px;padding:4px 0 36px;color:#14243b}
+.erp-page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:10px 2px 4px}
+.erp-page-heading h1{margin:7px 0 6px;font-size:30px;line-height:1.15;letter-spacing:-.04em;color:#10233f}
+.erp-page-heading p{margin:0;color:#718096;font-size:13px}
+.erp-panel{overflow:hidden;border:1px solid #dfe7f1;border-radius:14px;background:#fff;box-shadow:0 8px 24px #14233b0a}
+.erp-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:19px 21px;border-bottom:1px solid #edf1f6}
+.erp-panel-heading h2{margin:0 0 5px;font-size:16px;letter-spacing:-.015em;color:#14243b}
+.erp-panel-heading p{margin:0;color:#77869b;font-size:12px}
+.erp-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:13px}
+.erp-filter-grid label{display:grid;gap:7px;min-width:0;color:#40536d;font-size:11px;font-weight:700}
+.erp-filter-grid input,.erp-filter-grid select,.erp-filter-grid textarea{width:100%;min-height:43px;border:1px solid #d9e2ee;border-radius:9px;background:#fbfcfe;padding:9px 12px;color:#20324b;font:inherit;font-size:12px;outline:none}
+.erp-filter-grid input:focus,.erp-filter-grid select:focus,.erp-filter-grid textarea:focus{border-color:#6fa1f5;box-shadow:0 0 0 3px #2563eb16}
+.erp-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.erp-summary-card{display:grid;gap:8px;min-width:0;border:1px solid #e1e8f1;border-radius:12px;background:#fff;padding:16px 17px;box-shadow:0 5px 16px #14233b08}
+.erp-summary-card>span{color:#78879b;font-size:11px;font-weight:650}.erp-summary-card strong{color:#172c49;font-size:21px;letter-spacing:-.035em}.erp-summary-card small{color:#96a1b0;font-size:10px}
+.erp-data-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}.erp-data-table th{border-bottom:1px solid #e3e9f1;background:#f7f9fc;padding:11px 14px;color:#718096;font-size:9px;font-weight:800;letter-spacing:.055em;text-transform:uppercase;white-space:nowrap}.erp-data-table td{border-bottom:1px solid #f0f3f7;padding:12px 14px;color:#53647b}.erp-data-table tbody tr:hover{background:#fafcff}.erp-data-table .is-number{text-align:right;font-variant-numeric:tabular-nums}
+.erp-empty-state{display:grid;justify-items:center;text-align:center;border:1px dashed #cad7e7;border-radius:16px;background:linear-gradient(145deg,#fff,#f8fbff);padding:48px 20px}.erp-empty-state h2{margin:14px 0 6px;color:#152842;font-size:18px}.erp-empty-state p{max-width:440px;margin:0;color:#74839a;font-size:13px;line-height:1.65}
+@media(max-width:900px){.erp-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.erp-page{gap:16px}.erp-page-heading{align-items:flex-start;flex-direction:column}.erp-page-heading h1{font-size:25px}.erp-panel-heading{align-items:stretch;flex-direction:column;padding:15px}.erp-filter-grid{grid-template-columns:1fr}.erp-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.erp-data-table th,.erp-data-table td{padding:10px}}

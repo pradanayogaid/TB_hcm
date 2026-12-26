@@ -1,0 +1,39 @@
+﻿.salary-group-tabs, .salary-contract-tabs { display:flex; gap:8px; padding:14px 18px 0; flex-wrap:wrap; }
+.salary-group-tabs { border-bottom:1px solid #dfe7f1; padding-bottom:12px; }
+.salary-group-tabs button, .salary-contract-tabs button { border:1px solid #d6e0ed; border-radius:9px; background:#fff; padding:9px 13px; color:#42546d; font:600 13px/1.3 inherit; cursor:pointer; }
+.salary-group-tabs button.is-active, .salary-contract-tabs button.is-active { border-color:#2563eb; background:#eff6ff; color:#1d4ed8; }
+.salary-group-tabs button:focus-visible, .salary-contract-tabs button:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+.salary-daily-rates { margin: 18px; padding: 16px; border: 1px solid #dfe7f1; border-radius: 10px; }
+.salary-daily-rates h3 { margin: 0 0 12px; font-size: 15px; }
+.salary-daily-rates-grid { display: grid; gap: 10px; }
+.salary-daily-rate-row { display: grid; grid-template-columns: minmax(110px, 1fr) repeat(2, minmax(125px, 1fr)); align-items: end; gap: 12px; }
+.salary-daily-rate-row strong { padding-bottom: 10px; }
+.salary-daily-rate-row label { display: grid; gap: 5px; font-size: 12px; color: #42546d; }
+.salary-daily-rate-row input { min-width: 0; width: 100%; padding: 8px 10px; border: 1px solid #d6e0ed; border-radius: 7px; }
+@media (max-width: 600px) { .salary-daily-rate-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .salary-daily-rate-row strong { grid-column: 1 / -1; padding-bottom: 0; } }
+.salary-list-tabs, .salary-list-contract-tabs { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
+.salary-list-contract-tabs { margin-top:-4px; }
+.salary-list-tabs button, .salary-list-contract-tabs button { border:1px solid #d6e0ed; border-radius:9px; background:#fff; padding:10px 15px; color:#42546d; font:600 13px/1.3 inherit; cursor:pointer; }
+.salary-list-tabs button.is-active, .salary-list-contract-tabs button.is-active { border-color:#2563eb; background:#eff6ff; color:#1d4ed8; }
+.salary-list-tabs button:focus-visible, .salary-list-contract-tabs button:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+.salary-amount-heading { text-align:center; border-inline:1px solid #dfe7f1; }
+.salary-rate-cell { min-width:150px; white-space:normal; }
+.salary-rate-cell > div { display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-size:12px; }
+.salary-rate-cell > div + div { border-top:1px solid #edf1f6; }
+.salary-rate-cell span { color:#52637a; }
+.salary-rate-cell strong { white-space:nowrap; font-weight:600; }
+.salary-component-table { border-collapse: collapse; }
+.salary-component-table thead th { text-align: center; vertical-align: middle; border: 1px solid #cbd5e1; background: #f3f6fb; }
+.salary-component-table thead tr + tr th { background: #eaf0f8; }
+.salary-overtime-table { max-width: 650px; }
+.salary-overtime-table th, .salary-overtime-table td { text-align: center; }
+.salary-overtime-table .input { width: 110px; margin: auto; text-align: center; }
+.salary-overtime-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 0 0; }
+.salary-overtime-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 230px)); gap: 12px; margin: 6px 0 12px; }
+.salary-overtime-rate { display: grid; gap: 7px; padding: 14px; border: 1px solid #dfe7f1; border-radius: 10px; background: #f8fbff; color: #42546d; }
+.salary-overtime-rate strong { color: #10233f; font-size: 18px; }
+.salary-overtime-hint { color: #52637a; font-size: 13px; margin: 0 0 16px; }
+.salary-overtime-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.salary-overtime-tables h3 { margin: 4px 0 12px; font-size: 15px; color: #10233f; }
+@media (max-width: 850px) { .salary-overtime-tables { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .salary-overtime-rates { grid-template-columns: 1fr; } }

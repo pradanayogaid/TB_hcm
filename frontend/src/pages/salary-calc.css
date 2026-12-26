@@ -1,0 +1,96 @@
+.salary-calc-page{display:grid;gap:22px;padding:4px 0 36px;color:#14243b}
+.salary-calc-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:10px 2px 4px}
+.salary-calc-hero h1{margin:7px 0 6px;font-size:30px;line-height:1.15;letter-spacing:-.04em;color:#10233f}
+.salary-calc-hero p{margin:0;color:#718096;font-size:13px}
+.salary-calc-period-chip{display:grid;gap:5px;border:1px solid #dbe6f3;border-radius:12px;background:#fff;padding:12px 16px;min-width:190px;box-shadow:0 5px 18px #14233b08}
+.salary-calc-period-chip span{font-size:10px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:#8694a8}
+.salary-calc-period-chip strong{color:#17365f;font-size:14px}
+.salary-calc-filter-card{border:1px solid #dfe7f1;border-radius:14px;background:#fff;padding:20px 22px;box-shadow:0 8px 24px #14233b0a}
+.salary-calc-filter-heading{display:flex;align-items:center;gap:12px}
+.salary-calc-step,.salary-calc-detail-heading>div>span{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:10px;background:#eff6ff;color:#2563eb;font-size:12px;font-weight:800}
+.salary-calc-filter-heading h2,.salary-calc-detail-heading h2{margin:0 0 4px;font-size:16px;color:#14243b}
+.salary-calc-filter-heading p,.salary-calc-detail-heading p{margin:0;color:#77869b;font-size:12px}
+.salary-calc-filter-fields{display:grid;grid-template-columns:1fr 1fr 1.35fr auto;align-items:end;gap:13px;margin-top:20px}
+.salary-calc-filter-fields label{display:grid;gap:7px;min-width:0;color:#40536d;font-size:11px;font-weight:700}
+.salary-calc-filter-fields label>span{padding-left:1px}
+.salary-calc-filter-fields select{width:100%;min-height:43px;border:1px solid #d9e2ee;border-radius:9px;background:#fbfcfe;padding:9px 12px;color:#20324b;font:inherit;font-size:12px;outline:none}
+.salary-calc-filter-fields select:focus{border-color:#6fa1f5;box-shadow:0 0 0 3px #2563eb16}
+.salary-calc-filter-fields select:disabled{background:#f5f7fa;color:#9aa6b6}
+.salary-calc-filter-actions{display:flex;gap:8px}
+.salary-calc-filter-actions button{min-height:43px;white-space:nowrap}
+.salary-calc-apply{padding-inline:20px}
+.salary-calc-error{margin:14px 0 0;border:1px solid #fecaca;border-radius:9px;background:#fff7f7;padding:10px 12px;color:#b42318;font-size:12px}
+.salary-calc-loading{margin:14px 0 0;color:#64748b;font-size:12px}
+.salary-calc-loading-panel{display:flex;align-items:center;gap:13px;border:1px solid #dbeafe;border-radius:12px;background:#f7faff;padding:18px 20px;color:#1e3a5f}
+.salary-calc-loading-panel strong{font-size:13px}.salary-calc-loading-panel p{margin:3px 0 0;color:#70819a;font-size:12px}
+.salary-calc-spinner{width:23px;height:23px;border:3px solid #bfdbfe;border-top-color:#2563eb;border-radius:50%;animation:salary-spin .8s linear infinite}@keyframes salary-spin{to{transform:rotate(360deg)}}
+.salary-calc-empty-state{display:grid;justify-items:center;text-align:center;border:1px dashed #cad7e7;border-radius:16px;background:linear-gradient(145deg,#fff,#f8fbff);padding:54px 20px}
+.salary-calc-empty-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:#eaf2ff;color:#2563eb;font-size:27px;font-weight:750}
+.salary-calc-empty-state h2{margin:15px 0 6px;color:#152842;font-size:18px}.salary-calc-empty-state p{max-width:430px;margin:0;color:#74839a;font-size:13px;line-height:1.65}
+.salary-calc-employee-banner{display:flex;align-items:center;gap:14px;border:1px solid #dce7f4;border-radius:14px;background:linear-gradient(100deg,#f0f6ff,#fff 68%);padding:17px 20px}
+.salary-calc-avatar{display:grid;place-items:center;width:48px;height:48px;flex:none;border-radius:14px;background:#dceaff;color:#1d4ed8;font-size:20px;font-weight:800}
+.salary-calc-employee-info{min-width:0;flex:1}.salary-calc-employee-info>span{color:#4673ad;font-size:9px;font-weight:800;letter-spacing:.13em}.salary-calc-employee-info h2{margin:3px 0;color:#132a49;font-size:18px}.salary-calc-employee-info p{margin:0;color:#6d7d94;font-size:12px}.salary-calc-employee-info i{padding:0 4px;color:#9aabc0;font-style:normal}
+.salary-calc-days{display:grid;justify-items:end;gap:2px;border-left:1px solid #dce7f4;padding-left:18px}.salary-calc-days strong{color:#1e4d8d;font-size:23px;line-height:1}.salary-calc-days span{color:#77869b;font-size:10px}
+.salary-calc-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.salary-total-card{display:grid;gap:8px;min-width:0;border:1px solid #e1e8f1;border-radius:12px;background:#fff;padding:16px 17px;box-shadow:0 5px 16px #14233b08}
+.salary-total-card>span{color:#78879b;font-size:11px;font-weight:650}.salary-total-card strong{overflow:hidden;color:#172c49;font-size:21px;letter-spacing:-.035em;text-overflow:ellipsis;white-space:nowrap}.salary-total-card small{color:#96a1b0;font-size:10px}
+.salary-total-primary{border-color:#1f5fb9;background:linear-gradient(135deg,#2469c9,#194f9e)}.salary-total-primary>span,.salary-total-primary strong,.salary-total-primary small{color:#fff}.salary-total-primary small{opacity:.75}
+.salary-total-net{border-color:#bbdfd1;background:#f4fbf7}.salary-total-net strong{color:#14734d}
+.salary-calc-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:2px}
+.salary-calc-detail-heading>div{display:flex;align-items:center;gap:11px}.salary-calc-component-count{border-radius:20px;background:#f0f4f9;padding:7px 11px;color:#5c6e86;font-size:10px;font-weight:700}
+.salary-calc-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:15px}
+.salary-detail-card{min-width:0;overflow:hidden;border:1px solid #e1e8f1;border-radius:13px;background:#fff;box-shadow:0 6px 20px #14233b08}
+.salary-detail-location{grid-column:span 3}.salary-detail-company{grid-column:span 2}.salary-detail-fixed{grid-column:1/-1}
+.salary-section-title{display:flex;align-items:center;gap:10px;border-bottom:1px solid #edf1f6;padding:16px 18px}
+.salary-section-title:before{content:'';width:4px;height:30px;flex:none;border-radius:4px;background:#4381db}
+.salary-section-title>span{display:none}.salary-section-title h2{margin:0 0 4px;color:#1a2d48;font-size:14px}.salary-section-title p{margin:0;color:#8592a4;font-size:11px}
+.salary-calc-table-wrap{overflow-x:auto}.salary-calc-table{width:100%;border-collapse:collapse;text-align:left;font-size:11px}.salary-calc-table th{border-bottom:1px solid #e3e9f1;background:#f7f9fc;padding:10px 13px;color:#718096;font-size:9px;font-weight:800;letter-spacing:.055em;text-transform:uppercase;white-space:nowrap}.salary-calc-table td{border-bottom:1px solid #f0f3f7;padding:11px 13px;color:#53647b;white-space:nowrap}.salary-calc-table tbody tr:last-child td{border-bottom:0}.salary-calc-table tbody tr:hover{background:#fafcff}.salary-calc-table td strong{color:#263a57;font-weight:650}.salary-calc-table .is-number{text-align:right;font-variant-numeric:tabular-nums}.salary-money{color:inherit;font-variant-numeric:tabular-nums}.salary-calc-table .salary-cell-total{color:#203956;font-weight:750}.salary-calc-table tfoot th{border-top:1px solid #e1e8f1;border-bottom:0;background:#f8faff;color:#344b69;font-size:9px}.salary-calc-empty-row{text-align:center!important;padding:24px 12px!important;color:#8b98a9!important;white-space:normal!important}.salary-cell-deduction{color:#b42318!important;font-weight:700}.salary-company-tag{display:inline-flex;align-items:center;border:1px solid #bfdbfe;border-radius:20px;background:#eff6ff;padding:3px 8px;color:#1d4ed8;font-size:9px;font-weight:800}.salary-company-tag.is-kkb{border-color:#c7d2fe;background:#eef2ff;color:#4f46e5}
+@media(max-width:1050px){.salary-calc-filter-fields{grid-template-columns:1fr 1fr}.salary-calc-filter-actions{justify-content:flex-end}.salary-calc-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.salary-calc-page{gap:16px}.salary-calc-hero{align-items:flex-start;flex-direction:column}.salary-calc-hero h1{font-size:25px}.salary-calc-period-chip{width:100%}.salary-calc-filter-card{padding:16px}.salary-calc-filter-fields{grid-template-columns:1fr}.salary-calc-filter-actions{display:grid;grid-template-columns:1fr 1fr}.salary-calc-employee-banner{align-items:flex-start;padding:14px}.salary-calc-days{margin-left:auto;padding-left:10px}.salary-calc-detail-grid{grid-template-columns:1fr}.salary-detail-location,.salary-detail-company,.salary-detail-fixed{grid-column:auto}.salary-calc-detail-heading{align-items:flex-start;flex-direction:column}.salary-calc-totals{gap:8px}.salary-total-card{padding:13px}.salary-total-card strong{font-size:17px}.salary-calc-table th,.salary-calc-table td{padding:10px}}
+.salary-calc-detail-grid{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.salary-detail-location{grid-column:1}.salary-detail-company{grid-column:2}.salary-detail-allowance,.salary-detail-overtime{grid-column:span 1}.salary-detail-fixed{grid-column:1/-1}
+@media(max-width:1050px){.salary-calc-detail-grid{grid-template-columns:1fr 1fr}.salary-detail-location,.salary-detail-company,.salary-detail-allowance,.salary-detail-overtime{grid-column:auto}.salary-detail-fixed{grid-column:1/-1}}
+@media(max-width:700px){.salary-calc-detail-grid{grid-template-columns:1fr}.salary-detail-location,.salary-detail-company,.salary-detail-allowance,.salary-detail-overtime,.salary-detail-fixed{grid-column:auto}}
+.salary-calc-detail-grid{align-items:stretch}
+.salary-calc-detail-grid>.salary-detail-card{height:100%;display:flex;flex-direction:column}
+.salary-calc-detail-grid>.salary-detail-card>.salary-section-title{flex:none}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap{flex:1;min-height:0}
+.salary-detail-location .salary-calc-table-wrap,.salary-detail-company .salary-calc-table-wrap{display:flex;align-items:stretch}
+.salary-detail-location .salary-calc-table,.salary-detail-company .salary-calc-table{height:100%}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap{display:flex;flex:1;min-height:0}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table{height:100%;display:flex;flex-direction:column}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>thead,.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>tfoot{flex:none}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>tbody{flex:1}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>tbody tr:has(.salary-calc-empty-row){height:100%}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>tbody tr:has(.salary-calc-empty-row) td{height:100%;vertical-align:middle}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap{display:block;overflow-x:auto;flex:1;min-height:0}
+.salary-detail-location .salary-calc-table-wrap,.salary-detail-company .salary-calc-table-wrap{display:block}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table{display:table;width:100%;height:100%;table-layout:auto}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>thead,.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>tbody,.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>tfoot{display:table-row-group;flex:none}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>thead{display:table-header-group}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>tfoot{display:table-footer-group}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table tr{display:table-row}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table th,.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table td{display:table-cell}
+.salary-calc-detail-grid>.salary-detail-card>.salary-calc-table-wrap>.salary-calc-table>tbody tr:has(.salary-calc-empty-row) td{height:auto;vertical-align:middle}
+.salary-recap-card{grid-column:1/-1}
+.salary-recap-content{width:min(100%,520px);margin:10px 18px 16px auto}
+.salary-recap-row{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:37px;border-bottom:1px solid #f0f3f7;padding:7px 13px;color:#53647b;font-size:11px}
+.salary-recap-row strong{color:#263a57;font-weight:650;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.salary-recap-row.is-toggle{cursor:pointer}
+.salary-recap-row.is-toggle>span:first-child{display:inline-flex;align-items:center;gap:8px}
+.salary-recap-row.is-toggle input{width:15px;height:15px;margin:0;accent-color:#2563eb}
+.salary-recap-manual{display:inline-flex;align-items:center;gap:7px;flex:0 0 190px;box-sizing:border-box;border:1px solid #d9e2ee;border-radius:7px;background:#fbfcfe;padding:4px 9px;color:#8491a3}
+.salary-recap-manual>input{display:block;flex:1 1 auto;width:140px;min-width:0;max-width:none;box-sizing:border-box;border:0!important;outline:0;background:transparent;color:#263a57;font:inherit;font-variant-numeric:tabular-nums;text-align:right}
+.salary-recap-manual>input::-webkit-inner-spin-button,.salary-recap-manual>input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.salary-recap-manual>input[type=number]{-moz-appearance:textfield}
+.salary-recap-row.is-subtotal{color:#40536d}
+.salary-recap-row.is-subtotal strong{color:#17263b}
+.salary-recap-row.is-deduction{border-bottom:1px solid #e1e8f1;color:#53647b}
+.salary-recap-row.is-deduction strong{color:#b42318}
+.salary-recap-row.is-grand-total{margin-top:0;border-top:1px solid #e1e8f1;border-bottom:0;background:#f8faff;color:#344b69;font-weight:750}
+.salary-recap-row.is-grand-total strong{color:#203956;font-size:12px;font-weight:800}
+.salary-recap-row{font-size:14px}
+.salary-recap-row strong,.salary-recap-manual{font-size:14px}
+.salary-recap-manual>input{font-size:14px}
+.salary-recap-row.is-grand-total strong{font-size:14px}
+@media(max-width:700px){.salary-recap-card{grid-column:auto}.salary-recap-content{width:auto;margin:10px 14px 14px}}

@@ -59,6 +59,17 @@ class EmployeeController extends Controller
         return $this->detail($request, $employee);
     }
 
+    public function updatePtkp(Request $request, Employee $employee)
+    {
+        $data = $request->validate([
+            'ptkp' => ['nullable', 'string', Rule::in(['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3'])],
+        ]);
+
+        $employee->forceFill(['ptkp' => $data['ptkp'] ?? null])->save();
+
+        return ['id' => $employee->id, 'ptkp' => $employee->fresh()->ptkp];
+    }
+
     public function deactivate(Request $request, Employee $employee)
     {
         abort_if($employee->status === 'Nonaktif', 422, 'Karyawan sudah berstatus Nonaktif.');

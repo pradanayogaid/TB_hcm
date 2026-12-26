@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\SalaryAdjustmentController;
 use App\Http\Controllers\SalaryController;
+use App\Http\Controllers\StandalonePayrollCalculationController;
 use App\Http\Controllers\PayrollBatchController;
 use Illuminate\Support\Facades\Route;
 
@@ -13,6 +14,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     // baca data gaji dan penyesuaian: atasan TIDAK termasuk
     Route::middleware('role:admin,hrd,finance,manajemen')->group(function () {
         Route::get('/salary', [SalaryController::class, 'index']);
+        Route::get('/salary/overtime-calculation', [SalaryController::class, 'overtimeCalculation']);
         Route::get('/payroll-batches', [PayrollBatchController::class, 'index']);
         Route::get('/payroll-batches/{batch}', [PayrollBatchController::class, 'show']);
         Route::put('/payroll-batches/{batch}/decision', [PayrollBatchController::class, 'decide']);
@@ -22,11 +24,18 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     });
 
     Route::middleware('role:admin,hrd')->group(function () {
+        Route::get('/standalone-payroll-calculations', [StandalonePayrollCalculationController::class, 'index']);
+        Route::post('/standalone-payroll-calculations', [StandalonePayrollCalculationController::class, 'store']);
+        Route::put('/standalone-payroll-calculations/{calculation}', [StandalonePayrollCalculationController::class, 'update']);
+        Route::delete('/standalone-payroll-calculations/{calculation}', [StandalonePayrollCalculationController::class, 'destroy']);
+        Route::put('/salary-employees/{employee}/base-salary', [SalaryController::class, 'updateEmployeeBaseSalary']);
         Route::post('/salary-components', [SalaryController::class, 'saveComponent']);
         Route::put('/salary-components/{salaryComponent}', [SalaryController::class, 'saveComponent']);
         Route::delete('/salary-components/{salaryComponent}', [SalaryController::class, 'destroyComponent']);
         Route::post('/payroll-periods', [SalaryController::class, 'storePeriod']);
         Route::put('/payroll-periods/{period}', [SalaryController::class, 'updatePeriod']);
+        Route::delete('/payroll-periods/{period}', [SalaryController::class, 'destroyPeriod']);
+        Route::post('/payroll-periods/{period}/preview', [SalaryController::class, 'preview']);
         Route::post('/payroll-periods/{period}/calculate', [SalaryController::class, 'calculate']);
         Route::post('/payroll-periods/{period}/batch', [PayrollBatchController::class, 'store']);
         Route::post('/salary-adjustments', [SalaryAdjustmentController::class, 'store']);

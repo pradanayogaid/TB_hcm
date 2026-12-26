@@ -13,6 +13,8 @@ class AttendancePayrollInput extends Model
     protected $casts = [
         'date' => 'date:Y-m-d',
         'spr' => 'decimal:1',
+        'meal_allowance' => 'integer',
+        'telephone_allowance' => 'integer',
         'lp' => 'decimal:1',
     ];
 

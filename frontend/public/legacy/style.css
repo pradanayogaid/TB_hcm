@@ -997,13 +997,18 @@ html.dark .payslip-head img { filter: brightness(0) invert(1); }
   max-height:min(92dvh, 900px);
   padding: 0;
   border-radius: 10px;
-  overflow:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
 }
 .employee-create-modal .modal-head {
+  position:sticky;
+  top:0;
+  z-index:2;
   min-height: 76px;
   flex:0 0 76px;
   padding: 14px 22px;
   margin: 0;
+  background:var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .employee-create-modal .modal-title-wrap { display:flex; align-items:center; gap:12px; }
@@ -1037,7 +1042,7 @@ html.dark .payslip-head img { filter: brightness(0) invert(1); }
 }
 .employee-create-modal label.field textarea { min-height:76px; resize:vertical; }
 .employee-create-modal label.field > div:has(> .input) { display:flex; gap:8px; }
-.employee-create-modal .modal-foot { flex:0 0 auto; }
+.employee-create-modal .modal-foot { position:sticky; bottom:0; z-index:2; flex:0 0 auto; background:var(--surface); }
 .employee-create-modal .employee-form-tabs {
   display:flex;
   align-items:stretch;

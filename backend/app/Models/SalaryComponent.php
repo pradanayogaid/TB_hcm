@@ -12,7 +12,7 @@ class SalaryComponent extends Model
 
     protected function casts(): array
     {
-        return ['value' => 'decimal:2'];
+        return ['value' => 'decimal:2', 'daily_rates' => 'array'];
     }
 
     public function employees()

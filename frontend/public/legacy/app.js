@@ -478,6 +478,7 @@ const GROUPS = [
   ] },
   { id: 'payroll', label: 'PAYROLL MANAGEMENT', icon: 'wallet', items: [
     ['salary-components', 'Komponen Gaji', 'list'],
+    ['employee-salary-components', 'Gaji Karyawan', 'users'],
     ['salary-periods', 'Periode Penggajian', 'calendar'],
     ['salary-calc', 'Perhitungan Gaji', 'calculator'],
     ['salary-adjustments', 'Penyesuaian Gaji', 'sliders'],
@@ -535,7 +536,16 @@ addMenu('settings',['settings-payroll','Konfigurasi Payroll','calculator'],['set
 // Grup ini disembunyikan dari sidebar; Reports, Settings, dan Portal juga diblokir dari navigasi halaman.
 const HIDDEN_MENU_GROUPS = new Set(['organization', 'workforce', 'competency', 'reports', 'settings', 'portal']);
 const DISABLED_MENU_GROUPS = new Set(['reports', 'settings', 'portal']);
-const HIDDEN_MENU_ITEMS = new Set(['performance-analysis']);
+const HIDDEN_MENU_ITEMS = new Set([
+  'performance-analysis',
+  'salary-adjustments',
+  'salary-payments',
+  'salary-master',
+  'labor-allocation',
+  'salary-approval',
+  'payroll-batch',
+  'payroll-batch-approval'
+]);
 const meta = {};
 GROUPS.forEach(g => g.items.forEach(it => { meta[it[0]] = { title: it[1], group: g.label, icon: it[2], gid: g.id }; }));
 // Halaman detail karyawan: tanpa item menu sidebar, tapi go() tetap lolos guard meta.
@@ -2051,8 +2061,9 @@ function overtimeFormFields(prefill) {
   return `<div class="formgrid">
     ${employeeField}
     ${fld('Tanggal', txt('date', prefill.date || TODAY, 'date', 'required'))}
+    ${fld('Perusahaan Lembur', `<select class="select" name="company" required><option value="">Pilih perusahaan</option><option value="TB" ${prefill.company === 'TB' ? 'selected' : ''}>TB</option><option value="KKB" ${prefill.company === 'KKB' ? 'selected' : ''}>KKB</option></select>`)}
     ${fld('Proyek', `<select class="select" name="project" required><option value="">${projects.length ? 'Pilih proyek' : 'Tidak ada proyek aktif'}</option>${projectOptions}</select>`)}
-    <p class="muted full">Pengajuan lembur akan dikirim ke HRD untuk persetujuan. Jam lembur dihitung setelah absensi pulang tercatat.</p>
+    <p class="muted full">Pilih perusahaan yang menanggung lembur. Perusahaan lembur boleh berbeda dari perusahaan pada absensi reguler.</p>
     ${fld('Alasan / Pekerjaan', `<textarea class="textarea" name="reason" required>${esc(prefill.reason || '')}</textarea>`, true)}
   </div>`;
 }
@@ -2101,7 +2112,7 @@ function openForm(kind, prefill) {
       if (!overtime) return toast('Lembur hanya dihitung jika absen pulang tercatat antara 20.00 dan 24.00.');
       if (!state.projects.some(p => p.id === d.project && p.status === 'Aktif')) return toast('Proyek tidak aktif.');
       const no = nextId('OT-2026-', state.overtimes, 'no');
-      state.overtimes.unshift({ no, emp: d.emp, date: d.date, project: d.project, clock_out: overtime.clock_out, hours: overtime.hours, overtime_type: 'TB', reason: d.reason, status: manual ? 'Disetujui' : 'Menunggu' });
+      state.overtimes.unshift({ no, emp: d.emp, date: d.date, project: d.project, clock_out: overtime.clock_out, hours: overtime.hours, overtime_type: d.company, reason: d.reason, status: manual ? 'Disetujui' : 'Menunggu' });
       done(manual ? 'Data lembur ' + no + ' tersimpan.' : 'Pengajuan lembur ' + no + ' terkirim.');
     };
   } else if (kind === 'timesheet') {
@@ -2242,7 +2253,7 @@ function openDetail(type, id) {
   if (type === 'overtime') {
     const o = ot(id); if (!o) return toast('Pengajuan tidak ditemukan.');
     return modal('Lembur ' + esc(o.no),
-      `<div class="formgrid">${info('Karyawan', esc(emp(o.emp).name))}${info('Tanggal', fmtDate(o.date))}${info('Nama Proyek', esc(((state.overtimeProjects || []).find(p => p.id === o.project) || (state.projects.find(p => p.id === o.project) || {})).name || '—'))}${info('Kode Proyek', esc(o.project || '—'))}${info('Status', badge(o.status))}${info('Alasan', esc(o.reason))}</div>`,
+      `<div class="formgrid">${info('Karyawan', esc(emp(o.emp).name))}${info('Tanggal', fmtDate(o.date))}${info('Perusahaan Lembur', esc(o.overtime_type || '—'))}${info('Nama Proyek', esc(((state.overtimeProjects || []).find(p => p.id === o.project) || (state.projects.find(p => p.id === o.project) || {})).name || '—'))}${info('Kode Proyek', esc(o.project || '—'))}${info('Status', badge(o.status))}${info('Alasan', esc(o.reason))}</div>`,
       o.status === 'Menunggu' && (!window.__tsLive || o.can_decide === true || o.canDecide === true)
         ? `<button class="btn" data-action="reject:overtime:${o.no}">Tolak</button><button class="btn primary" data-action="approve:overtime:${o.no}">Setujui</button>`
         : '');
@@ -4100,7 +4111,7 @@ LIST_BUILDERS['attendance-recap'] = () => {
       who(s.a), s.days, s.ws, s.lk, s.lp, s.late, s.minutes, s.open,
       s.spr.toFixed(0)
     ]),
-    actions: attAdd('payroll-input', 'Input SPR') +
+    actions: attAdd('payroll-input', '+ Tunjangan') +
       ' ' + attBtn('month', 'Pilih Bulan', 'btn') +
       ' ' + attBtn('annual-report', 'Laporan Tahunan', 'btn primary')
   };
@@ -4293,6 +4304,15 @@ document.addEventListener('change', e => {
   }
 });
 
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-allowance]');
+  if (!button) return;
+  const tabs = button.closest('.attendance-recap-tabs');
+  tabs.querySelectorAll('[data-allowance]').forEach(item => item.classList.toggle('is-active', item === button));
+  const hidden = tabs.parentElement.querySelector('[name="allowance_type"]');
+  if (hidden) hidden.value = button.dataset.allowance;
+});
+
 function attForm(title, body, url, method, extra) {
   let saving = false;
   formModal(title, `<div class="formgrid">${body}</div>`, 'Simpan', async form => {
@@ -4462,7 +4482,7 @@ function attAct(kind, id) {
       const serlokOut = { intent: 'out' };
       formModal('Absen Pulang',
         '<p>Absen masuk tercatat pukul <b>' + esc(openAttendance.clock_in || '-') + '</b>.' + pulangInfo + '</p>' +
-        '<label>Lokasi Kerja<br>' + selectHtml('location_id', activeLocations) + '</label>' + serlokFields() +
+      '<label>Lokasi Kerja<br>' + selectHtml('location_id', activeLocations) + '</label>' + serlokFields() +
         '<p class="muted">Absen pulang hanya dapat dilakukan setelah jam pulang shift. Sebelum jam pulang, absen pulang akan ditolak.</p>',
         'Absen Pulang', async () => {
           try {
@@ -4495,6 +4515,7 @@ function attAct(kind, id) {
     const serlok = { intent: 'in' };
     attForm(
       'Absen Masuk — Serlok Lokasi',
+      '<label>Perusahaan<br>' + selectHtml('company', [['', 'Pilih perusahaan'], ['TB', 'TB'], ['KKB', 'KKB']], '', 'required') + '</label>' +
       '<label>Lokasi Kerja<br>' + selectHtml('location_id', activeLocations) + '</label>' +
       '<label>Shift Kerja<br>' + selectHtml('shift_id', availableShifts.map(s => [String(s.id), s.name + ' (' + String(s.start_time).slice(0, 5) + '-' + String(s.end_time).slice(0, 5) + ')']), defaultShift?.id) + '</label>' +
       serlokFields() +
@@ -4638,12 +4659,14 @@ function attAct(kind, id) {
     if (!employees.length) return toast('Data karyawan aktif belum tersedia.');
     const defaultDate = att.today || (att.month ? att.month + '-01' : new Date().toISOString().slice(0, 10));
     return attForm(
-      'Input SPR',
+      'Input Tunjangan',
       '<label>Karyawan<br>' + selectHtml('employee_id', employees) + '</label>' +
       input('Tanggal', 'date', 'date', defaultDate) +
       input('Tanggal akhir (opsional untuk rentang)', 'end_date', 'date', '', false) +
-      '<label>SPR per hari (angka bulat)<br><input class="input" name="spr" type="number" min="0" step="1" value="0" required></label>' +
-      '<p class="muted serlok-wrap">Kosongkan tanggal akhir untuk satu tanggal. Isi tanggal akhir untuk menerapkan nilai SPR ke setiap hari dalam rentang.</p>',
+      '<input type="hidden" name="allowance_type" value="supir">' +
+      '<div class="attendance-recap-tabs"><button type="button" class="is-active" data-allowance="supir">Supir</button><button type="button" data-allowance="makan">Makan</button><button type="button" data-allowance="telpon">Telpon</button></div>' +
+      '<label>Jumlah per hari<br><input class="input" name="allowance_qty" type="number" min="0" step="1" value="0" required></label>' +
+      '<p class="muted serlok-wrap">Kosongkan tanggal akhir untuk satu tanggal. Isi tanggal akhir untuk menerapkan nilai tunjangan ke setiap hari dalam rentang.</p>',
       '/api/attendance/payroll-inputs',
       'PUT',
       { lp: 0 }

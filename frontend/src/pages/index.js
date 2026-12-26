@@ -17,6 +17,7 @@ import EmployeeOffboarding from './EmployeeOffboarding.jsx';
 import { TimesheetDaily, OvertimeRequests } from './TimesheetPages.jsx';
 import { ProjectTimesheet, ProductionTimesheet } from './TimesheetRecaps.jsx';
 import SalaryComponents from './SalaryComponents.jsx';
+import EmployeeSalaryComponents from './EmployeeSalaryComponents.jsx';
 import SalaryPeriods from './SalaryPeriods.jsx';
 import SalaryCalc from './SalaryCalc.jsx';
 import SalaryAdjustments from './SalaryAdjustments.jsx';
@@ -46,6 +47,7 @@ export default {
   'timesheet-project': ProjectTimesheet,
   'timesheet-production': ProductionTimesheet,
   'salary-components': SalaryComponents,
+  'employee-salary-components': EmployeeSalaryComponents,
   'salary-periods': SalaryPeriods,
   'salary-calc': SalaryCalc,
   'salary-adjustments': SalaryAdjustments,

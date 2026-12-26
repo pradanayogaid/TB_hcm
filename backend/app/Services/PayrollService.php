@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Employee;
+use App\Models\PayrollItem;
 use App\Models\PayrollPeriod;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,31 @@ class PayrollService
         '21:30' => 3.0, '22:00' => 3.5, '22:30' => 4.0,
         '23:00' => 4.5, '23:30' => 5.0, '24:00' => 5.5,
     ];
+
+    public function preview(PayrollPeriod $period): array
+    {
+        try {
+            DB::transaction(function () use ($period) {
+                $this->calculate($period);
+
+                $items = PayrollItem::with([
+                    'employee:id,code,name,position_id',
+                    'employee.position:id,title',
+                    'lines',
+                ])
+                    ->where('payroll_period_id', $period->id)
+                    ->orderBy('employee_id')
+                    ->get()
+                    ->toArray();
+
+                throw new PayrollPreviewRollback($items);
+            });
+        } catch (PayrollPreviewRollback $preview) {
+            return $preview->items;
+        }
+
+        return [];
+    }
 
     public function calculate(PayrollPeriod $period): int
     {
@@ -72,11 +98,13 @@ class PayrollService
             // Tunjangan Leader: hanya jabatan yang diawali "Leader" (Wakil Leader tidak).
             $leaderAllowance = 350000;
 
-            // Periode workbook: tanggal 26 bulan sebelumnya s.d. tanggal 25.
-            $startDate = Carbon::create($p->year, $p->month, 1)
-                ->subMonth()
-                ->setDay(26);
-            $endDate = Carbon::create($p->year, $p->month, 25);
+            // Rentang absensi disimpan per periode agar cutoff payroll dapat dikonfigurasi.
+            $startDate = $p->attendance_start_date
+                ? Carbon::parse($p->attendance_start_date)
+                : Carbon::create($p->year, $p->month, 1)->subMonth()->setDay(26);
+            $endDate = $p->attendance_end_date
+                ? Carbon::parse($p->attendance_end_date)
+                : Carbon::create($p->year, $p->month, 25);
 
             $attendances = DB::table('attendances')
                 ->whereBetween('date', [
@@ -545,5 +573,13 @@ class PayrollService
         $bucket = sprintf('%02d:%02d', intdiv($bucketMinutes, 60), $bucketMinutes % 60);
 
         return self::TB_OVERTIME_HOURS[$bucket] ?? 0.0;
+    }
+}
+
+final class PayrollPreviewRollback extends \RuntimeException
+{
+    public function __construct(public readonly array $items)
+    {
+        parent::__construct('Preview payroll; transaksi di-rollback.');
     }
 }

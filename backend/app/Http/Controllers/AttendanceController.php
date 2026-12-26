@@ -54,8 +54,8 @@ class AttendanceController extends Controller
                 ->orderByDesc('date')->get(),
             'daily_payroll_inputs' => AttendancePayrollInput::with('employee:id,code,name,manager_id')
                 ->whereBetween('date', [
-                    $start->copy()->subMonth()->day(26)->toDateString(),
-                    $start->copy()->addDays(24)->toDateString(),
+                    $start->toDateString(),
+                    $start->copy()->endOfMonth()->toDateString(),
                 ])
                 ->when(! $all, fn ($q) => $q->whereIn('employee_id', $ids))
                 ->orderBy('date')->get(),
@@ -75,7 +75,9 @@ class AttendanceController extends Controller
             'employee_id' => ['required', 'integer', 'exists:employees,id'],
             'date' => ['required', 'date', 'before_or_equal:today'],
             'end_date' => ['nullable', 'date', 'after_or_equal:date', 'before_or_equal:today'],
-            'spr' => ['required', 'integer', 'min:0'],
+            'spr' => ['sometimes', 'integer', 'min:0'],
+            'allowance_type' => ['required', 'in:supir,makan,telpon'],
+            'allowance_qty' => ['required', 'integer', 'min:0'],
             'lp' => ['required', 'integer', 'min:0'],
         ]);
 
@@ -92,17 +94,18 @@ class AttendanceController extends Controller
                     'employee_id' => $data['employee_id'],
                     'date' => $date->toDateString(),
                 ],
-                [
-                    'spr' => (int) $data['spr'],
-                    'lp' => (int) $data['lp'],
-                ]
+                match ($data['allowance_type']) {
+                    'supir' => ['spr' => (int) $data['allowance_qty']],
+                    'makan' => ['meal_allowance' => (int) $data['allowance_qty']],
+                    'telpon' => ['telephone_allowance' => (int) $data['allowance_qty']],
+                }
             );
             $count++;
             $date->addDay();
         }
 
         return [
-            'message' => "Input SPR dan LP berhasil disimpan untuk {$count} hari.",
+            'message' => "Input tunjangan berhasil disimpan untuk {$count} hari.",
             'input' => $input->load('employee:id,code,name'),
         ];
     }
@@ -310,6 +313,10 @@ class AttendanceController extends Controller
 
         abort_if($intent === 'out', 422, 'Absen masuk belum terisi. Absen pulang tidak dapat dilakukan.');
 
+        $company = $request->validate([
+            'company' => ['required', Rule::in(['TB', 'KKB'])],
+        ])['company'];
+
         $shift = ! empty($clockInput['shift_id'])
             ? Shift::where('status', 'Aktif')->find($clockInput['shift_id'])
             : $this->shiftForTime($employee, $now->format('H:i'));
@@ -323,7 +330,7 @@ class AttendanceController extends Controller
 
         $lateMinutes = $this->late($shift, $now->format('H:i'));
         Attendance::create([
-            'employee_id' => $employee->id, 'shift_id' => $shift?->id, 'date' => $now->toDateString(), 'clock_in' => $now->format('H:i'),
+            'employee_id' => $employee->id, 'company' => $company, 'shift_id' => $shift?->id, 'date' => $now->toDateString(), 'clock_in' => $now->format('H:i'),
             'late_minutes' => $lateMinutes, 'location_name' => $locationName,
             'payroll_location' => $chosen->payroll_location ?? 'WS',
             'clock_in_location_id' => $chosen->id,

@@ -13,6 +13,7 @@ use App\Services\ActiveProjectService;
 use App\Services\ApprovalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class OvertimeController extends Controller
 {
@@ -82,6 +83,7 @@ class OvertimeController extends Controller
             'work_date' => ['required', 'date_format:Y-m-d'],
             'project' => ['required', 'string', 'max:100'],
             'clock_out' => ['nullable', 'date_format:H:i'],
+            'company' => ['required', Rule::in(['TB', 'KKB'])],
             'reason' => ['required', 'string', 'max:500'],
         ]);
         $availableProjects = $activeProjects->active();
@@ -100,7 +102,6 @@ class OvertimeController extends Controller
         abort_if($this->periodLocked($data['work_date']), 422, 'Periode payroll terkunci.');
         $attendance = Attendance::where('employee_id', $employee->id)
             ->whereDate('date', $data['work_date'])
-            ->whereNotNull('clock_out')
             ->first();
         if ($project && $project->kind !== 'Internal') {
             $assigned = Assignment::where('employee_id', $employee->id)
@@ -149,7 +150,7 @@ class OvertimeController extends Controller
                 'project' => $projectCode,
                 'clock_out' => $clockOut,
                 'hours' => $hours,
-                'overtime_type' => 'TB',
+                'overtime_type' => $data['company'],
                 'reason' => $data['reason'],
                 'status' => $status,
                 'current_level' => $status === 'Menunggu' ? 1 : 0,
