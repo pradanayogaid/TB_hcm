@@ -39,8 +39,24 @@ export default defineConfig(({ mode }) => {
     },
   };
 
+  const karirRemovedPlugin = {
+    name: 'karir-removed',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = req.url || '';
+        if (url === '/karir' || url === '/karir/' || url.startsWith('/karir/')) {
+          res.statusCode = 404;
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end('404 Not Found: halaman karir telah dipindah ke domain terpisah.');
+          return;
+        }
+        next();
+      });
+    },
+  };
+
   return {
-    plugins: [react(), tailwindcss(), excludePublicBackupsPlugin],
+    plugins: [karirRemovedPlugin, react(), tailwindcss(), excludePublicBackupsPlugin],
     server: {
       host: '0.0.0.0',
       port: 3002,
