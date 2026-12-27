@@ -91,12 +91,7 @@ npm run dev        # http://localhost:3002, proxy /api dan /sanctum ke port 8000
 npm run build      # hasil build ada di frontend/dist
 ```
 
-Setelah `npm run build`, salin hasilnya ke backend supaya disajikan oleh `php artisan serve`:
-
-```bash
-cp -r dist/* ../backend/public/
-cp dist/index.html ../backend/public/app.html
-```
+Untuk lokal, `vite.config.js` mem-proxy `/api` dan `/sanctum` ke backend. Untuk produksi, salin `frontend/.env.production.example` menjadi `.env.production`, set `VITE_API_BASE_URL` ke host API, lalu hasil build disajikan sebagai site frontend terpisah. Panduan deployment ada di `backend/deploy/DEPLOYMENT.md`.
 
 ## Catatan
 
@@ -113,10 +108,10 @@ Sebagian halaman frontend masih memakai data dummy sampai data server dimuat.
 
 ## CloudPanel staging
 
-- Gunakan branch `hcm-vps` dan set document root ke `backend/public`.
+- Gunakan branch `hcm-vps`. Untuk production, frontend dan API memiliki virtual host serta document root terpisah; lihat panduan `backend/deploy/DEPLOYMENT.md`.
 - Simpan `.env`, `vendor`, `storage`, dan database di VPS; jangan commit token integrasi.
 - Pastikan `.env` berisi `ACTIVE_PROJECTS_API_TOKEN`. URL bawaan sudah mengarah ke `http://192.168.1.2:8000/api/v1/integration/active-projects`.
-- Setelah pull branch, jalankan `composer install --no-dev --optimize-autoloader` dan `php artisan optimize:clear` dari direktori `backend`.
+- Setelah pull branch, konfigurasi `FRONTEND_URL`, domain cookie Sanctum, dan `VITE_API_BASE_URL` sesuai subdomain.
 
 ## Production deployment
 

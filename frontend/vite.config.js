@@ -1,14 +1,13 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { readdir, rm } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
 
 export default defineConfig(({ mode }) => {
-  // Lokal (dev): pakai backend 127.0.0.1:8000. Production build: dipertahankan
-  // https://api.tekber.co.id agar tidak berubah saat di-push ke GitHub.
-  // Override dengan env VITE_API_BASE jika diperlukan.
-  const backend = process.env.VITE_API_BASE || (mode === 'production' ? 'https://api.tekber.co.id' : 'http://192.168.1.2:8002');
+  const env = loadEnv(mode, process.cwd(), '');
+  // VITE_API_BASE_URL juga dibaca saat runtime oleh client API.
+  const backend = env.VITE_API_BASE_URL || env.VITE_API_BASE || (mode === 'production' ? 'https://apihcm.tekber.co.id' : 'http://192.168.1.2:8002');
 
   // Arsip backup tetap berada di public sebagai sumber,
   // tetapi tidak disertakan dalam hasil build production.

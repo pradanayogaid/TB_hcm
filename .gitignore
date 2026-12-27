@@ -2,6 +2,7 @@ node_modules/
 dist/
 vendor/
 .env
+frontend/.env.production
 point.md
 
 frontend/backup_pre_*/

@@ -2469,7 +2469,7 @@ async function shareDocument(id) {
   const d = (records.documents || []).find(x => String(x.id) === String(id));
   sharingDoc = true;
   try {
-    const res = await fetch('/api/documents/' + id + '/download', { credentials: 'include' });
+    const res = await fetch(window.apiUrl('/api/documents/' + id + '/download'), { credentials: 'include' });
     if (!res.ok) throw new Error('Gagal mengambil dokumen.');
     const blob = await res.blob();
     const cd = res.headers.get('Content-Disposition') || '';
@@ -3750,8 +3750,8 @@ LIST_BUILDERS['employee-documents'] = () => ({
   cols: ['Karyawan', 'Dokumen', 'Nomor', 'Diunggah', 'Aksi'],
   rows: records.documents.map(d => [who(d), esc(d.type), esc(d.number || 'â€”'), day(d.created_at),
     `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-      <a class="btn small" href="/api/documents/${d.id}/view" target="_blank" rel="noopener" title="Lihat dokumen">${icon('eye')}Lihat</a>
-      <a class="btn small" href="/api/documents/${d.id}/download" title="Unduh dokumen">${icon('download')}Unduh</a>
+      <a class="btn small" href="${window.apiUrl('/api/documents/' + d.id + '/view')}" target="_blank" rel="noopener" title="Lihat dokumen">${icon('eye')}Lihat</a>
+      <a class="btn small" href="${window.apiUrl('/api/documents/' + d.id + '/download')}" title="Unduh dokumen">${icon('download')}Unduh</a>
       <button class="btn small" data-action="share-doc:${d.id}" title="Kirim dokumen lewat WhatsApp">${icon('phone')}Bagikan WA</button>
       <button class="btn small" data-action="rec-delete:${d.id}" title="Hapus dokumen">Hapus</button>
     </div>`]),
@@ -3800,7 +3800,7 @@ LIST_BUILDERS['employee-history'] = () => ({
           esc(d.number || 'â€”'),
           day(d.created_at),
           badge(d.status),
-          `<a class="link" href="/api/documents/${d.id}/download">Unduh</a> ${recBtn('status:' + d.id, 'Status')} ${recBtn('delete:' + d.id, 'Hapus')}`
+          `<a class="link" href="${window.apiUrl('/api/documents/' + d.id + '/download')}">Unduh</a> ${recBtn('status:' + d.id, 'Status')} ${recBtn('delete:' + d.id, 'Hapus')}`
         ]);
         return panel(
           docType,

@@ -12,5 +12,6 @@ declare global {
   interface Window {
     hcmCan?: (permission: string) => boolean;
     userPermissions?: string[];
+    apiUrl?: (path: string) => string;
   }
 }

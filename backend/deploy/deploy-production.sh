@@ -21,12 +21,10 @@ php artisan migrate --force
 if [ ! -e "$BACKEND_DIR/public/storage" ] && [ ! -L "$BACKEND_DIR/public/storage" ]; then
   php artisan storage:link
 fi
-cp -a "$FRONTEND_DIR/dist/." "$BACKEND_DIR/public/"
-cp "$FRONTEND_DIR/dist/index.html" "$BACKEND_DIR/public/app.html"
 php artisan optimize:clear
 php artisan optimize
 php artisan queue:restart
 php artisan up
 trap - EXIT
 
-echo "TekBer HCM deployed. Check /up and systemd queue worker status."
+echo "TekBer HCM backend deployed and frontend built at $FRONTEND_DIR/dist. Check both virtual hosts and the queue worker."

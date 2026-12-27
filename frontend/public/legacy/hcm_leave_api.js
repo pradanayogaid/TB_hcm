@@ -25,7 +25,7 @@
   }
   window.hcmReloadLeave = async function () { await loadLeave(); render(); };
   window.hcmLeaveDocumentLink = leave => leave.documentName && leave.pk
-    ? `<a class="link" href="/api/leaves/${encodeURIComponent(leave.pk)}/document" target="_blank" rel="noopener">${esc(leave.documentName)}</a>`
+    ? `<a class="link" href="${window.apiUrl('/api/leaves/' + encodeURIComponent(leave.pk) + '/document')}" target="_blank" rel="noopener">${esc(leave.documentName)}</a>`
     : '—';
 
   // --- muat data setelah init HCM ---

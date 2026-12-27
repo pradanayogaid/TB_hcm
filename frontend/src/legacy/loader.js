@@ -1,4 +1,4 @@
-import { api } from '../api';
+import { api, apiUrl } from '../api';
 import { installReactPages } from './seam.jsx';
 import pages from '../pages';
 
@@ -27,6 +27,11 @@ export async function bootLegacy(user) {
   }
   window.__hcmBoot = true;
   window.api = api;
+  window.apiUrl = apiUrl;
+  document.addEventListener('click', event => {
+    const anchor = event.target instanceof Element ? event.target.closest('a[href^="/api/"]') : null;
+    if (anchor) anchor.href = apiUrl(anchor.getAttribute('href'));
+  }, true);
   window.userRole = user.role;
   window.userPermissions = user.permissions || [];
   window.hcmCan = permission => user.role === 'admin' || window.userPermissions.includes(permission);

@@ -1,6 +1,7 @@
 import './employee-directory.css';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { apiUrl } from '../api';
 
 const fields = {
   'Identitas': {name:'Nama',email:'Email',phone:'Telepon',gender:'Jenis kelamin',nik:'NIK',birth_place:'Tempat lahir',birth_date:'Tanggal lahir',blood_type:'Golongan darah',address:'Alamat',education:'Pendidikan',major:'Jurusan',disc_character:'DISC',note:'Keterangan'},
@@ -242,7 +243,7 @@ export default function Employees({ detail = false }) {
           </label>)}</div>
         </div>}
       </div></fieldset>)}
-      {mode==='excel' && <div className="formgrid"><a href="/api/employees/import-template">Unduh template impor</a><label>File Excel atau CSV<input type="file" required accept=".xlsx,.xls,.csv" onChange={event=>setFile(event.target.files?.[0])}/></label></div>}
+      {mode==='excel' && <div className="formgrid"><a href={apiUrl('/api/employees/import-template')}>Unduh template impor</a><label>File Excel atau CSV<input type="file" required accept=".xlsx,.xls,.csv" onChange={event=>setFile(event.target.files?.[0])}/></label></div>}
       </div>
       <div className="modal-foot">{!form.id && mode==='manual' && <button type="button" className="btn" disabled={busy} onClick={()=>void run(async()=>{await api('/api/employees/draft',{method:'PUT',body:{payload:payload()}});setNotice('Draft tersimpan.');})}>Simpan Draft</button>}<button className="btn primary" disabled={busy}>{busy?'Memproses…':mode==='excel'?'Impor':'Simpan'}</button></div>
     </form></div>}

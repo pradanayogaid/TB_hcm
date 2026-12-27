@@ -1,52 +1,88 @@
-# Production deployment
+# Deploy HCM pada dua subdomain
 
-This project is prepared for a single-origin Laravel + React deployment. Configure the web server document root to `backend/public`; Laravel serves the SPA shell from `backend/public/app.html` and handles `/api`, `/sanctum`, and SPA routes.
+Target produksi:
 
-## Before the first deployment
+- Frontend React statis: `https://hcm.tekber.co.id`
+- Backend Laravel API: `https://apihcm.tekber.co.id`
 
-1. Create the production PostgreSQL database and a least-privilege database account.
-2. Copy `.env.production.example` to `.env` on the server. Set the real HTTPS domain, database credentials, and a reachable `ACTIVE_PROJECTS_API_URL` and token. Never copy the local `.env` to production.
-3. Generate `APP_KEY` once with `php artisan key:generate`. Keep it secret and persistent; it also decrypts encrypted email settings.
-4. Ensure PHP 8.3+ and the extensions in `backend/README.md`, Node 20.19+ or 22.12+, Composer 2, and PostgreSQL are installed.
-5. Back up the database before the first schema change or every later migration.
+Keduanya harus memakai HTTPS. Frontend dan API berbagi cookie Sanctum pada domain induk `.tekber.co.id`.
 
-## Deploy
+## 1. Buat dua site di CloudPanel
 
-Run `bash backend/deploy/deploy-production.sh` from the repository checkout. It installs production Composer dependencies, builds the React frontend, runs incremental migrations, publishes the frontend shell/assets, and warms Laravel caches. It does not reset or seed the database.
+Buat site PHP untuk `apihcm.tekber.co.id` dengan document root ke folder `backend/public` di checkout repo. Buat site static/Reverse Proxy yang menyajikan `frontend/dist` untuk `hcm.tekber.co.id`. Aktifkan SSL untuk keduanya.
 
-After the first migration, create the first administrator through a hidden password prompt:
+Untuk site frontend, arahkan semua path aplikasi React ke `index.html` (Nginx `try_files $uri $uri/ /index.html;`) agar refresh pada route seperti `/direktori-karyawan` tetap membuka SPA. Jangan arahkan document root frontend ke `backend/public`.
+
+## 2. Konfigurasi backend
+
+Di folder `backend`, salin `.env.production.example` menjadi `.env`, lalu isi database PostgreSQL, token integrasi project aktif, `APP_KEY`, dan pengaturan lain. Pastikan bagian domainnya seperti berikut:
+
+```dotenv
+APP_URL=https://apihcm.tekber.co.id
+FRONTEND_URL=https://hcm.tekber.co.id
+SANCTUM_STATEFUL_DOMAINS=hcm.tekber.co.id,apihcm.tekber.co.id
+SESSION_DOMAIN=.tekber.co.id
+SESSION_SECURE_COOKIE=true
+SESSION_SAME_SITE=lax
+```
+
+Pertahankan satu `APP_KEY` setelah dibuat. Credential Gmail broadcast dimasukkan lewat menu Pengaturan System setelah admin pertama dibuat.
+
+## 3. Build frontend
+
+Di folder `frontend`, salin `.env.production.example` menjadi `.env.production`. Isinya:
+
+```dotenv
+VITE_API_BASE_URL=https://apihcm.tekber.co.id
+```
+
+Build aset statis:
+
+```bash
+npm ci
+npm run build
+```
+
+Deploy isi `frontend/dist` ke document root site `hcm.tekber.co.id`. Jika checkout repo berada pada server yang sama dan CloudPanel mengizinkan document root ke folder tersebut, folder build bisa langsung disajikan dari sana.
+
+## 4. Pasang backend
+
+Jalankan dari root checkout repo:
+
+```bash
+composer install --working-dir=backend --no-dev --prefer-dist --no-interaction --optimize-autoloader
+cd backend
+php artisan key:generate # hanya jika APP_KEY belum pernah dibuat
+php artisan migrate --force
+php artisan storage:link
+php artisan optimize:clear
+php artisan optimize
+```
+
+Script `bash backend/deploy/deploy-production.sh` juga membangun frontend ke `frontend/dist`, menjalankan migrasi, dan mengoptimasi Laravel. Script tidak lagi menyalin frontend ke backend. Site frontend tetap perlu menyajikan hasil build tersebut.
+
+Buat admin pertama dengan prompt password tersembunyi:
 
 ```bash
 cd backend
 php artisan hcm:create-admin
 ```
 
-Then log in, open **Pengaturan System → Email Broadcast**, and save/test the production Gmail sender. The App Password is encrypted in the production database. Local encrypted settings do not transfer between environments unless the same `APP_KEY` is used; enter the sender through the admin page on production.
+## 5. Worker dan scheduler
 
-## Keep background work running
-
-Copy `tekber-hcm-queue.service.example` to `/etc/systemd/system/tekber-hcm-queue.service`, then replace `www-data` and `/var/www/tekber-hcm/backend` with the CloudPanel site user and absolute checkout path. Reload systemd and start the service:
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now tekber-hcm-queue
-sudo systemctl status tekber-hcm-queue
-```
-
-The service restarts workers automatically; Laravel jobs retry three times and failed jobs remain available for review.
-
-Run Laravel's scheduler once per minute using the server's cron:
+Pasang `backend/deploy/tekber-hcm-queue.service.example` sebagai systemd service dan ganti user serta path checkout. Aktifkan service. Tambahkan cron Laravel scheduler tiap menit:
 
 ```cron
-* * * * * cd /var/www/tekber-hcm/backend && /usr/bin/php artisan schedule:run >> /var/log/tekber-hcm-scheduler.log 2>&1
+* * * * * cd /path/checkout/backend && /usr/bin/php artisan schedule:run >> /var/log/tekber-hcm-scheduler.log 2>&1
 ```
 
-## Verify after deployment
+## 6. Verifikasi
 
-- `https://hcm.example.com/up` returns HTTP 200.
-- `php artisan migrate:status` shows all migrations as ran.
-- `systemctl status tekber-hcm-queue` shows the queue worker active.
-- Log in with the bootstrapped admin and check employee directory, roles, and email broadcast settings.
-- Publish a controlled announcement to a test recipient and confirm both the queue result and mailbox placement.
+- `https://apihcm.tekber.co.id/up` mengembalikan HTTP 200.
+- `https://apihcm.tekber.co.id/` mengembalikan penanda service API.
+- Login di `https://hcm.tekber.co.id` berhasil; request `/api/me` membawa session cookie.
+- DevTools tidak menunjukkan error CORS. Response API mengizinkan origin `https://hcm.tekber.co.id` dan credentials.
+- Refresh route frontend, buka/unduh dokumen, dan uji broadcast ke penerima kontrol.
+- `php artisan migrate:status` semua migrasi berstatus ran, dan worker queue aktif.
 
-Keep `APP_DEBUG=false`, use HTTPS, restrict database access to the application host, and ensure the web process can write to `storage` and `bootstrap/cache`. Laravel's deployment optimization commands are included in the deploy script.
+Jangan commit `.env`, database credential, Gmail App Password, atau token API ke repo. Pertahankan `APP_DEBUG=false` dan batasi akses database ke host aplikasi.
