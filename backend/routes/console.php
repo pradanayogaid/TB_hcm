@@ -49,14 +49,18 @@ Artisan::command('hcm:create-admin', function () {
         return self::FAILURE;
     }
 
-    if (User::where('email', $email)->exists()) {
-        $this->error('Email tersebut sudah digunakan akun lain.');
-        return self::FAILURE;
-    }
+    $admin = User::firstOrNew(['email' => $email]);
+    $wasExisting = $admin->exists;
+    $admin->forceFill([
+        'name' => $name,
+        'email' => $email,
+        'password' => $password,
+        'role' => 'admin',
+        'is_active' => true,
+    ])->save();
 
-    $admin = User::create(['name' => $name, 'email' => $email, 'password' => $password]);
-    $admin->forceFill(['role' => 'admin', 'is_active' => true])->save();
-
-    $this->info('Akun admin pertama berhasil dibuat.');
+    $this->info($wasExisting
+        ? 'Akun yang sudah ada berhasil diperbarui menjadi admin.'
+        : 'Akun admin pertama berhasil dibuat.');
     return self::SUCCESS;
-})->purpose('Buat akun admin pertama melalui prompt aman tanpa password dalam command line.');
+})->purpose('Buat akun admin pertama atau ubah akun yang sudah ada menjadi admin melalui prompt aman.');
