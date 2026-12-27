@@ -96,7 +96,7 @@ Untuk lokal, `vite.config.js` mem-proxy `/api` dan `/sanctum` ke backend. Untuk 
 ## Catatan
 
 - Jangan commit `.env`.
-- Integrasi proyek aktif HCM memakai `http://192.168.1.2:8000/api/v1/integration/active-projects`; isi `ACTIVE_PROJECTS_API_TOKEN` pada `.env` server. Token tidak disimpan di repo.
+- Integrasi proyek aktif HCM memakai `https://api.tekber.co.id/api/v1/integration/active-projects`; isi `ACTIVE_PROJECTS_API_TOKEN` pada `.env` server. Token tidak disimpan di repo.
 - Setelah ada data, jangan ganti `APP_KEY`: kolom terenkripsi tidak bisa dibaca lagi.
 - Data contoh hanya di-seed saat `APP_ENV=local`.
 - Untuk mengulang database dari awal: `php artisan migrate:fresh` lalu `php artisan db:seed --class=HrisDemoSeeder`.
@@ -110,7 +110,7 @@ Sebagian halaman frontend masih memakai data dummy sampai data server dimuat.
 
 - Gunakan branch `hcm-vps`. Untuk production, frontend dan API memiliki virtual host serta document root terpisah; lihat panduan `backend/deploy/DEPLOYMENT.md`.
 - Simpan `.env`, `vendor`, `storage`, dan database di VPS; jangan commit token integrasi.
-- Pastikan `.env` berisi `ACTIVE_PROJECTS_API_TOKEN`. URL bawaan sudah mengarah ke `http://192.168.1.2:8000/api/v1/integration/active-projects`.
+- Pastikan `.env` berisi `ACTIVE_PROJECTS_API_TOKEN`. URL bawaan sudah mengarah ke `https://api.tekber.co.id/api/v1/integration/active-projects`.
 - Setelah pull branch, konfigurasi `FRONTEND_URL`, domain cookie Sanctum, dan `VITE_API_BASE_URL` sesuai subdomain.
 
 ## Production deployment
