@@ -26,7 +26,7 @@ class LeaveController extends Controller
         $year = (int) ($request->validate(['year' => ['nullable', 'integer', 'between:2020,2100']])['year'] ?? now(self::TZ)->year);
         $user = $request->user();
         $me = Employee::where('user_id', $user->id)->first();
-        $all = in_array($user->role, ['admin', 'hrd', 'manajemen'], true);
+        $all = $user->hasHcmPermission('leave-recap');
         // karyawan hanya melihat diri sendiri dan bawahan langsung
         $ids = $all ? null : Employee::where('id', $me?->id)->orWhere('manager_id', $me?->id ?? 0)->pluck('id');
 
@@ -85,7 +85,7 @@ class LeaveController extends Controller
         $year = (int) now(self::TZ)->year;
         $user = $request->user();
         $me = Employee::where('user_id', $user->id)->first();
-        $all = in_array($user->role, ['admin', 'hrd', 'manajemen'], true);
+        $all = $user->hasHcmPermission('leave-recap');
         $ids = $all ? null : Employee::where('id', $me?->id)->orWhere('manager_id', $me?->id ?? 0)->pluck('id');
 
         $leaves = LeaveRequest::with('employee:id,code,name,manager_id', 'type:id,name', 'steps')
@@ -171,7 +171,7 @@ class LeaveController extends Controller
         }
 
         $user = $request->user();
-        $canRequestForOthers = $user->role === 'hrd';
+        $canRequestForOthers = $user->hasHcmPermission('leave-types');
         $me = Employee::where('user_id', $user->id)->first();
         if (! empty($data['employee_id']) && (int) $data['employee_id'] !== $me?->id) {
             abort_unless($canRequestForOthers, 403, 'Hanya HRD yang bisa mengajukan untuk karyawan lain.');
@@ -258,7 +258,7 @@ class LeaveController extends Controller
     {
         $user = $request->user();
         $employeeId = Employee::where('user_id', $user->id)->value('id');
-        $canViewAll = in_array($user->role, ['admin', 'hrd', 'manajemen'], true);
+        $canViewAll = $user->hasHcmPermission('leave-recap');
         $canViewOwnOrDirectReport = $employeeId !== null && (
             (int) $leave->employee_id === (int) $employeeId
             || Employee::whereKey($leave->employee_id)->where('manager_id', $employeeId)->exists()
@@ -312,7 +312,7 @@ class LeaveController extends Controller
     {
         $user = $request->user();
         $meId = Employee::where('user_id', $user->id)->value('id');
-        abort_unless(in_array($user->role, ['admin', 'hrd'], true) || $leave->employee_id === $meId, 403, 'Bukan pengajuan Anda.');
+        abort_unless($user->hasHcmPermission('leave-types') || $leave->employee_id === $meId, 403, 'Bukan pengajuan Anda.');
         abort_if($leave->status !== 'Menunggu', 422, 'Hanya pengajuan yang menunggu yang bisa dibatalkan.');
         $leave->update(['status' => 'Dibatalkan']);
         $leave->steps()->where('status', 'Menunggu')->update(['status' => 'Dibatalkan']);

@@ -34,6 +34,8 @@ class AuthController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'role' => $user->role,
+            'role_name' => $user->roleDefinition?->name ?? ($user->role === 'admin' ? 'Admin' : null),
+            'permissions' => $user->roleDefinition?->permissions ?? [],
             'is_active' => (bool) $user->is_active,
             'account_created_at' => $user->created_at?->toDateString(),
             'employee' => Employee::query()

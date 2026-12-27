@@ -17,7 +17,7 @@ export default function SalaryApproval() {
   const total = pending.reduce((sum, row) => sum + Number(row.amount || 0), 0);
   const increases = pending.filter(row => Number(row.amount) > 0).length;
   const deductions = pending.filter(row => Number(row.amount) < 0).length;
-  const canDecideLocally = !window.__payrollLive && ['admin', 'hrd', 'finance'].includes(window.userRole);
+  const canDecideLocally = !window.__payrollLive && window.hcmCan?.('salary-calc') === true;
 
   return <main className="attendance-today-page">
     <header className="attendance-today-heading">

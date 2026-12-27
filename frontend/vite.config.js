@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
   // Lokal (dev): pakai backend 127.0.0.1:8000. Production build: dipertahankan
   // https://api.tekber.co.id agar tidak berubah saat di-push ke GitHub.
   // Override dengan env VITE_API_BASE jika diperlukan.
-  const backend = process.env.VITE_API_BASE || (mode === 'production' ? 'https://api.tekber.co.id' : 'http://127.0.0.1:8000');
+  const backend = process.env.VITE_API_BASE || (mode === 'production' ? 'https://api.tekber.co.id' : 'http://192.168.1.2:8002');
 
   // Arsip backup tetap berada di public sebagai sumber,
   // tetapi tidak disertakan dalam hasil build production.

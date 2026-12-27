@@ -8,7 +8,8 @@
   if (window.__hcmTsApi) return;
   window.__hcmTsApi = true;
   window.__tsLive = false;
-  window.hcmTimesheetSnapshot = () => ({ timesheets: state.timesheets || [], overtimes: state.overtimes || [], employees: state.employees || [], projects: state.projects || [] });
+  window.__tsLoaded = false;
+  window.hcmTimesheetSnapshot = () => ({ timesheets: state.timesheets || [], overtimes: state.overtimes || [], employees: state.employees || [], projects: state.projects || [], me: window.__leaveMeCode || null, loaded: window.__tsLoaded === true, live: window.__tsLive === true });
   let busy = false;
   let activeProjectLoadError = null;
 
@@ -99,6 +100,7 @@
     state.overtimes = d.overtimes;
     window.__leaveMeCode = d.me || window.__leaveMeCode || null;
     window.__tsLive = true;
+    window.__tsLoaded = true;
     return d;
   }
   window.hcmReloadTs = async function () { await loadTs(); render(); };
@@ -127,6 +129,7 @@
       if (d.legacySkipped) console.warn('[hcm_ts_api] ' + d.legacySkipped + ' timesheet lama (proyek teks bebas) tidak ditampilkan');
     } catch (e) {
       window.__tsLive = false;
+      window.__tsLoaded = true;
       // Never leave shared demo overtime rows visible when the authenticated API fails.
       state.timesheets = [];
       state.overtimes = [];

@@ -7,17 +7,20 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AccountController extends Controller
 {
-    private const ROLES = ['admin', 'hrd', 'finance', 'manajemen', 'karyawan'];
+    private const SUPER_ADMIN_EMAIL = 'super@tekber.co.id';
 
     public function index()
     {
         return [
-            'users' => User::orderBy('name')->get(['id', 'name', 'email', 'role', 'is_active']),
+            'users' => User::with('roleDefinition:id,key,name')->whereRaw('lower(email) <> ?', [self::SUPER_ADMIN_EMAIL])
+                ->orderBy('name')->get(['id', 'name', 'email', 'role', 'is_active'])
+                ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email,
+                    'role' => $user->role, 'role_name' => $user->roleDefinition?->name ?? ($user->role === 'admin' ? 'Admin' : 'Role belum tersedia'), 'is_active' => $user->is_active]),
+            'roles' => \App\Models\AccessRole::orderBy('name')->get(['key', 'name']),
             // karyawan aktif yang belum punya akun
             'unlinked' => Employee::whereNull('user_id')->where('status', '!=', 'Nonaktif')
                 ->orderBy('name')->get(['id', 'name', 'email']),
@@ -30,7 +33,7 @@ class AccountController extends Controller
             'employee_id' => ['nullable', 'integer', 'exists:employees,id', 'required_without:name'],
             'name' => ['nullable', 'string', 'max:255', 'required_without:employee_id'],
             'email' => ['nullable', 'email', 'max:255', 'unique:users,email', 'required_without:employee_id'],
-            'role' => ['required', Rule::in(self::ROLES)],
+            'role' => ['required', 'exists:access_roles,key'],
             'password' => ['required', 'string', 'min:8'],
         ], [
             'password.min' => 'Password minimal 8 karakter.',
@@ -63,7 +66,7 @@ class AccountController extends Controller
     public function update(Request $request, User $user)
     {
         $data = $request->validate([
-            'role' => ['required', Rule::in(self::ROLES)],
+            'role' => ['required', 'exists:access_roles,key'],
             'password' => ['nullable', 'string', 'min:8'],
         ], ['password.min' => 'Password minimal 8 karakter.']);
 

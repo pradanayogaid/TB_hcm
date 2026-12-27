@@ -97,3 +97,16 @@ php artisan test
 ```
 
 Jangan menganggap keberhasilan test bawaan sebagai pengganti pengujian integrasi aplikasi.
+# Broadcast Pengumuman melalui Gmail
+
+Admin mengatur akun pengirim dari menu profil → **Email Broadcast** (`/settings-email`). App Password disimpan terenkripsi di database menggunakan `APP_KEY`; API tidak pernah mengembalikan nilainya. Tombol **Uji koneksi** hanya memeriksa autentikasi SMTP dan tidak mengirim email. Jangan mengganti `APP_KEY` setelah kredensial tersimpan kecuali App Password dimasukkan ulang.
+
+Pengumuman berstatus **Publikasi** dimasukkan ke antrean email satu pesan per karyawan yang dipilih. Jalankan worker agar antrean diproses:
+
+```bash
+php artisan queue:work --queue=default
+```
+
+Untuk membuat App Password, akun Gmail harus mengaktifkan Verifikasi 2 Langkah. Masukkan App Password, bukan password login Gmail. Pengaturan yang sudah disimpan melalui halaman admin tidak memerlukan perubahan `.env`.
+
+Pastikan `QUEUE_CONNECTION=database` dan migrasi tabel antrean sudah berjalan. Pantau kegagalan dengan `php artisan queue:failed`; pekerjaan gagal dapat dicoba ulang dengan `php artisan queue:retry all`.

@@ -87,6 +87,7 @@
 .salary-recap-row.is-subtotal strong{color:#17263b}
 .salary-recap-row.is-deduction{border-bottom:1px solid #e1e8f1;color:#53647b}
 .salary-recap-row.is-deduction strong{color:#b42318}
+.salary-recap-row.is-deduction .salary-recap-manual,.salary-recap-row.is-deduction .salary-recap-manual>input{color:#b42318}
 .salary-recap-row.is-grand-total{margin-top:0;border-top:1px solid #e1e8f1;border-bottom:0;background:#f8faff;color:#344b69;font-weight:750}
 .salary-recap-row.is-grand-total strong{color:#203956;font-size:12px;font-weight:800}
 .salary-recap-row{font-size:14px}
@@ -94,3 +95,13 @@
 .salary-recap-manual>input{font-size:14px}
 .salary-recap-row.is-grand-total strong{font-size:14px}
 @media(max-width:700px){.salary-recap-card{grid-column:auto}.salary-recap-content{width:auto;margin:10px 14px 14px}}
+.salary-calc-issue-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:16px 12px 4px}
+.salary-calc-issue-actions>span{margin-right:auto;color:#14734d;font-size:13px}
+.salary-calc-issue-actions button:disabled{cursor:not-allowed;opacity:.65}
+.salary-calc-issue-actions a{display:inline-flex;align-items:center;text-decoration:none}
+.salary-calc-filter-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+.salary-calc-employee-nav{display:flex;flex-wrap:wrap;gap:8px;border-left:1px solid #dce7f4;padding-left:16px}
+.salary-calc-employee-nav button{white-space:nowrap}
+.salary-calc-employee-nav button:disabled{cursor:not-allowed;opacity:.5}
+@media(max-width:1050px){.salary-calc-filter-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.salary-calc-filter-actions{grid-column:1/-1}}
+@media(max-width:700px){.salary-calc-filter-fields{grid-template-columns:1fr}.salary-calc-filter-actions{grid-column:auto}.salary-calc-employee-banner{flex-wrap:wrap}.salary-calc-employee-nav{width:100%;border-left:0;border-top:1px solid #dce7f4;padding:12px 0 0}.salary-calc-employee-nav button{flex:1}}

@@ -7,7 +7,8 @@ const time = value => value ? String(value).slice(0, 5) : '—';
 function Attendance({ kind }) {
   const [query, setQuery] = useState('');
   const data = window.hcmAttendanceSnapshot();
-  const manage = ['admin', 'hrd'].includes(window.userRole);
+  const permission = kind === 'schedule' ? 'schedules' : kind === 'location' ? 'work-locations' : kind === 'correction' ? 'attendance-corrections' : 'attendance-recap';
+  const manage = window.hcmCan?.(permission) === true;
   const button = (action, label, id) => <button type="button" className="btn" onClick={() => window.hcmAttendanceAction(action, id)}>{label}</button>;
   let title, headers, rows, actions;
   switch (kind) {

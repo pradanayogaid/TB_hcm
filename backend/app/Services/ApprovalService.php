@@ -95,7 +95,7 @@ class ApprovalService
         }
 
         // Hak percepatan HRD hanya menuju level berlabel HRD, bukan label lain.
-        $canSkipToHrd = in_array($user->role, ['admin', 'hrd'], true);
+        $canSkipToHrd = $user->hasHcmPermission($this->permissionForSubject($subject));
 
         if ($canSkipToHrd) {
             return $pending->first(fn ($step) => $step->label === 'HRD');
@@ -150,16 +150,27 @@ class ApprovalService
         Employee $requester,
         ?Model $subject = null
     ): bool {
+        // Admin sistem dapat menangani tahap persetujuan apa pun yang sedang berjalan.
+        if ($user->role === 'admin') {
+            return true;
+        }
+
         return match ($label) {
             'Atasan Langsung' => $meId !== null && (int) $requester->manager_id === $meId,
             'Project Manager' => $this->isProjectManager($subject, $user),
             'User Departemen' => $this->isDepartmentHead($requester, $user),
-            'HRD' => in_array($user->role, ['admin', 'hrd'], true),
-            'Finance' => $user->role === 'finance',
-            'Manajemen' => $user->role === 'manajemen',
-            'Direktur' => $user->role === 'manajemen',
+            'HRD', 'Finance', 'Manajemen', 'Direktur' => $user->hasHcmPermission($this->permissionForSubject($subject)),
             // Label yang tidak dikenal harus gagal tertutup, bukan otomatis menjadi HRD.
             default => false,
+        };
+    }
+
+    private function permissionForSubject(?Model $subject): string
+    {
+        return match (true) {
+            $subject instanceof \App\Models\Overtime, $subject instanceof Timesheet => 'overtime-approval',
+            $subject instanceof \App\Models\LeaveRequest => 'leave-approval',
+            default => 'salary-calc',
         };
     }
 

@@ -4,15 +4,18 @@ use App\Http\Controllers\SalaryAdjustmentController;
 use App\Http\Controllers\SalaryController;
 use App\Http\Controllers\StandalonePayrollCalculationController;
 use App\Http\Controllers\PayrollBatchController;
+use App\Http\Controllers\IssuedPayslipController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
+Route::middleware(['auth:sanctum', 'active.user', 'page.permission'])->group(function () {
     // slip: karyawan sendiri (setelah dibayar) atau penyetuju/pengelola
     Route::get('/payroll-items/{item}', [SalaryController::class, 'item']);
     Route::get('/my-payslips', [SalaryController::class, 'myPayslips']);
 
     // baca data gaji dan penyesuaian: atasan TIDAK termasuk
     Route::middleware('role:admin,hrd,finance,manajemen')->group(function () {
+        Route::get('/issued-payslips', [IssuedPayslipController::class, 'index']);
+        Route::get('/issued-payslips/{slip}', [IssuedPayslipController::class, 'show']);
         Route::get('/salary', [SalaryController::class, 'index']);
         Route::get('/salary/overtime-calculation', [SalaryController::class, 'overtimeCalculation']);
         Route::get('/payroll-batches', [PayrollBatchController::class, 'index']);
@@ -24,6 +27,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     });
 
     Route::middleware('role:admin,hrd')->group(function () {
+        Route::post('/issued-payslips', [IssuedPayslipController::class, 'store']);
         Route::get('/standalone-payroll-calculations', [StandalonePayrollCalculationController::class, 'index']);
         Route::post('/standalone-payroll-calculations', [StandalonePayrollCalculationController::class, 'store']);
         Route::put('/standalone-payroll-calculations/{calculation}', [StandalonePayrollCalculationController::class, 'update']);

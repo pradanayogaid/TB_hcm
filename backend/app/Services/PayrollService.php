@@ -107,6 +107,9 @@ class PayrollService
                 : Carbon::create($p->year, $p->month, 25);
 
             $attendances = DB::table('attendances')
+                ->where('review_status', 'Valid')
+                ->whereNotNull('clock_in')
+                ->whereNotNull('clock_out')
                 ->whereBetween('date', [
                     $startDate->toDateString(),
                     $endDate->toDateString(),
@@ -126,6 +129,13 @@ class PayrollService
                     $startDate->toDateString(),
                     $endDate->toDateString(),
                 ])
+                ->whereExists(fn ($query) => $query->selectRaw('1')
+                    ->from('attendances as valid_attendance')
+                    ->whereColumn('valid_attendance.employee_id', 'attendance_payroll_inputs.employee_id')
+                    ->whereColumn('valid_attendance.date', 'attendance_payroll_inputs.date')
+                    ->where('valid_attendance.review_status', 'Valid')
+                    ->whereNotNull('valid_attendance.clock_in')
+                    ->whereNotNull('valid_attendance.clock_out'))
                 ->orderBy('date')
                 ->get()
                 ->groupBy('employee_id');
@@ -141,6 +151,13 @@ class PayrollService
             ])) {
                 $overtimeRows = DB::table('overtimes')
                     ->where('status', 'Disetujui')
+                    ->whereExists(fn ($query) => $query->selectRaw('1')
+                        ->from('attendances as valid_attendance')
+                        ->whereColumn('valid_attendance.employee_id', 'overtimes.employee_id')
+                        ->whereColumn('valid_attendance.date', 'overtimes.work_date')
+                        ->where('valid_attendance.review_status', 'Valid')
+                        ->whereNotNull('valid_attendance.clock_in')
+                        ->whereNotNull('valid_attendance.clock_out'))
                     ->whereBetween('work_date', [
                         $startDate->toDateString(),
                         $endDate->toDateString(),

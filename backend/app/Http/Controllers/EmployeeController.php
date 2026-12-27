@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Employee;
+use App\Models\Department;
+use App\Models\Division;
 use App\Models\Position;
 use App\Support\SpreadsheetReader;
 use Illuminate\Http\Request;
@@ -81,6 +83,35 @@ class EmployeeController extends Controller
     public function positions()
     {
         return Position::with('department.division')->where('status', 'Aktif')->orderBy('title')->get();
+    }
+
+    public function resolvePosition(Request $request)
+    {
+        $data = $request->validate(['title' => ['required', 'string', 'max:255']]);
+        $title = trim($data['title']);
+        $position = Position::query()->whereRaw('LOWER(title) = ?', [mb_strtolower($title)])->orderBy('id')->first();
+        if ($position) {
+            return ['id' => $position->id, 'title' => $position->title];
+        }
+
+        // Form karyawan menerima nama jabatan bebas. Posisi baru masuk ke departemen aktif pertama.
+        $department = Department::query()->where('status', 'Aktif')->orderBy('id')->first();
+        if (! $department) {
+            $division = Division::firstOrCreate(['name' => 'Umum']);
+            $department = Department::firstOrCreate(['name' => 'Umum'], ['division_id' => $division->id, 'status' => 'Aktif']);
+            if ($department->status !== 'Aktif') {
+                $department->update(['status' => 'Aktif']);
+            }
+        }
+
+        $position = Position::create([
+            'department_id' => $department->id,
+            'title' => $title,
+            'level' => 'Staff',
+            'status' => 'Aktif',
+        ]);
+
+        return response()->json(['id' => $position->id, 'title' => $position->title], 201);
     }
 
     public function profilePhoto(Employee $employee)
@@ -358,7 +389,7 @@ class EmployeeController extends Controller
 
     private function canManage(Request $request): bool
     {
-        return in_array($request->user()->role, ['admin', 'hrd'], true);
+        return $request->user()->hasHcmPermission('employees');
     }
 
     private function detail(Request $request, Employee $employee): Employee

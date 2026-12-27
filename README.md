@@ -117,3 +117,7 @@ Sebagian halaman frontend masih memakai data dummy sampai data server dimuat.
 - Simpan `.env`, `vendor`, `storage`, dan database di VPS; jangan commit token integrasi.
 - Pastikan `.env` berisi `ACTIVE_PROJECTS_API_TOKEN`. URL bawaan sudah mengarah ke `http://192.168.1.2:8000/api/v1/integration/active-projects`.
 - Setelah pull branch, jalankan `composer install --no-dev --optimize-autoloader` dan `php artisan optimize:clear` dari direktori `backend`.
+
+## Production deployment
+
+Gunakan [backend/deploy/DEPLOYMENT.md](backend/deploy/DEPLOYMENT.md) untuk konfigurasi production, pembuatan admin pertama, deployment script, dan layanan queue worker. Template server production ada di `backend/.env.production.example`; jangan salin `.env` lokal ke server.

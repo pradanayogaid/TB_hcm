@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { bootLegacy } from './legacy/loader';
+import './design-system.css';
 import './profile.css';
 import './sidebar-accounting.css';
 import './header-accounting.css';
@@ -41,6 +42,7 @@ function pageForPath(path) {
 export default function Shell({ user }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef(null);
   const [pageTitle, setPageTitle] = useState('Dashboard HCM');
 
   useEffect(() => {
@@ -53,6 +55,22 @@ export default function Shell({ user }) {
     return () => window.removeEventListener('hcm:page-change', updateTitle);
   }, []);
 
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const closeOnOutsideClick = event => {
+      if (!accountMenuRef.current?.contains(event.target)) setAccountMenuOpen(false);
+    };
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [accountMenuOpen]);
+
   const location = useLocation();
   const navigate = useNavigate();
   const pathRef = useRef(location.pathname);
@@ -60,6 +78,7 @@ export default function Shell({ user }) {
   const syncedRef = useRef('');
 
   const syncFromPath = (path) => {
+    if (path === '/' || path === '/dashboard') return;
     if (syncedRef.current === path) return;
     const t = pageForPath(path);
     if (t.page === 'employee-detail') {
@@ -132,7 +151,7 @@ export default function Shell({ user }) {
             </div>
             <div className="topright">
               <button className="small-icon header-icon-button" id="notifBtn" title="Notifikasi" aria-label="Notifikasi"><span className="ico" data-icon="bell" /><i /></button>
-              <div className="account-menu">
+              <div className="account-menu" ref={accountMenuRef}>
                 <button
                   className={`account-menu-trigger profile-trigger ${accountMenuOpen ? 'is-open' : ''}`}
                   type="button"
@@ -148,7 +167,7 @@ export default function Shell({ user }) {
                   aria-label="Menu akun"
                 >
                   <span className="avatar avatar-profile">{initials.toUpperCase()}</span>
-                  <span className="account">{user.name}<small>{user.employee?.position?.title ?? user.role}</small></span>
+                  <span className="account">{user.name}<small>{user.employee?.position?.title ?? user.role_name ?? user.role}</small></span>
                   <span className="account-menu-chevron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></span>
                 </button>
                 {accountMenuOpen && (
@@ -173,8 +192,8 @@ export default function Shell({ user }) {
                     <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); window.go?.('ess'); }}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 6h4M11 18h2"/></svg><span>TB Mobile</span>
                     </button>
-                    {['admin', 'hrd'].includes(user.role) && (
-                      <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); setProfileOpen(false); window.go?.('accounts'); }}>
+                    {(user.role === 'admin' || user.permissions?.includes('accounts')) && (
+                      <button type="button" className="account-menu-item" onClick={() => { setAccountMenuOpen(false); setProfileOpen(false); navigate('/accounts'); }}>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c.5-3.2 2.5-5 6-5 2.1 0 3.7.7 4.8 2M16 11a3 3 0 1 0 0-6M17 14c2.5.6 3.8 2.2 4 5"/></svg><span>Manajemen User</span>
                       </button>
                     )}
@@ -203,7 +222,7 @@ export default function Shell({ user }) {
               <div><small>Nama Lengkap</small><strong>{user.name || '-'}</strong></div>
               <div><small>Email</small><strong>{user.email || '-'}</strong></div>
               <div><small>Status Akun</small><strong>{user.is_active ? 'ACTIVE' : 'INACTIVE'}</strong></div>
-              <div><small>Role Aktif</small><strong>{user.role || '-'}</strong></div>
+              <div><small>Role Aktif</small><strong>{user.role_name || user.role || '-'}</strong></div>
               <div><small>Tanggal Akun Dibuat</small><strong>{user.account_created_at || '-'}</strong></div>
 
               {user.employee && (

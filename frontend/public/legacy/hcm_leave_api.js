@@ -99,7 +99,7 @@
   const oldForm = openForm;
   openForm = function (kind, prefill) {
     if (kind === 'leave-type') {
-      if (window.userRole !== 'hrd') return toast('Hanya HRD yang dapat mengelola jenis cuti.');
+      if (!window.hcmCan?.('leave-types')) return toast('Role akun ini tidak memiliki permission mengelola jenis cuti.');
       if (!window.__leaveLive) return toast('Data jenis cuti belum tersinkron dengan server.');
 
       const booleanSelect = (name, selected = '1') => `<select class="select" name="${name}"><option value="1" ${selected === '1' ? 'selected' : ''}>Ya</option><option value="0" ${selected === '0' ? 'selected' : ''}>Tidak</option></select>`;
@@ -146,7 +146,7 @@
     if (kind !== 'leave' || !window.__leaveLive) return oldForm.apply(this, arguments);
     prefill = prefill || {};
     const types = state.leaveTypes.filter(t => t.status === 'Aktif').map(t => t.name);
-    const canRequestForOthers = window.userRole === 'hrd';
+    const canRequestForOthers = window.hcmCan?.('leave-types') === true;
     const body = `<div class="formgrid">
       ${canRequestForOthers ? fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`) : ''}
       ${fld('Jenis Cuti', sel('type', types))}

@@ -300,13 +300,7 @@ const defaultData = {
     { id: 'TS-2026-065', date: '2026-12-04', emp: 'EMP-004', project: 'PRJ-2026-001', activity: 'Review progres proyek', hours: 8, status: 'Menunggu' },
     { id: 'TS-2026-064', date: '2026-12-04', emp: 'EMP-008', project: 'PRJ-2026-004', activity: 'Commissioning panel', hours: 8, status: 'Disetujui' }
   ],
-  overtimes: [
-    { no: 'OT-2026-041', emp: 'EMP-001', date: '2026-12-06', hours: 3, reason: 'Pengujian transformator', status: 'Menunggu' },
-    { no: 'OT-2026-040', emp: 'EMP-006', date: '2026-12-05', hours: 4, reason: 'Instalasi panel listrik', status: 'Disetujui' },
-    { no: 'OT-2026-039', emp: 'EMP-008', date: '2026-12-04', hours: 2, reason: 'Testing sistem', status: 'Disetujui' },
-    { no: 'OT-2026-038', emp: 'EMP-010', date: '2026-12-03', hours: 3, reason: 'Target produksi', status: 'Menunggu' },
-    { no: 'OT-2026-037', emp: 'EMP-012', date: '2026-12-02', hours: 2, reason: 'Dokumentasi proyek', status: 'Disetujui' }
-  ],
+  overtimes: [],
 
   components: [
     { name: 'Gaji Pokok', type: 'Earning', amount: 'Sesuai kontrak', taxable: 'Ya', status: 'Aktif' },
@@ -509,13 +503,13 @@ const GROUPS = [
     ['ess', 'Employee Self Service', 'user']
   ] }
 ];
-if (window.userRole === 'hrd') {
+if (window.hcmCan?.('leave-types')) {
   GROUPS.find(g => g.id === 'leave').items.push(
     ['leave-types', 'Jenis Cuti', 'layers'],
     ['leave-recap', 'Rekap Cuti', 'list']
   );
 }
-if (['admin', 'hrd'].includes(window.userRole)) {
+if (window.hcmCan?.('settings-roles')) {
   GROUPS.find(g => g.id === 'settings').items.push(['audit-log', 'Audit Log', 'history']);
 }
 GROUPS.splice(GROUPS.findIndex(g=>g.id==='timesheet'),0,{id:'workforce',label:'PROJECT WORKFORCE',icon:'briefcase',items:[['workforce-requests','Kebutuhan Personel','clipboard'],['workforce-assignments','Penugasan Personel','briefcase'],['workforce-availability','Ketersediaan Personel','users'],['workforce-calendar','Kalender Penugasan','calendar'],['workforce-history','Riwayat Penugasan','history']]});
@@ -542,7 +536,7 @@ GROUPS.forEach(g => g.items.forEach(it => { meta[it[0]] = { title: it[1], group:
 // Halaman detail karyawan: tanpa item menu sidebar, tapi go() tetap lolos guard meta.
 meta['employee-detail'] = { title: 'Detail Karyawan', group: 'EMPLOYEE MANAGEMENT', icon: 'users', gid: 'employee' };
 // Manajemen User: menunya di dropdown profil (kanan atas), bukan sidebar, tapi go() tetap lolos guard meta.
-if (['admin', 'hrd'].includes(window.userRole)) {
+if (window.hcmCan?.('accounts')) {
   meta['accounts'] = { title: 'Manajemen User', group: 'SETTINGS & INTEGRATION', icon: 'users', gid: 'settings' };
 }
 
@@ -719,8 +713,7 @@ function nav() {
   const search = collapsed ? '' : ($('#sidebarSearchInput')?.value || '').trim().toLowerCase();
   for (const g of GROUPS) {
     if (HIDDEN_MENU_GROUPS.has(g.id)) continue;
-    const visibleItems = g.items.filter(([id]) => !HIDDEN_MENU_ITEMS.has(id)
-      && (!['overtime-approval', 'overtime-recap'].includes(id) || window.userRole === 'hrd'));
+    const visibleItems = g.items.filter(([id]) => !HIDDEN_MENU_ITEMS.has(id) && canPage(id));
     const items = search
       ? visibleItems.filter(([, label]) => `${g.label} ${label}`.toLowerCase().includes(search))
       : visibleItems;
@@ -748,6 +741,21 @@ function nav() {
     nav();
   }));
 }
+const PAGE_PERMISSION = {
+  overview:'dashboard', 'dashboard-attendance':'dashboard-attendance', 'dashboard-recruitment':'dashboard-recruitment',
+  employees:'employees', 'employee-detail':'employees', 'offering-letters':'offering-letters', contracts:'contracts',
+  'employee-documents':'employee-documents', 'employee-history':'work-history', 'employee-offboarding':'termination',
+  attendance:'attendance-today', 'attendance-schedule':'schedules', 'attendance-location':'work-locations',
+  'attendance-correction':'attendance-corrections', 'attendance-recap':'attendance-recap',
+  'leave-requests':'leave-requests', 'leave-types':'leave-types', 'leave-recap':'leave-recap',
+  timesheets:'overtime-requests', 'overtime-requests':'overtime-requests', 'overtime-approval':'overtime-approval', 'overtime-recap':'overtime-recap',
+  'salary-components':'salary-components', 'employee-salary-components':'employee-salary-components', 'salary-periods':'salary-periods',
+  'salary-calc':'salary-calc', payslips:'payslips', 'salary-history':'salary-history',
+  'recruitment-vacancies':'recruitment-jobs', 'recruitment-applicants':'applicants', 'recruitment-selections':'recruitment-stages', 'recruitment-history':'recruitment-history',
+  announcements:'announcements', warnings:'warning-letters', discipline:'discipline-history', policies:'company-policies',
+  accounts:'accounts', 'settings-roles':'settings-roles'
+};
+function canPage(id) { const permission = PAGE_PERMISSION[id]; return !permission || window.hcmCan?.(permission) !== false; }
 function updateSidebarControls() {
   const collapsed = $('#sidebar')?.classList.contains('collapsed') || false;
   const compact = collapsed && window.matchMedia('(min-width: 901px)').matches;
@@ -772,8 +780,8 @@ function updateSidebarControls() {
   }
 }
 function go(id) {
-  if (['overtime-approval', 'overtime-recap'].includes(id) && window.userRole !== 'hrd') {
-    toast('Menu ini hanya dapat diakses oleh HRD.');
+  if (!canPage(id)) {
+    toast('Role akun ini tidak memiliki permission untuk menu tersebut.');
     return;
   }
   if (!meta[id] || DISABLED_MENU_GROUPS.has(meta[id].gid)) return;
@@ -1201,7 +1209,7 @@ async function showPayslip(itemId) {
   try {
     const slip = await fetchPayslip(itemId);
     if (!slip || !slip.id) throw new Error('Data slip tidak ditemukan.');
-    if (window.userRole && !['admin', 'hrd', 'finance', 'manajemen'].includes(window.userRole)
+    if (!window.hcmCan?.('salary-calc') && !window.hcmCan?.('salary-history')
         && slip.payment_status !== 'Dibayar') {
       throw new Error('Slip belum dibayar atau tidak tersedia.');
     }
@@ -1214,7 +1222,7 @@ async function showPayslip(itemId) {
 // Tombol Slip Gaji di profil / portal karyawan mengirim KODE karyawan (bukan id item payroll).
 async function showEmployeePayslip(code, mine) {
   try {
-    const privileged = ['admin', 'hrd', 'finance', 'manajemen'].includes(window.userRole);
+    const privileged = window.hcmCan?.('salary-calc') || window.hcmCan?.('salary-history');
     let item = null;
     if (privileged && !mine) {
       const byPeriod = window.__payrollItemsByPeriod || {};
@@ -1656,7 +1664,7 @@ Object.assign(LIST_BUILDERS, {
     title: 'Pengajuan Lembur', sub: 'Hanya menampilkan pengajuan lembur milik Anda.',
     cols: ['No. Lembur', 'Karyawan', 'Tanggal', 'Proyek', 'Alasan', 'Status', 'Aksi'],
     rows: state.overtimes.map(o => { const project = (state.overtimeProjects || []).find(p => p.id === o.project) || (state.projects.find(p => p.id === o.project) || {}); return [`<b>${esc(o.no)}</b>`, avatarCell(o.employee_name ? { id: o.emp, name: o.employee_name } : emp(o.emp)), fmtDate(o.date), esc(project.name || o.project || '-'), esc(o.reason), badge(o.status), detailBtn('overtime', o.no)]; }),
-    add: window.userRole === 'hrd' ? { kind: 'overtime-manual', label: 'Tambah Lembur' } : { kind: 'overtime', label: 'Ajukan Lembur' },
+    add: window.hcmCan?.('overtime-approval') ? { kind: 'overtime-manual', label: 'Tambah Lembur' } : { kind: 'overtime', label: 'Ajukan Lembur' },
     stats: [{ label: 'Total Jam', value: NUM(state.overtimes.reduce((s, o) => s + o.hours, 0)), sub: 'jam' }, { label: 'Menunggu', value: state.overtimes.filter(o => o.status === 'Menunggu').length, sub: 'pengajuan' }],
     note: 'Rumus TB: mulai 20.00, bertambah 0,5 jam tiap 30 menit, maksimal 5,5 jam pada 24.00.'
   }),
@@ -2033,7 +2041,7 @@ function overtimeFormFields(prefill) {
   const projects = Array.isArray(state.overtimeProjects) ? state.overtimeProjects : [];
   const selectedProject = prefill.project || '';
   const projectOptions = projects.map(p => `<option value="${esc(p.id)}" ${p.id === selectedProject ? 'selected' : ''}>${esc(p.name || p.id)}</option>`).join('');
-  const employeeField = window.userRole === 'hrd'
+  const employeeField = window.hcmCan?.('overtime-approval')
     ? fld('Karyawan', `<select class="select" name="emp">${empOptions(prefill.emp || 'EMP-001')}</select>`)
     : '';
 
@@ -2679,7 +2687,7 @@ function toggleTheme() {
 
 /* ------------------------------------------------------------------- init */
 /* --------------------------------------------------------------- karyawan (API) */
-const canManageEmployees = () => ['admin', 'hrd'].includes(window.userRole);
+const canManageEmployees = () => window.hcmCan?.('employees') === true;
 
 // bentuk data API -> bentuk lama yang dipakai modul lain
 function fromApi(r, i) {
@@ -4040,16 +4048,19 @@ LIST_BUILDERS['attendance-recap'] = () => {
     const s = sum[a.employee_id] || (sum[a.employee_id] = {
       a, days: 0, ws: 0, lk: 0, late: 0, minutes: 0, open: 0, spr: 0, lp: 0
     });
+    if (!a.clock_out) s.open++;
+    if (a.review_status !== 'Valid' || !a.clock_in || !a.clock_out) return;
     s.days++;
     if (a.payroll_location === 'WS') s.ws++;
     if (a.payroll_location === 'LK') s.lk++;
     if (a.payroll_location === 'LP') s.lp++;
     s.minutes += Number(a.late_minutes || 0);
     if (a.late_minutes) s.late++;
-    if (!a.clock_out) s.open++;
   });
 
   (att.daily_payroll_inputs || []).forEach(item => {
+    if (!att.attendances.some(a => a.employee_id === item.employee_id && a.date === item.date
+      && a.review_status === 'Valid' && a.clock_in && a.clock_out)) return;
     const s = sum[item.employee_id] || (sum[item.employee_id] = {
       a: { employee: item.employee }, days: 0, ws: 0, lk: 0,
       late: 0, minutes: 0, open: 0, spr: 0, lp: 0

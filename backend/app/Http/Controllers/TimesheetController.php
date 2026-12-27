@@ -60,7 +60,7 @@ class TimesheetController extends Controller
         $codes = Project::pluck('code')->all();
 
         $tsIds = $this->visibleIds($request, $me, ['admin', 'hrd', 'manajemen']);
-        $otIds = $user->role === 'hrd' ? null : collect([$me?->id ?? 0]);
+        $otIds = $user->hasHcmPermission('overtime-approval') ? null : collect([$me?->id ?? 0]);
 
         // Project Manager dapat melihat timesheet karyawan pada proyek yang dikelolanya.
         if ($tsIds !== null && $me) {

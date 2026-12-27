@@ -68,3 +68,55 @@
 .employee-create-modal .employee-bpjs-programs > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .employee-create-modal .employee-bpjs-programs label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #dfe8f6; border-radius: 6px; background: #fff; }
 .employee-create-modal .employee-bpjs-programs input { margin: 0; accent-color: #185dbb; }
+
+/* Standalone styling for the Add Employee modal. */
+.employee-form-backdrop { z-index: 1000; padding: 20px; background: rgb(15 23 42 / 58%); backdrop-filter: blur(3px); }
+.modal.employee-add-modal { display: flex; flex-direction: column; width: min(1040px, calc(100vw - 32px)); max-height: min(92dvh, 900px); padding: 0; overflow: hidden; border: 1px solid #dce5f1; border-radius: 18px; background: #f8fafc; box-shadow: 0 24px 80px rgb(15 23 42 / 26%); }
+.employee-add-modal > .modal-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 26px; border-bottom: 1px solid #e2eaf5; background: #fff; }
+.employee-add-modal > .modal-head h2 { margin: 0; color: #142238; font-size: 21px; font-weight: 750; letter-spacing: -.025em; }
+.employee-add-modal > .modal-head .btn { min-height: 36px; padding: 7px 13px; border: 1px solid #d9e2ee; border-radius: 9px; background: #fff; color: #52637a; font-size: 13px; font-weight: 650; }
+.employee-add-modal .employee-add-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 24px 22px; }
+.employee-add-modal .employee-form-tabs { display: inline-flex; gap: 4px; margin: 0 0 18px; padding: 4px; border: 1px solid #e1e8f1; border-radius: 11px; background: #eef3f9; }
+.employee-add-modal .employee-form-tabs .emp-mode-btn { min-height: 36px; padding: 8px 15px; border: 0; border-radius: 8px; background: transparent; color: #62738a; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; transition: color .15s ease, background .15s ease, box-shadow .15s ease; }
+.employee-add-modal .employee-form-tabs .emp-mode-btn:hover { color: #174c93; }
+.employee-add-modal .employee-form-tabs .emp-mode-btn.is-active { background: #fff; color: #174c93; box-shadow: 0 1px 3px rgb(15 23 42 / 12%); }
+.employee-add-modal > .employee-add-content > [role="alert"], .employee-add-modal > .employee-add-content > [role="status"] { margin: 0 0 16px; padding: 11px 14px; border-radius: 9px; font-size: 13px; }
+.employee-add-modal > .employee-add-content > [role="alert"] { border: 1px solid #fecaca; background: #fff1f2; color: #b42332; }
+.employee-add-modal > .employee-add-content > [role="status"] { border: 1px solid #bbf7d0; background: #f0fdf4; color: #166534; }
+.employee-add-modal .employee-form-section { min-width: 0; margin: 0 0 16px; padding: 17px 18px 19px; border: 1px solid #e0e8f2; border-radius: 13px; background: #fff; box-shadow: 0 1px 2px rgb(15 23 42 / 3%); }
+.employee-add-modal .employee-form-section:last-child { margin-bottom: 0; }
+.employee-add-modal .employee-form-section legend { padding: 0 9px; color: #1d4f91; font-size: 14px; font-weight: 750; }
+.employee-add-modal .employee-form-section .formgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px 16px; padding: 3px 0 0; }
+.employee-add-modal .formgrid label { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; color: #34465e; font-size: 12px; font-weight: 650; line-height: 1.35; }
+.employee-add-modal .formgrid :is(.input, .select) { width: 100%; min-width: 0; min-height: 42px; box-sizing: border-box; padding: 9px 11px; border: 1px solid #d9e2ee; border-radius: 9px; background: #fff; color: #17263b; font: inherit; font-size: 13px; font-weight: 450; box-shadow: 0 1px 2px rgb(15 23 42 / 3%); transition: border-color .15s ease, box-shadow .15s ease; }
+.employee-add-modal .formgrid :is(.input, .select):hover { border-color: #b9c9dc; }
+.employee-add-modal .formgrid :is(.input, .select):focus { border-color: #4384d7; outline: 0; box-shadow: 0 0 0 3px rgb(37 99 235 / 12%); }
+.employee-add-modal .formgrid input[type="checkbox"] { align-self: flex-start; width: 17px; height: 17px; margin: 5px 0 0; accent-color: #185dbb; }
+.employee-add-modal .employee-bpjs-programs { margin-top: 2px; padding: 14px; border-color: #e0e8f2; border-radius: 10px; background: #f8faff; color: #34465e; font-size: 13px; }
+.employee-add-modal .employee-bpjs-programs > strong { font-size: 12px; }
+.employee-add-modal .employee-bpjs-programs > div { gap: 8px; margin-top: 10px; }
+.employee-add-modal .employee-bpjs-programs label { padding: 8px 11px; border-color: #dfe7f1; border-radius: 8px; color: #43546a; font-size: 12px; font-weight: 600; }
+.employee-add-modal .employee-position-manual-help { color: #718198; font-size: 11px; font-weight: 450; line-height: 1.45; }
+.employee-add-modal > .modal-foot { display: flex; flex: none; justify-content: flex-end; gap: 9px; margin: 0; padding: 15px 24px; border-top: 1px solid #e2eaf5; background: #fff; }
+.employee-add-modal > .modal-foot .btn { min-height: 40px; padding: 9px 16px; border: 1px solid #d9e2ee; border-radius: 9px; background: #fff; color: #42536a; font-size: 13px; font-weight: 650; }
+.employee-add-modal > .modal-foot .btn.primary { border-color: #185dbb; background: #185dbb; color: #fff; box-shadow: 0 3px 8px rgb(24 93 187 / 18%); }
+.employee-add-modal > .modal-foot .btn:hover:not(:disabled) { filter: brightness(.97); }
+.employee-add-modal > .modal-foot .btn:disabled, .employee-add-modal .employee-form-tabs .emp-mode-btn:disabled { opacity: .55; cursor: not-allowed; }
+.employee-add-modal .employee-add-content > .formgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px; border: 1px solid #e0e8f2; border-radius: 13px; background: #fff; }
+.employee-add-modal .employee-add-content > .formgrid > a { color: #185dbb; font-size: 13px; font-weight: 650; }
+.employee-add-modal .employee-add-content > .formgrid > label input[type="file"] { margin-top: 4px; padding: 13px; border: 1px dashed #b9c9dc; border-radius: 9px; background: #f8faff; color: #52637a; }
+.employee-add-modal :is(input, select, button, a):focus-visible { outline: 2px solid #2169c8; outline-offset: 2px; }
+@media (max-width: 760px) {
+  .employee-form-backdrop { align-items: flex-start; padding: 10px; }
+  .modal.employee-add-modal { width: calc(100vw - 20px); max-height: calc(100dvh - 20px); border-radius: 14px; }
+  .employee-add-modal > .modal-head { padding: 15px 16px; }
+  .employee-add-modal .employee-add-content { padding: 14px 14px 18px; }
+  .employee-add-modal .employee-form-section { padding: 14px; }
+  .employee-add-modal .employee-form-section .formgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .employee-add-modal > .modal-foot { padding: 12px 14px; }
+}
+@media (max-width: 480px) {
+  .employee-add-modal .employee-form-section .formgrid { grid-template-columns: minmax(0, 1fr); }
+  .employee-add-modal > .modal-foot { flex-wrap: wrap; }
+  .employee-add-modal > .modal-foot .btn { flex: 1; }
+}

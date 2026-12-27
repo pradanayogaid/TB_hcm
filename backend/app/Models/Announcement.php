@@ -12,7 +12,11 @@ class Announcement extends Model
 
     protected function casts(): array
     {
-        return ['published_at' => 'datetime'];
+        return [
+            'published_at' => 'datetime',
+            'broadcast_queued_at' => 'datetime',
+            'recipient_employee_ids' => 'array',
+        ];
     }
 
     // label audit log

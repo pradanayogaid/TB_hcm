@@ -7,7 +7,7 @@ const fields = {
   'Kepegawaian': { company:'Perusahaan',position_id:'Jabatan',manager_id:'Atasan',join_date:'Tanggal bergabung',employment_type:'Tipe karyawan',payroll_scheme:'Tipe Kontrak',contract_end:'Akhir kontrak',status:'Status',work_location:'Lokasi kerja'},
   'Payroll dan BPJS': {base_salary:'Gaji pokok',employer_contribution:'Iuran perusahaan',payroll_category:'Kategori payroll',payroll_location:'Lokasi payroll',payroll_kkb_daily_rate:'Tarif harian KKB',payroll_tb_daily_rate:'Tarif harian TB',npwp:'NPWP',coretax:'Coretax',coretax_status:'Status Coretax',ptkp:'Status PTKP',bank_name:'Bank',bank_account_number:'Nomor rekening',bpjs_number:'Nomor BPJS',bpjs_jkk:'JKK',bpjs_jkm:'JKM',bpjs_jht:'JHT',bpjs_jp:'JP',bpjs_jkp:'JKP'},
 };
-const choices = {coretax:['Terdaftar','Belum Terdaftar'],gender:['Laki-laki','Perempuan'],employment_type:['Tetap','Kontrak','Magang'],status:['Aktif','Cuti Panjang','Nonaktif'],payroll_scheme:['Kontrak 1 Tahun','Kontrak 3 Bulan'],payroll_category:['KKB','TB'],payroll_location:['WS','LK'],ptkp:['TK/0','TK/1','TK/2','TK/3','K/0','K/1','K/2','K/3']};
+const choices = {company:['CV. Teknologi Berjaya','PT. Kompas Konstruksi Berjaya'],coretax:['Terdaftar','Belum Terdaftar'],gender:['Laki-laki','Perempuan'],employment_type:['Tetap','Kontrak','Magang'],status:['Aktif','Cuti Panjang','Nonaktif'],payroll_scheme:['Kontrak 1 Tahun','Kontrak 3 Bulan'],payroll_category:['KKB','TB'],payroll_location:['WS','LK'],ptkp:['TK/0','TK/1','TK/2','TK/3','K/0','K/1','K/2','K/3']};
 const hiddenPayrollFields = new Set(['base_salary', 'employer_contribution', 'payroll_category', 'payroll_location', 'payroll_kkb_daily_rate', 'payroll_tb_daily_rate', 'coretax_status']);
 const bpjsPrograms = ['bpjs_jkk', 'bpjs_jkm', 'bpjs_jht', 'bpjs_jp', 'bpjs_jkp'];
 const dateInputValue = value => {
@@ -27,7 +27,7 @@ const groups = Object.entries(fields);
 const valueFor = (row, key) => key === 'position_id' ? row.position?.title : key === 'manager_id' ? row.manager?.name : typeof row[key] === 'boolean' ? (row[key] ? 'Ya' : 'Tidak') : row[key];
 
 export default function Employees({ detail = false }) {
-  const manage = ['admin','hrd'].includes(window.userRole);
+  const manage = window.hcmCan?.('employees') === true;
   const code = detail ? String(window.__hcmSelectedEmployee?.() || '') : '';
   const [rows, setRows] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -97,9 +97,12 @@ export default function Employees({ detail = false }) {
     setPositions(options);
     const currentPtkp = String(employee?.ptkp || '').trim().toUpperCase().replace(/\s/g, '');
     const ptkpMatch = currentPtkp.match(/^(TK|K)\/?([0-3])$/);
+    const draftPayload = draft?.payload || {};
+    const draftPositionId = draftPayload.position_id;
+    const draftPositionTitle = options.find(item => String(item.id) === String(draftPositionId))?.title || (draftPositionId ? String(draftPositionId) : '');
     setForm(employee
-      ? {...employee, ptkp: ptkpMatch ? `${ptkpMatch[1]}/${ptkpMatch[2]}` : employee.ptkp}
-      : {employment_type:'Tetap',status:'Aktif', ...draft?.payload});
+      ? {...employee, position_id: employee.position?.title || '', ptkp: ptkpMatch ? `${ptkpMatch[1]}/${ptkpMatch[2]}` : employee.ptkp}
+      : {employment_type:'Tetap',status:'Aktif', ...draftPayload, position_id: draftPositionTitle});
     setFile(null);
     setMode('manual');
   });
@@ -116,6 +119,8 @@ export default function Employees({ detail = false }) {
         setNotice([result.message, 'Berhasil: ' + result.imported, ...(result.failed || []).map(item => 'Baris ' + item.row + ': ' + (item.errors || []).join(', '))].filter(Boolean).join(' · '));
       } else {
         const employeePayload = payload();
+        const savedPosition = await api('/api/positions/resolve', {method:'POST',body:{title:String(form.position_id || '').trim()}});
+        employeePayload.position_id = savedPosition.id;
         const savedEmployee = await api(form.id ? endpoint(form.id) : '/api/employees', {method:form.id ? 'PUT' : 'POST',body:employeePayload});
         if (form.id) {
           const savedPtkp = await api(endpoint(form.id) + '/ptkp', {method:'PUT',body:{ptkp:employeePayload.ptkp ?? null}});
@@ -217,15 +222,16 @@ export default function Employees({ detail = false }) {
       </>}
     </div>
     </div>
-    {form && <div className="modalback"><form onSubmit={save} className={form.id ? "modal employee-create-modal employee-edit-modal" : "modal employee-create-modal"} role="dialog" aria-modal="true" aria-labelledby="employee-form-title">
+    {form && <div className="modalback employee-form-backdrop"><form onSubmit={save} className={form.id ? "modal employee-create-modal employee-edit-modal" : "modal employee-create-modal employee-add-modal"} role="dialog" aria-modal="true" aria-labelledby="employee-form-title">
       <div className="modal-head"><h2 id="employee-form-title">{form.id ? 'Edit Karyawan' : 'Tambah Karyawan'}</h2><button type="button" className="btn" disabled={busy} onClick={() => setForm(null)}>Tutup</button></div>
-      <div className={form.id ? "employee-edit-content" : undefined}>
+      <div className={form.id ? "employee-edit-content" : "employee-add-content"}>
       {!form.id && <div className="employee-form-tabs">{Object.entries({manual:'Input Manual',excel:'Import Excel'}).map(([key,label]) => <button type="button" key={key} disabled={busy} aria-pressed={mode===key} className={'emp-mode-btn '+(mode===key?'is-active':'')} onClick={() => {setMode(key);}}>{label}</button>)}</div>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {mode === 'manual' && groups.map(([group,items]) => <fieldset className="employee-form-section" key={group} disabled={busy}><legend>{group}</legend><div className="formgrid">{Object.entries(items).filter(([key]) => !hiddenPayrollFields.has(key) && !bpjsPrograms.includes(key) && (key !== 'payroll_scheme' || form.employment_type === 'Kontrak')).map(([key,label]) => {
         const options = key==='position_id' ? positions.map(item => [item.id,item.title]) : key==='manager_id' ? (rows||[]).filter(item=>item.id!==form.id).map(item=>[item.id,item.name]) : choices[key]?.map(item=>[item,item]);
         const value = form[key] ?? '';
+        if (key === 'position_id') return <label key={key}>{label}<input className="input" required maxLength={255} value={value} onChange={event=>change(key,event.target.value)} placeholder="Ketik nama jabatan"/><small className="employee-position-manual-help">Jabatan baru otomatis disimpan sebagai posisi dengan level Staff.</small></label>;
         return <label key={key}>{label}{options ? <select className="select" required={required.includes(key)} value={value} onChange={event=>change(key,event.target.value)}><option value="">Pilih</option>{key !== 'coretax' && value && !options.some(([optionValue]) => String(optionValue) === String(value)) && <option value={value}>{value}</option>}{options.map(([id,name])=><option key={id} value={id}>{key === 'payroll_scheme' ? name.replace(/^Kontrak /, '') : name}</option>)}</select> : /^bpjs_j/.test(key) ? <input type="checkbox" checked={Boolean(value)} onChange={event=>change(key,event.target.checked)}/> : <input className="input" required={required.includes(key)} type={key.endsWith('_date') || key==='contract_end' ? 'date' : key==='email'?'email':numeric.includes(key)?'number':'text'} min={numeric.includes(key)?0:undefined} step={key.endsWith('_rate')?'0.01':undefined} value={typeof value==='string' && (key.endsWith('_date') || key==='contract_end')?value.slice(0,10):value} onChange={event=>change(key,event.target.value)}/>}</label>;
       })}
         {group === 'Payroll dan BPJS' && <div className="employee-bpjs-programs" role="group" aria-label="Kepesertaan program BPJS">

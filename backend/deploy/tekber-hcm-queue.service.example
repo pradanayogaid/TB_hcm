@@ -1,0 +1,18 @@
+[Unit]
+Description=TekBer HCM Laravel queue worker
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/tekber-hcm/backend
+ExecStart=/usr/bin/php artisan queue:work database --queue=default --sleep=2 --tries=3 --timeout=60 --max-time=3600
+Restart=always
+RestartSec=5
+TimeoutStopSec=90
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target

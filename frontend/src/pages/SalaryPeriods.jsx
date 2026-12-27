@@ -33,7 +33,7 @@ function nextPeriodForm() {
 
 export default function SalaryPeriods() {
   const [periods, setPeriods] = useState([]);
-  const [canManage, setCanManage] = useState(['admin', 'hrd'].includes(window.userRole));
+  const [canManage, setCanManage] = useState(window.hcmCan?.('salary-periods') === true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
@@ -47,7 +47,7 @@ export default function SalaryPeriods() {
     setError('');
     try {
       const data = await api('/api/salary');
-      setCanManage(['admin', 'hrd'].includes(data.role || window.userRole));
+      setCanManage(window.hcmCan?.('salary-periods') === true);
       setPeriods((data.periods || []).map(period => ({
         id: period.id,
         period: period.name,

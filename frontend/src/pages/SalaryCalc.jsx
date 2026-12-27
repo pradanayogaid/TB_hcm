@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import './salary-calc.css';
 
@@ -41,8 +41,10 @@ export default function SalaryCalc() {
   const [periods, setPeriods] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [components, setComponents] = useState([]);
-  const [draft, setDraft] = useState({ periodId: '', type: '', employeeId: '' });
-  const [applied, setApplied] = useState({ periodId: '', employeeId: '' });
+  const [draft, setDraft] = useState({ periodId: '', type: '' });
+  const [applied, setApplied] = useState({ periodId: '', type: '', employeeId: '' });
+  const attendanceCache = useRef(new Map());
+  const requestId = useRef(0);
   const [attendance, setAttendance] = useState({ attendances: [], daily_payroll_inputs: [] });
   const [overtimeRows, setOvertimeRows] = useState([]);
   const [includeBonus, setIncludeBonus] = useState(false);
@@ -52,6 +54,9 @@ export default function SalaryCalc() {
   const [loading, setLoading] = useState(true);
   const [loadingAttendance, setLoadingAttendance] = useState(false);
   const [error, setError] = useState('');
+  const [issuedId, setIssuedId] = useState(null);
+  const [issuing, setIssuing] = useState(false);
+  const [issueMessage, setIssueMessage] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -71,14 +76,12 @@ export default function SalaryCalc() {
     component.payroll_group === groupFor(employee) && component.employee_ids?.some(id => String(id) === String(employee.id))
   ) : [], [components, employee]);
   const employeeChoices = employees.filter(item => item.employment_type === draft.type);
+  const appliedChoices = employees.filter(item => item.employment_type === applied.type);
+  const employeeIndex = appliedChoices.findIndex(item => String(item.id) === applied.employeeId);
 
-  async function applyFilters() {
+  async function loadEmployee(periodId, type, employeeId) {
     setError('');
-    if (!draft.periodId || !draft.employeeId) {
-      setError('Pilih periode, tipe karyawan, dan nama karyawan.');
-      return;
-    }
-    const chosenPeriod = periods.find(item => String(item.id) === draft.periodId);
+    const chosenPeriod = periods.find(item => String(item.id) === periodId);
     if (!chosenPeriod) {
       setError('Periode tidak ditemukan.');
       return;
@@ -102,35 +105,70 @@ export default function SalaryCalc() {
     setIncludeKasbon(false);
     setBonusAmount('0');
     setKasbonAmount('0');
-    setApplied({ periodId: '', employeeId: '' });
+    setApplied({ periodId: '', type: '', employeeId: '' });
+    setIssuedId(null);
+    setIssueMessage('');
+    const currentRequest = ++requestId.current;
     try {
-      const [snapshots, overtime] = await Promise.all([
-        Promise.all(monthsBetween(startDate, endDate)
-          .map(month => api(`/api/attendance?month=${encodeURIComponent(month)}`))),
-        api(`/api/salary/overtime-calculation?period_id=${encodeURIComponent(draft.periodId)}&employee_id=${encodeURIComponent(draft.employeeId)}`).catch(() => ({ rows: [] })),
+      let snapshotsPromise = attendanceCache.current.get(periodId);
+      if (!snapshotsPromise) {
+        snapshotsPromise = Promise.all(monthsBetween(startDate, endDate)
+          .map(month => api(`/api/attendance?month=${encodeURIComponent(month)}`)));
+        attendanceCache.current.set(periodId, snapshotsPromise);
+        snapshotsPromise.catch(() => attendanceCache.current.delete(periodId));
+      }
+      const [snapshots, overtime, issued] = await Promise.all([
+        snapshotsPromise,
+        api(`/api/salary/overtime-calculation?period_id=${encodeURIComponent(periodId)}&employee_id=${encodeURIComponent(employeeId)}`).catch(() => ({ rows: [] })),
+        api(`/api/issued-payslips?period_id=${encodeURIComponent(periodId)}`),
       ]);
+      if (requestId.current !== currentRequest) return;
       const inPeriod = row => dateKey(row.date) >= dateKey(startDate)
         && dateKey(row.date) <= dateKey(endDate)
-        && String(row.employee_id) === draft.employeeId;
+        && String(row.employee_id) === employeeId;
       const unique = key => [...new Map(snapshots.flatMap(snapshot => snapshot[key] || []).filter(inPeriod)
         .map(row => [String(row.id), row])).values()];
-      setAttendance({ attendances: unique('attendances'), daily_payroll_inputs: unique('daily_payroll_inputs') });
-      setOvertimeRows(Array.isArray(overtime?.rows) ? overtime.rows : []);
+      const validAttendances = unique('attendances').filter(row => row.review_status === 'Valid' && row.clock_in && row.clock_out);
+      const validDates = new Set(validAttendances.map(row => dateKey(row.date)));
+      setAttendance({ attendances: validAttendances, daily_payroll_inputs: unique('daily_payroll_inputs').filter(row => validDates.has(dateKey(row.date))) });
+      setOvertimeRows(Array.isArray(overtime?.rows) ? overtime.rows.filter(row => validDates.has(dateKey(row.date))) : []);
       setIncludeBonus(false);
       setIncludeKasbon(false);
       setBonusAmount('0');
       setKasbonAmount('0');
-      setApplied({ periodId: draft.periodId, employeeId: draft.employeeId });
+      setApplied({ periodId, type, employeeId });
+      setIssuedId(issued.find(item => String(item.employee_id) === employeeId)?.id || null);
     } catch (failure) {
-      setError(failure.message || 'Rekap absensi gagal dimuat.');
+      if (requestId.current === currentRequest) setError(failure.message || 'Rekap absensi gagal dimuat.');
     } finally {
-      setLoadingAttendance(false);
+      if (requestId.current === currentRequest) setLoadingAttendance(false);
     }
   }
 
+  function applyFilters() {
+    if (!draft.periodId || !draft.type) {
+      setError('Pilih periode dan tipe karyawan.');
+      return;
+    }
+    if (!employeeChoices.length) {
+      setError('Tidak ada karyawan aktif untuk tipe yang dipilih.');
+      return;
+    }
+    attendanceCache.current.delete(draft.periodId);
+    loadEmployee(draft.periodId, draft.type, String(employeeChoices[0].id));
+  }
+
+  function moveEmployee(step) {
+    if (loadingAttendance || issuing || employeeIndex < 0) return;
+    const next = appliedChoices[employeeIndex + step];
+    if (next) loadEmployee(applied.periodId, applied.type, String(next.id));
+  }
+
   function resetFilters() {
-    setDraft({ periodId: '', type: '', employeeId: '' });
-    setApplied({ periodId: '', employeeId: '' });
+    ++requestId.current;
+    setLoadingAttendance(false);
+    setDraft({ periodId: '', type: '' });
+    setApplied({ periodId: '', type: '', employeeId: '' });
     setAttendance({ attendances: [], daily_payroll_inputs: [] });
     setOvertimeRows([]);
     setIncludeBonus(false);
@@ -138,6 +176,8 @@ export default function SalaryCalc() {
     setBonusAmount('0');
     setKasbonAmount('0');
     setError('');
+    setIssuedId(null);
+    setIssueMessage('');
   }
 
   const locationRows = LOCATIONS.map(location => {
@@ -191,6 +231,32 @@ export default function SalaryCalc() {
   const moneyCell = amount => <span className="salary-money">{currencyCompact(amount)}</span>;
   const sectionTitle = (eyebrow, title, detail) => <div className="salary-section-title"><span>{eyebrow}</span><div><h2>{title}</h2><p>{detail}</p></div></div>;
 
+  async function issueSlip() {
+    if (!period || !employee || issuedId || issuing) return;
+    const earnings = [
+      { name: 'Gaji Pokok', amount: fixedTotal },
+      ...locationRows.map(row => ({ name: row.name, amount: row.total })),
+      ...allowanceRows.map(row => ({ name: row.name, amount: row.total })),
+      ...companyRows.map(row => ({ name: `Perusahaan ${row.name}`, amount: row.total })),
+      ...overtimeRows.map(row => ({ name: `Lembur ${row.company || ''}`, amount: Number(row.total || 0) })),
+      { name: 'Bonus', amount: appliedBonus },
+    ].filter(line => line.amount > 0).map(line => ({ ...line, type: 'Earning', amount: Math.round(line.amount) }));
+    const deductions = [
+      ...fixedDeductions.map(item => ({ name: item.name, amount: Number(item.value || 0) })),
+      { name: 'Kasbon', amount: appliedKasbon },
+    ].filter(line => line.amount > 0).map(line => ({ ...line, type: 'Deduction', amount: Math.round(line.amount) }));
+    if (earnings.length === 0) { setError('Belum ada pendapatan yang bisa diterbitkan sebagai slip gaji.'); return; }
+    setIssuing(true); setError(''); setIssueMessage('');
+    try {
+      const result = await api('/api/issued-payslips', { method: 'POST', body: {
+        payroll_period_id: period.id, employee_id: employee.id, lines: [...earnings, ...deductions],
+      } });
+      setIssuedId(result.id);
+      setIssueMessage('Slip gaji berhasil diterbitkan dan tersimpan di database.');
+    } catch (failure) { setError(failure.message || 'Slip gaji gagal diterbitkan.'); }
+    finally { setIssuing(false); }
+  }
+
   return <main className="salary-calc-page">
     <header className="salary-calc-hero">
       <div className="salary-calc-hero-copy"><span className="attendance-eyebrow">PAYROLL MANAGEMENT</span><h1>Perhitungan Gaji</h1><p>Rincian gaji, tunjangan, dan lembur karyawan berdasarkan periode terpilih.</p></div>
@@ -198,22 +264,21 @@ export default function SalaryCalc() {
     </header>
 
     <section className="salary-calc-filter-card">
-      <div className="salary-calc-filter-heading"><div className="salary-calc-step">01</div><div><h2>Pilih data perhitungan</h2><p>Tentukan periode dan karyawan untuk melihat rincian payroll.</p></div></div>
+      <div className="salary-calc-filter-heading"><div className="salary-calc-step">01</div><div><h2>Pilih data perhitungan</h2><p>Pilih periode dan tipe karyawan sekali, lalu telusuri karyawan dengan tombol navigasi.</p></div></div>
       <div className="salary-calc-filter-fields">
         <label><span>Periode penggajian</span><select value={draft.periodId} onChange={event => setDraft(current => ({ ...current, periodId: event.target.value }))}><option value="">Pilih periode</option>{periods.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <label><span>Tipe karyawan</span><select value={draft.type} onChange={event => setDraft(current => ({ ...current, type: event.target.value, employeeId: '' }))}><option value="">Pilih tipe karyawan</option>{[...new Set(employees.map(item => item.employment_type).filter(Boolean))].map(type => <option key={type} value={type}>{type}</option>)}</select></label>
-        <label className="salary-calc-employee-field"><span>Nama karyawan</span><select value={draft.employeeId} disabled={!draft.type} onChange={event => setDraft(current => ({ ...current, employeeId: event.target.value }))}><option value="">{draft.type ? 'Pilih karyawan' : 'Pilih tipe karyawan dahulu'}</option>{employeeChoices.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</select></label>
-        <div className="salary-calc-filter-actions"><button type="button" className="attendance-secondary" onClick={resetFilters}>Reset</button><button type="button" className="attendance-primary salary-calc-apply" disabled={loading || loadingAttendance} onClick={applyFilters}>{loadingAttendance ? 'Menghitung…' : 'Terapkan'}</button></div>
+        <label><span>Tipe karyawan</span><select value={draft.type} onChange={event => setDraft(current => ({ ...current, type: event.target.value }))}><option value="">Pilih tipe karyawan</option>{[...new Set(employees.map(item => item.employment_type).filter(Boolean))].map(type => <option key={type} value={type}>{type}</option>)}</select></label>
+        <div className="salary-calc-filter-actions"><button type="button" className="attendance-secondary" disabled={issuing} onClick={resetFilters}>Reset</button><button type="button" className="attendance-primary salary-calc-apply" disabled={loading || loadingAttendance || issuing} onClick={applyFilters}>{loadingAttendance ? 'Menghitung…' : 'Terapkan'}</button></div>
       </div>
       {error && <p className="salary-calc-error" role="alert">{error}</p>}
       {loading && <p className="salary-calc-loading">Memuat data payroll…</p>}
     </section>
 
     {loadingAttendance && <section className="salary-calc-loading-panel" role="status"><span className="salary-calc-spinner"/><div><strong>Menghitung rincian payroll</strong><p>Data absensi, tunjangan, dan lembur sedang dimuat.</p></div></section>}
-    {!hasSelection && !loading && <section className="salary-calc-empty-state"><div className="salary-calc-empty-icon">₨</div><h2>Mulai perhitungan gaji</h2><p>Pilih periode, tipe karyawan, dan nama karyawan. Rincian akan tampil setelah kamu menekan Terapkan.</p></section>}
+    {!hasSelection && !loading && !loadingAttendance && <section className="salary-calc-empty-state"><div className="salary-calc-empty-icon">₨</div><h2>Mulai perhitungan gaji</h2><p>Pilih periode dan tipe karyawan. Karyawan pertama akan tampil setelah kamu menekan Terapkan.</p></section>}
 
     {hasSelection && <>
-      <section className="salary-calc-employee-banner"><div className="salary-calc-avatar">{employee.name?.trim()?.[0]?.toUpperCase() || 'K'}</div><div className="salary-calc-employee-info"><span>RINCIAN PENGGAJIAN</span><h2>{employee.name}</h2><p>{employee.code} <i>·</i> {groupFor(employee) || 'Tipe belum diatur'} <i>·</i> {period.name}</p></div><div className="salary-calc-days"><strong>{attendedDays}</strong><span>hari tercatat</span></div></section>
+      <section className="salary-calc-employee-banner"><div className="salary-calc-avatar">{employee.name?.trim()?.[0]?.toUpperCase() || 'K'}</div><div className="salary-calc-employee-info"><span>KARYAWAN {employeeIndex + 1} DARI {appliedChoices.length}</span><h2>{employee.name}</h2><p>{employee.code} <i>·</i> {groupFor(employee) || 'Tipe belum diatur'} <i>·</i> {period.name}</p></div><div className="salary-calc-days"><strong>{attendedDays}</strong><span>hari tercatat</span></div><nav className="salary-calc-employee-nav" aria-label="Navigasi karyawan"><button type="button" className="attendance-secondary" disabled={employeeIndex <= 0 || loadingAttendance || issuing} onClick={() => moveEmployee(-1)}>← Sebelumnya</button><button type="button" className="attendance-secondary" disabled={employeeIndex >= appliedChoices.length - 1 || loadingAttendance || issuing} onClick={() => moveEmployee(1)}>Berikutnya →</button></nav></section>
       <section className="salary-calc-totals">
         <article className="salary-total-card salary-total-primary"><span>Total diterima sebelum potongan</span><strong>{currencyCompact(total + totalDeductions)}</strong><small>Akumulasi pendapatan pada periode ini</small></article>
         <article className="salary-total-card"><span>Total tunjangan</span><strong>{currencyCompact(allowanceTotal + overtimeTotal)}</strong><small>Tunjangan reguler dan lembur</small></article>
@@ -250,8 +315,13 @@ export default function SalaryCalc() {
             <div className="salary-recap-row"><span>Total Perusahaan</span><strong>{currencyCompact(companyTotal)}</strong></div>
             <label className="salary-recap-row is-toggle"><span><input type="checkbox" checked={includeBonus} onChange={event => setIncludeBonus(event.target.checked)} /> Bonus</span>{includeBonus ? <span className="salary-recap-manual"><span>Rp</span><input aria-label="Nominal bonus" type="number" min="0" step="1000" value={bonusAmount} onChange={event => setBonusAmount(event.target.value)} /></span> : <strong>Rp 0</strong>}</label>
             <div className="salary-recap-row is-deduction"><span>Potongan tetap</span><strong>−{currencyCompact(deductionTotal)}</strong></div>
-            <label className="salary-recap-row is-toggle is-deduction"><span><input type="checkbox" checked={includeKasbon} onChange={event => setIncludeKasbon(event.target.checked)} /> Kasbon</span>{includeKasbon ? <span className="salary-recap-manual"><span>Rp</span><input aria-label="Nominal kasbon" type="number" min="0" step="1000" value={kasbonAmount} onChange={event => setKasbonAmount(event.target.value)} /></span> : <strong>−Rp 0</strong>}</label>
+            <label className="salary-recap-row is-toggle is-deduction"><span><input type="checkbox" checked={includeKasbon} onChange={event => setIncludeKasbon(event.target.checked)} /> Kasbon</span>{includeKasbon ? <span className="salary-recap-manual"><span aria-hidden="true">−Rp</span><input aria-label="Nominal kasbon (potongan)" type="number" min="0" step="1000" value={kasbonAmount} onChange={event => setKasbonAmount(event.target.value)} /></span> : <strong>−Rp 0</strong>}</label>
             <div className="salary-recap-row is-grand-total"><span>Estimasi Gaji Bersih</span><strong>{currencyCompact(total)}</strong></div>
+            <div className="salary-calc-issue-actions">
+              {issueMessage && <span role="status">{issueMessage}</span>}
+              <button type="button" className="attendance-primary" disabled={issuing || Boolean(issuedId) || total < 0} onClick={issueSlip}>{issuing ? 'Menerbitkan…' : issuedId ? 'Slip sudah terbit' : 'Slip Gaji'}</button>
+              {issuedId && <a className="attendance-secondary" href={`/payslips?period=${encodeURIComponent(period.name)}`}>Lihat slip gaji</a>}
+            </div>
           </div>
         </article>
       </section>

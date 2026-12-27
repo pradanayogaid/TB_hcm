@@ -1,4 +1,5 @@
 *.log
+storage/logs/queue-worker.pid
 .DS_Store
 .env
 .env.backup

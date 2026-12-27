@@ -32,7 +32,7 @@ class OvertimeController extends Controller
         [$from, $to] = $this->monthRange($month);
         $me = $this->meOf($request);
         // Finance ikut melihat semua karena menjadi penyetuju level akhir
-        $ids = $request->user()->role === 'hrd' ? null : collect([$me?->id ?? 0]);
+        $ids = $request->user()->hasHcmPermission('overtime-approval') ? null : collect([$me?->id ?? 0]);
 
         $rows = Overtime::with('employee:id,code,name,manager_id', 'steps.decider:id,name')
             ->when($ids, fn ($q) => $q->whereIn('employee_id', $ids))
@@ -68,7 +68,7 @@ class OvertimeController extends Controller
 
     public function storeManual(Request $request, ApprovalService $approvals, ActiveProjectService $activeProjects)
     {
-        abort_unless($request->user()->role === 'hrd', 403, 'Hanya HRD yang dapat menambahkan data lembur.');
+        abort_unless($request->user()->hasHcmPermission('overtime-approval'), 403, 'Akun ini tidak memiliki permission pengelolaan lembur.');
         [$data, $employee, $projectCode, $date, $clockOut, $hours] = $this->validatedOvertime($request, $activeProjects);
         $row = $this->createOvertime($data, $employee, $projectCode, $date, $clockOut, $hours, 'Menunggu', $approvals);
 
@@ -79,7 +79,7 @@ class OvertimeController extends Controller
     {
         $data = $request->validate([
             'employee_id' => ['nullable', 'exists:employees,id'],
-            'emp' => [$request->user()->role === 'hrd' ? 'required_without:employee_id' : 'nullable', 'string', 'max:30'],
+            'emp' => [$request->user()->hasHcmPermission('overtime-approval') ? 'required_without:employee_id' : 'nullable', 'string', 'max:30'],
             'work_date' => ['required', 'date_format:Y-m-d'],
             'project' => ['required', 'string', 'max:100'],
             'clock_out' => ['nullable', 'date_format:H:i'],
@@ -169,7 +169,7 @@ class OvertimeController extends Controller
         $decision = $request->validate([
             'status' => ['required', 'in:Disetujui,Ditolak'],
         ]);
-        abort_unless($request->user()->role === 'hrd', 403, 'Hanya HRD yang dapat menyetujui lembur.');
+        abort_unless($request->user()->hasHcmPermission('overtime-approval'), 403, 'Akun ini tidak memiliki permission persetujuan lembur.');
         $this->decideRequest($request, $overtime, $approvals, self::FLOW);
 
         return response()->noContent();

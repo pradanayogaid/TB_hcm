@@ -24,7 +24,7 @@ export default function EmployeeSalaryComponents({ userRole }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const canManage = ['admin', 'hrd'].includes(userRole || window.userRole);
+  const canManage = window.hcmCan?.('employee-salary-components') === true;
 
   async function load() {
     setLoading(true);

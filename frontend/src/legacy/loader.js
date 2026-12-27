@@ -3,7 +3,7 @@ import { installReactPages } from './seam.jsx';
 import pages from '../pages';
 
 // Naikkan angka ini setiap kali app.js / hcm.js di public/legacy diganti, agar browser tidak memakai cache lama.
-const LEGACY_VERSION = '112';
+const LEGACY_VERSION = '115';
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -18,10 +18,18 @@ function loadScript(src) {
 
 // Mesin HCM adalah script biasa (fungsi global, saling menimpa), jadi urutan wajib: app.js > hcm.js > seam > init.
 export async function bootLegacy(user) {
-  if (window.__hcmBoot) return; // cegah muat ganda (StrictMode)
+  if (window.__hcmBoot) {
+    // React/Vite dapat memasang ulang Shell saat HMR. Mesin legacy tidak perlu
+    // dimuat ulang, tetapi node #nav dan #page yang baru perlu dirender lagi.
+    if (typeof window.nav === 'function') window.nav();
+    if (typeof window.render === 'function') window.render();
+    return;
+  }
   window.__hcmBoot = true;
   window.api = api;
   window.userRole = user.role;
+  window.userPermissions = user.permissions || [];
+  window.hcmCan = permission => user.role === 'admin' || window.userPermissions.includes(permission);
   await loadScript('/legacy/app.js');
   await loadScript('/legacy/hcm.js');
   await loadScript('/legacy/hcm_api.js');

@@ -23,7 +23,7 @@ export default function SalaryAdjustments() {
   const pending = adjustments.filter(row => row.status === 'Menunggu');
   const approved = adjustments.filter(row => row.status === 'Disetujui');
   const netAmount = adjustments.reduce((sum, row) => sum + Number(row.amount || 0), 0);
-  const canDecideLocally = !window.__payrollLive && ['admin', 'hrd', 'finance'].includes(window.userRole);
+  const canDecideLocally = !window.__payrollLive && window.hcmCan?.('salary-calc') === true;
 
   return <main className="attendance-today-page">
     <header className="attendance-today-heading">

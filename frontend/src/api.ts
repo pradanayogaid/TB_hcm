@@ -1,12 +1,12 @@
 // Klien API untuk Laravel Sanctum (SPA cookie). Dipakai React dan dibagikan ke mesin HCM lewat window.api.
-function cookie(name) {
+function cookie(name: string) {
   const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
   return m ? decodeURIComponent(m[1]) : null;
 }
 
-export async function api(path, opts = {}) {
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = (opts.method || 'GET').toUpperCase();
-  const headers = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
   if (method !== 'GET' && method !== 'HEAD') {
     if (!cookie('XSRF-TOKEN')) await fetch('/sanctum/csrf-cookie', { credentials: 'include' });
     headers['X-XSRF-TOKEN'] = cookie('XSRF-TOKEN') || '';
@@ -18,13 +18,16 @@ export async function api(path, opts = {}) {
     body = JSON.stringify(opts.body);
   }
   const res = await fetch(path, { method, headers, body, credentials: 'include' });
-  if (res.status === 204) return null;
+  if (res.status === 204) return null as T;
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* bukan JSON */ }
   if (!res.ok) {
+    if (res.status === 401 && path !== '/api/me' && path !== '/api/login') {
+      window.dispatchEvent(new Event('hcm:session-expired'));
+    }
     const firstErr = data && data.errors ? Object.values(data.errors).flat()[0] : null;
-    const err = new Error(firstErr || (data && data.message) || res.statusText || 'Terjadi kesalahan');
+    const err = new Error(String(res.status === 401 ? 'Sesi login berakhir. Silakan masuk kembali.' : firstErr || data?.message || res.statusText || 'Terjadi kesalahan')) as Error & { status: number; data: unknown };
     err.status = res.status;
     err.data = data;
     throw err;

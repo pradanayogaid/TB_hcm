@@ -23,13 +23,13 @@ trait HandlesApprovalRequests
 
     protected function isHr(Request $request): bool
     {
-        return in_array($request->user()->role, ['admin', 'hrd'], true);
+        return $request->user()->hasHcmPermission('overtime-approval');
     }
 
     // null = boleh melihat semua; selain itu id karyawan diri sendiri + bawahan langsung
     protected function visibleIds(Request $request, ?Employee $me, array $allRoles): ?Collection
     {
-        if (in_array($request->user()->role, $allRoles, true)) {
+        if ($request->user()->hasHcmPermission('overtime-approval')) {
             return null;
         }
 

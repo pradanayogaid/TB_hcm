@@ -31,7 +31,7 @@ export default function SalaryComponents({ userRole }) {
   const [listError, setListError] = useState('');
   const [notice, setNotice] = useState('');
   const components = snapshot.components || [];
-  const canManage = ['admin', 'hrd'].includes(snapshot.role || userRole || window.userRole);
+  const canManage = window.hcmCan?.('salary-components') === true;
 
   async function refresh() {
     setLoading(true);

@@ -12,6 +12,7 @@ use App\Models\Overtime;
 use App\Models\Shift;
 use App\Models\WorkLocation;
 use App\Models\WorkLocationRequest;
+use App\Services\AttendanceReviewService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -34,24 +35,57 @@ class AttendanceController extends Controller
     }
     public function index(Request $request)
     {
+        app(AttendanceReviewService::class)->queueUnclosed();
         $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? now(self::TZ)->format('Y-m');
         $start = Carbon::parse($month.'-01');
         $user = $request->user();
         $me = Employee::where('user_id', $user->id)->first();
         // karyawan hanya melihat diri sendiri dan bawahan langsung
-        $all = in_array($user->role, ['admin', 'hrd', 'manajemen'], true);
+        $all = $user->hasHcmPermission('attendance-recap');
         $ids = $all ? null : Employee::where('id', $me?->id)->orWhere('manager_id', $me?->id ?? 0)->pluck('id');
         $scope = fn ($q) => $q->with('employee:id,code,name,manager_id')->when(! $all, fn ($q) => $q->whereIn('employee_id', $ids));
+
+        $attendances = $scope(Attendance::query())
+            ->with(['shift:id,name', 'clockInLocation:id,name,payroll_location', 'clockOutLocation:id,name,payroll_location'])
+            ->whereBetween('date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
+            ->orderByDesc('date')->get();
+        $approvedOvertimes = Overtime::query()
+            ->where('status', 'Disetujui')
+            ->whereBetween('work_date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
+            ->whereIn('employee_id', $attendances->pluck('employee_id')->unique())
+            ->get(['employee_id', 'work_date'])
+            ->mapWithKeys(fn (Overtime $overtime) => [
+                $overtime->employee_id.'|'.$overtime->work_date->toDateString() => true,
+            ]);
+        $attendances->each(fn (Attendance $attendance) => $attendance->setAttribute(
+            'has_approved_overtime',
+            $approvedOvertimes->has($attendance->employee_id.'|'.substr((string) $attendance->date, 0, 10))
+        ));
+
+        $corrections = $scope(AttendanceCorrection::query())->latest('id')->limit(200)->get();
+        $lateCorrections = $corrections->filter(fn (AttendanceCorrection $correction) =>
+            $correction->type === 'Terlambat' && ! $correction->clock_out
+        );
+        if ($lateCorrections->isNotEmpty()) {
+            $attendanceForCorrections = Attendance::query()
+                ->whereIn('employee_id', $lateCorrections->pluck('employee_id')->unique())
+                ->whereIn('date', $lateCorrections->pluck('date')->map(fn ($date) => substr((string) $date, 0, 10))->unique())
+                ->whereNotNull('clock_out')
+                ->get(['employee_id', 'date', 'shift_id', 'clock_out'])
+                ->keyBy(fn (Attendance $row) => $row->employee_id.'|'.substr((string) $row->date, 0, 10).'|'.($row->shift_id ?? ''));
+            $lateCorrections->each(function (AttendanceCorrection $correction) use ($attendanceForCorrections) {
+                $key = $correction->employee_id.'|'.substr((string) $correction->date, 0, 10).'|'.($correction->shift_id ?? '');
+                $clockOut = $attendanceForCorrections->get($key)?->clock_out;
+                if ($clockOut) $correction->setAttribute('clock_out', $clockOut);
+            });
+        }
 
         return [
             'month' => $month,
             'today' => now(self::TZ)->toDateString(),
             'me' => $me?->id,
             'me_shift_id' => $me?->shift_id,
-            'attendances' => $scope(Attendance::query())
-                ->with(['shift:id,name', 'clockInLocation:id,name,payroll_location', 'clockOutLocation:id,name,payroll_location'])
-                ->whereBetween('date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
-                ->orderByDesc('date')->get(),
+            'attendances' => $attendances,
             'daily_payroll_inputs' => AttendancePayrollInput::with('employee:id,code,name,manager_id')
                 ->whereBetween('date', [
                     $start->toDateString(),
@@ -59,11 +93,11 @@ class AttendanceController extends Controller
                 ])
                 ->when(! $all, fn ($q) => $q->whereIn('employee_id', $ids))
                 ->orderBy('date')->get(),
-            'corrections' => $scope(AttendanceCorrection::query())->latest('id')->limit(200)->get(),
+            'corrections' => $corrections,
             'shifts' => Shift::orderBy('id')->get(),
             'locations' => WorkLocation::orderBy('name')->get(),
             'location_requests' => WorkLocationRequest::with('employee:id,code,name,manager_id')
-                ->when(! in_array($user->role, ['admin', 'hrd'], true),
+                ->when(! $user->hasHcmPermission('work-locations'),
                     fn ($q) => $q->where('employee_id', $me?->id ?? 0))
                 ->latest('id')->limit(200)->get(),
         ];
@@ -118,7 +152,7 @@ class AttendanceController extends Controller
 
         $user = $request->user();
         $me = Employee::where('user_id', $user->id)->first();
-        $all = in_array($user->role, ['admin', 'hrd', 'manajemen'], true);
+        $all = $user->hasHcmPermission('attendance-recap');
 
         $employees = Employee::query()
             ->when(! $all, fn ($q) => $q->where(function ($q) use ($me) {
@@ -165,8 +199,12 @@ class AttendanceController extends Controller
             }
         }
 
+        app(AttendanceReviewService::class)->queueUnclosed();
         $attendanceRows = Attendance::whereIn('employee_id', $employeeIds)
             ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
+            ->where('review_status', 'Valid')
+            ->whereNotNull('clock_in')
+            ->whereNotNull('clock_out')
             ->get(['employee_id', 'date', 'late_minutes', 'clock_in', 'clock_out']);
 
         $attendanceByEmployee = [];
@@ -259,11 +297,13 @@ class AttendanceController extends Controller
 
     public function clock(Request $request)
     {
+        app(AttendanceReviewService::class)->queueUnclosed();
         $employee = $this->me($request);
 
         $now = now(self::TZ);
         // absen masuk yang belum pulang (termasuk shift malam dari kemarin)
         $open = Attendance::where('employee_id', $employee->id)->whereNull('clock_out')
+            ->where('review_status', 'Valid')
             ->where('date', '>=', $now->copy()->subDay()->toDateString())->latest('date')->first();
         $clockInput = $request->validate([
             'intent' => ['nullable', Rule::in(['in', 'out'])],
@@ -305,6 +345,13 @@ class AttendanceController extends Controller
             }
             $clockOut = $now->format('H:i');
             $open->update(['clock_out' => $clockOut, 'clock_out_location_id' => $chosen->id]);
+            AttendanceCorrection::query()
+                ->where('employee_id', $employee->id)
+                ->where('date', substr((string) $open->date, 0, 10))
+                ->where('shift_id', $open->shift_id)
+                ->where('type', 'Terlambat')
+                ->whereNull('clock_out')
+                ->update(['clock_out' => $clockOut]);
             $overtime = $this->tbOvertimeFromClockOut($clockOut);
             if ($overtime) Overtime::where('employee_id', $employee->id)->whereDate('work_date', substr($open->date, 0, 10))->where('status', 'Disetujui')->update($overtime);
 
@@ -394,9 +441,16 @@ class AttendanceController extends Controller
         $data = $request->validate([
             'status' => ['required', Rule::in(['Disetujui', 'Ditolak', 'Toleransi', 'Terlambat', 'Selesai'])],
             'reason' => ['nullable', 'string', 'max:500'],
+            'clock_out' => ['nullable', 'date_format:H:i'],
         ]);
         $status = $data['status'];
         $isLateCorrection = ($correction->type ?? 'Koreksi') === 'Terlambat';
+        $isUnclosed = $correction->type === 'Lupa Absen Pulang';
+        if ($isUnclosed) {
+            abort_unless($request->user()->hasHcmPermission('attendance-corrections'), 403, 'Akun ini tidak memiliki permission koreksi absensi.');
+            abort_unless(in_array($status, ['Disetujui', 'Ditolak'], true), 422, 'Keputusan tidak valid.');
+            abort_if($status === 'Disetujui' && empty($data['clock_out']), 422, 'Jam pulang wajib diisi saat menyetujui.');
+        }
         abort_if(! $isLateCorrection && in_array($status, ['Toleransi', 'Terlambat', 'Selesai'], true), 422, 'Status tersebut hanya berlaku untuk review keterlambatan.');
         if ($isLateCorrection) {
             $status = match ($status) {
@@ -409,17 +463,32 @@ class AttendanceController extends Controller
         $user = $request->user();
         $me = Employee::where('user_id', $user->id)->value('id');
         $employee = $correction->employee;
-        $isHrd = in_array($user->role, ['admin', 'hrd'], true);
+        $isHrd = $user->hasHcmPermission('attendance-corrections');
         abort_unless($isHrd || ($me && $employee->manager_id === $me && $employee->id !== $me), 403, 'Hanya atasan langsung atau HRD.');
         abort_if(! $isHrd && $employee->id === $me, 403, 'Tidak bisa memutuskan pengajuan sendiri.');
         abort_if($correction->status !== 'Menunggu', 422, 'Sudah diputuskan.');
+        if (! $isUnclosed && ! $isLateCorrection && $status === 'Disetujui' && $correction->type !== 'Dinas Luar Kota') {
+            abort_if(Attendance::query()->where('employee_id', $employee->id)
+                ->where('date', substr((string) $correction->date, 0, 10))
+                ->whereIn('review_status', ['Menunggu', 'Ditolak'])->exists(), 422,
+                'Selesaikan review absen pulang terlebih dahulu. Hari yang ditolak tidak dapat disahkan lewat koreksi biasa.');
+        }
 
-        DB::transaction(function () use ($correction, $employee, $status, $user, $data, $isLateCorrection) {
+        DB::transaction(function () use ($correction, $employee, $status, $user, $data, $isLateCorrection, $isUnclosed) {
             $correction->update([
                 'status' => $status,
                 'decided_by' => $user->id,
+                ...($isUnclosed && $status === 'Disetujui' ? ['clock_out' => $data['clock_out']] : []),
                 ...($isLateCorrection && $status === 'Selesai' ? ['reason' => trim($data['reason'])] : []),
             ]);
+            if ($isUnclosed) {
+                $attendance = Attendance::findOrFail($correction->attendance_id);
+                abort_unless($attendance->review_status === 'Menunggu', 422, 'Absensi ini sudah ditinjau.');
+                $attendance->update($status === 'Disetujui'
+                    ? ['clock_out' => $data['clock_out'], 'review_status' => 'Valid']
+                    : ['review_status' => 'Ditolak']);
+                return;
+            }
             if ($isLateCorrection) {
                 if ($status === 'Selesai') {
                     $shift = Shift::find($employee->shift_id) ?? Shift::orderBy('id')->first();
@@ -558,8 +627,8 @@ class AttendanceController extends Controller
         $status = $data['status'];
 
         $user = $request->user();
-        abort_unless(in_array($user->role, ['admin', 'hrd'], true), 403,
-            'Hanya Admin atau HRD yang dapat memutuskan pengajuan lokasi.');
+        abort_unless($user->hasHcmPermission('work-locations'), 403,
+            'Akun ini tidak memiliki permission untuk mengelola lokasi kerja.');
         abort_if($locationRequest->status !== 'Menunggu', 422, 'Pengajuan sudah diputuskan.');
 
         DB::transaction(function () use ($locationRequest, $status, $data, $user) {
@@ -616,6 +685,7 @@ class AttendanceController extends Controller
 
     public function deleteCorrection(AttendanceCorrection $correction)
     {
+        abort_if($correction->type === 'Lupa Absen Pulang', 422, 'Catatan review absen pulang tidak dapat dihapus.');
         $correction->delete();
 
         return response()->noContent();

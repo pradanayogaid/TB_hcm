@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AccessRoleController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmployeeController;
@@ -16,7 +17,7 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,
 Route::get('/documents/{document}/share', [EmployeeRecordController::class, 'view'])
     ->middleware('signed')->name('documents.share');
 
-Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
+Route::middleware(['auth:sanctum', 'active.user', 'page.permission'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::get('/contract-reminders', [\App\Http\Controllers\ContractReminderController::class, 'index']);
     Route::post('/logout', [AuthController::class, 'logout']);
@@ -45,6 +46,10 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     });
 
     Route::middleware('role:admin,hrd')->group(function () {
+        Route::get('/access-roles', [AccessRoleController::class, 'index']);
+        Route::post('/access-roles', [AccessRoleController::class, 'store']);
+        Route::put('/access-roles/{accessRole}', [AccessRoleController::class, 'update']);
+        Route::delete('/access-roles/{accessRole}', [AccessRoleController::class, 'destroy']);
         Route::get('/accounts', [AccountController::class, 'index']);
         Route::post('/accounts', [AccountController::class, 'store']);
         Route::put('/accounts/{user}', [AccountController::class, 'update']);
@@ -77,6 +82,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
         Route::post('/shift-assign', [AttendanceController::class, 'assignShift']);
         Route::get('/audit-logs', fn () => AuditLog::with('user:id,name')->latest('id')->limit(200)->get());
         Route::get('/positions', [EmployeeController::class, 'positions']);
+        Route::post('/positions/resolve', [EmployeeController::class, 'resolvePosition']);
         Route::post('/employees', [EmployeeController::class, 'store']);
         Route::put('/employees/{employee}', [EmployeeController::class, 'update']);
         Route::put('/employees/{employee}/ptkp', [EmployeeController::class, 'updatePtkp']);
@@ -95,6 +101,7 @@ require __DIR__.'/api_timesheet.php';
 require __DIR__.'/api_salary.php';
 require __DIR__.'/api_payroll_settings.php';
 require __DIR__.'/api_hradmin.php';
+require __DIR__.'/api_broadcast_mail.php';
 
 require __DIR__.'/api_workforce.php';
 require __DIR__.'/api_recruitment.php';

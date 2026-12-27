@@ -15,7 +15,6 @@ use Illuminate\Validation\Rule;
 class SalaryController extends Controller
 {
     private const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-    private const READ_ROLES = ['admin', 'hrd', 'finance', 'manajemen'];
 
     public function __construct(private PayrollService $payroll) {}
 
@@ -102,6 +101,9 @@ class SalaryController extends Controller
             })
             ->where('overtimes.employee_id', $data['employee_id'])
             ->where('overtimes.status', 'Disetujui')
+            ->where('attendances.review_status', 'Valid')
+            ->whereNotNull('attendances.clock_in')
+            ->whereNotNull('attendances.clock_out')
             ->whereBetween('overtimes.work_date', [
                 $period->attendance_start_date->toDateString(),
                 $period->attendance_end_date->toDateString(),
@@ -140,7 +142,7 @@ class SalaryController extends Controller
     {
         $user = $request->user();
         $meId = Employee::where('user_id', $user->id)->value('id');
-        $privileged = in_array($user->role, self::READ_ROLES, true);
+        $privileged = $user->hasHcmPermission('salary-calc') || $user->hasHcmPermission('salary-history');
         // karyawan hanya melihat slip sendiri, dan hanya setelah Finance mengonfirmasi pembayaran
         abort_unless($privileged || ($meId && $item->employee_id === $meId && $item->payment_status === 'Dibayar'), 403, 'Tidak punya akses.');
 

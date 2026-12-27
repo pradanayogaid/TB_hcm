@@ -88,7 +88,7 @@
         `<div style="white-space:pre-wrap">${esc(item.content || '')}</div>`, true)}
     </div>`;
 
-    const canEdit = ['admin', 'hrd'].includes(window.userRole);
+    const canEdit = ['announcements', 'company-policies', 'warning-letters', 'discipline-history'].some(permission => window.hcmCan?.(permission));
     modal('Detail Pengumuman', content,
       canEdit ? '<button class="btn primary" id="editHrAnnouncement">Edit Pengumuman</button>' : '');
 

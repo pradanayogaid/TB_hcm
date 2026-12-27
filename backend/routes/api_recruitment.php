@@ -15,7 +15,7 @@ Route::prefix('public/recruitment')->middleware('throttle:10,1')->group(function
 });
 
 // Endpoint internal HCM.
-Route::middleware(['auth:sanctum', 'active.user', 'role:admin,hrd'])->group(function () {
+Route::middleware(['auth:sanctum', 'active.user', 'page.permission', 'role:admin,hrd'])->group(function () {
     Route::get('/recruitment-vacancies', [RecruitmentVacancyController::class, 'index']);
     Route::post('/recruitment-vacancies', [RecruitmentVacancyController::class, 'store']);
     Route::put('/recruitment-vacancies/{vacancy}', [RecruitmentVacancyController::class, 'update']);
