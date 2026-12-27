@@ -18,7 +18,7 @@ terpasang di sana.
   `bcmath`, `intl`, `gd`
 - Composer 2
 - PostgreSQL
-- Node.js LTS terbaru (hanya jika mengubah atau membuild frontend)
+- Node.js 20.19+ atau 22.12+ (hanya jika mengubah atau membuild frontend)
 
 Di Debian/Ubuntu: `sudo apt install postgresql php-pgsql`
 
@@ -52,7 +52,7 @@ DB_DATABASE=hcm_demo
 DB_USERNAME=hcm_demo
 DB_PASSWORD=ganti-password
 
-SANCTUM_STATEFUL_DOMAINS=localhost:8000,127.0.0.1:8000
+SANCTUM_STATEFUL_DOMAINS=localhost:8000,127.0.0.1:8000,localhost:3002,127.0.0.1:3002,192.168.x.x:3002,192.168.x.x:8000
 ```
 
 Lalu jalankan:
@@ -62,15 +62,18 @@ php artisan key:generate
 php artisan migrate
 php artisan db:seed --class=HrisDemoSeeder
 php artisan storage:link
-php artisan serve
+php artisan serve --host=0.0.0.0 --port=8000
 ```
 
-Buka `http://127.0.0.1:8000` untuk HCM dan `http://127.0.0.1:8000/karir/` untuk portal karir.
-Pakai alamat yang sama dengan yang tertulis di `SANCTUM_STATEFUL_DOMAINS`, karena login
-memakai cookie sesi.
+Ganti `192.168.x.x` pada `SANCTUM_STATEFUL_DOMAINS` dengan IP LAN komputer yang menjalankan
+aplikasi. Jalankan frontend dengan `npm run dev` dari direktori `frontend`, lalu buka
+`http://<IP-LAN-komputer>:3002` dari perangkat lain yang berada di jaringan yang sama.
+Vite meneruskan request API dan login ke backend lokal; pastikan firewall mengizinkan port
+3002 (dan 8000 jika backend diakses langsung).
 
 Alternatif cepat untuk coba-coba lokal tanpa PostgreSQL: dari root project jalankan
-`./setup-local.sh` (memakai SQLite, bukan untuk produksi), lalu `php artisan serve`.
+`./setup-local.sh` (memakai SQLite, bukan untuk produksi), lalu jalankan perintah backend
+dan frontend di atas.
 
 Akun contoh (password semuanya `password`):
 
@@ -84,7 +87,7 @@ Akun contoh (password semuanya `password`):
 ```bash
 cd frontend
 npm ci
-npm run dev        # http://localhost:5173, proxy /api dan /sanctum ke port 8000
+npm run dev        # http://localhost:3002, proxy /api dan /sanctum ke port 8000; bind 0.0.0.0
 npm run build      # hasil build ada di frontend/dist
 ```
 

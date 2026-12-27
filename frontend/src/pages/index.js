@@ -28,7 +28,6 @@ import SalaryMaster from './SalaryMaster.jsx';
 import LaborAllocation from './LaborAllocation.jsx';
 import PayrollBatch from './PayrollBatch.jsx';
 import PayrollBatchApproval from './PayrollBatchApproval.jsx';
-import SalaryHistory from './SalaryHistory.jsx';
 
 export default {
   'attendance-today': AttendanceToday,
@@ -54,7 +53,6 @@ export default {
   'salary-approval': SalaryApproval,
   'salary-payments': SalaryPayments,
   'payslips': Payslips,
-  'salary-history': SalaryHistory,
   'salary-master': SalaryMaster,
   'labor-allocation': LaborAllocation,
   'payroll-batch': PayrollBatch,

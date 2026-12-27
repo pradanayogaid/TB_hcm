@@ -70,10 +70,12 @@ php artisan db:seed
 ## Development
 
 ```bash
-php artisan serve --host=127.0.0.1 --port=8000
+php artisan serve --host=0.0.0.0 --port=8000
 ```
 
-Frontend development menggunakan Vite dan meneruskan request `/api` serta `/sanctum` ke backend ini.
+Frontend development menggunakan Vite dan meneruskan request `/api` serta `/sanctum` ke backend ini. Vite juga harus listen pada `0.0.0.0` agar dapat dibuka dari perangkat lain di jaringan yang sama.
+
+Tambahkan IP LAN komputer yang menjalankan aplikasi ke `SANCTUM_STATEFUL_DOMAINS` dengan port yang digunakan (misalnya `192.168.x.x:3002` untuk Vite atau `192.168.x.x:8000` jika membuka backend langsung), agar login berbasis cookie berfungsi. Buka `http://<IP-LAN-komputer>:3002` dari perangkat lain; pastikan firewall mengizinkan koneksi ke port 3002.
 
 ## Production
 

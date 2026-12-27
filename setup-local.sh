@@ -40,7 +40,17 @@ set_env APP_DEBUG true
 set_env APP_URL http://127.0.0.1:8000
 set_env DB_CONNECTION sqlite
 set_env SESSION_SECURE_COOKIE false
-set_env SANCTUM_STATEFUL_DOMAINS "localhost:8000,127.0.0.1:8000,localhost:5173,127.0.0.1:5173"
+
+LAN_IP=""
+if command -v ip >/dev/null 2>&1; then
+  LAN_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "src") {print $(i + 1); exit}}' || true)"
+fi
+STATEFUL_DOMAINS="localhost:8000,127.0.0.1:8000,localhost:3002,127.0.0.1:3002,localhost:5173,127.0.0.1:5173"
+if [ -n "$LAN_IP" ]; then
+  STATEFUL_DOMAINS="$STATEFUL_DOMAINS,$LAN_IP:3002,$LAN_IP:8000"
+fi
+set_env SANCTUM_STATEFUL_DOMAINS "$STATEFUL_DOMAINS"
+php artisan config:clear
 
 mkdir -p database
 touch database/database.sqlite
@@ -53,5 +63,10 @@ php artisan storage:link || true
 
 echo
 echo "Selesai."
-echo "Jalankan:  cd backend && php artisan serve"
-echo "Lalu buka: http://127.0.0.1:8000  (HCM)  dan  http://127.0.0.1:8000/karir/  (portal karir)"
+echo "Backend: cd backend && php artisan serve --host=0.0.0.0 --port=8000"
+echo "Frontend: cd frontend && npm run dev"
+if [ -n "$LAN_IP" ]; then
+  echo "Buka frontend dari perangkat satu jaringan: http://$LAN_IP:3002"
+else
+  echo "Buka frontend dari perangkat satu jaringan: http://<IP-LAN-komputer>:3002"
+fi

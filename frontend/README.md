@@ -9,7 +9,7 @@ Frontend berada di folder ini dan mencakup dua bagian:
 
 ## Persyaratan
 
-- Node.js yang kompatibel dengan versi Vite pada lockfile.
+- Node.js 20.19+ atau 22.12+ (syarat Vite 8 pada lockfile).
 - npm.
 
 ## Instalasi dependency
@@ -32,7 +32,7 @@ Kemudian jalankan frontend:
 npm run dev
 ```
 
-Vite menggunakan port `5173` dan meneruskan request `/api` serta `/sanctum` ke backend.
+Vite menggunakan port `3002` dan meneruskan request `/api` serta `/sanctum` ke backend.
 
 ## Build
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -31,9 +31,9 @@ function generateSlipHTML(employee, period, gross, deduction, net, components = 
     return x.toString();
   };
 
-  const pendapatanRows = components.filter(c => c.type === 'Earning').map(c => ({ name: c.name, amount: Number(c.value || 0) }));
+  const pendapatanRows = components.filter(c => c.type === 'Earning').map(c => ({ name: c.name, amount: Number(c.amount ?? c.value ?? 0) }));
   const totalPendapatan = pendapatanRows.reduce((sum, r) => sum + r.amount, 0);
-  const potonganRows = components.filter(c => c.type === 'Deduction').map(c => ({ name: c.name, amount: Math.abs(Number(c.value || 0)) }));
+  const potonganRows = components.filter(c => c.type === 'Deduction').map(c => ({ name: c.name, amount: Math.abs(Number(c.amount ?? c.value ?? 0)) }));
   const totalPotongan = potonganRows.reduce((sum, r) => sum + r.amount, 0);
   const finalGross = gross || totalPendapatan;
   const finalDeduction = deduction || totalPotongan;
@@ -88,7 +88,7 @@ function generateSlipHTML(employee, period, gross, deduction, net, components = 
       <div class="title-line"></div>
       <div class="period-text">Periode: ${monthName} ${period.year}</div>
       <table class="employee-info">
-        <tr><td class="label">Nama</td><td class="value">: ${employee?.name || '-'}</td><td class="label">Jabatan</td><td class="value">: ${employee?.position || '-'}</td></tr>
+        <tr><td class="label">Nama</td><td class="value">: ${employee?.name || '-'}</td><td class="label">Jabatan</td><td class="value">: ${employee?.position?.title || employee?.position || '-'}</td></tr>
         <tr><td class="label">NIK / Kode</td><td class="value">: ${employee?.code || '-'}</td><td class="label">Periode</td><td class="value">: ${monthName} ${period.year}</td></tr>
       </table>
       <div class="table-section">
@@ -188,185 +188,152 @@ function downloadSlip(html, fileName) {
   });
 }
 
-const dateKey = value => String(value || '').slice(0, 10);
-const weekend = date => [0, 6].includes(new Date(`${dateKey(date)}T00:00:00`).getDay());
-const groupFor = employee => employee?.employment_type === 'Kontrak' ? employee.payroll_scheme : employee?.employment_type;
-
-const LOCATIONS = [
-  { name: 'Workshop', code: 'WS' },
-  { name: 'Luar Kota', code: 'LK' },
-  { name: 'Luar Pulau', code: 'LP' },
-];
-
-function monthsBetween(start, end) {
-  const months = [];
-  const cursor = new Date(`${dateKey(start)}T00:00:00`);
-  const last = new Date(`${dateKey(end)}T00:00:00`);
-  cursor.setDate(1);
-  last.setDate(1);
-  while (cursor <= last) {
-    months.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
-    cursor.setMonth(cursor.getMonth() + 1);
-  }
-  return months;
-}
-
-async function calculateSalaryForPeriod(period, employee, components, assignedComponents) {
-  if (!period.attendance_start_date || !period.attendance_end_date) return { gross: 0, deduction: 0, net: 0, components: [] };
-
-  try {
-    const [snapshots, overtime] = await Promise.all([
-      Promise.all(monthsBetween(period.attendance_start_date, period.attendance_end_date)
-        .map(month => api(`/api/attendance?month=${encodeURIComponent(month)}`))),
-      api(`/api/salary/overtime-calculation?period_id=${encodeURIComponent(period.id)}&employee_id=${encodeURIComponent(employee.id)}`).catch(() => ({ rows: [] })),
-    ]);
-
-    const inPeriod = row => dateKey(row.date) >= dateKey(period.attendance_start_date)
-      && dateKey(row.date) <= dateKey(period.attendance_end_date)
-      && String(row.employee_id) === String(employee.id);
-
-    const unique = key => [...new Map(snapshots.flatMap(snapshot => snapshot[key] || []).filter(inPeriod)
-      .map(row => [String(row.id), row])).values()];
-
-    const attendances = unique('attendances');
-    const overtimeRows = Array.isArray(overtime?.rows) ? overtime.rows : [];
-
-    const baseSalary = assignedComponents.some(item => item.calc === 'Gaji Pokok') ? Number(employee.base_salary || 0) : 0;
-
-    let locationTotal = 0;
-    for (const location of LOCATIONS) {
-      const days = attendances.filter(row => row.payroll_location === location.code);
-      const component = assignedComponents.find(item => item.daily_rates?.[location.name]?.weekday != null);
-      if (component) {
-        const weekdayQty = days.filter(row => !weekend(row.date)).length;
-        const weekendQty = days.length - weekdayQty;
-        const weekdayRate = Number(component.daily_rates?.[location.name]?.weekday || 0);
-        const weekendRate = Number(component.daily_rates?.[location.name]?.weekend || 0);
-        locationTotal += weekdayQty * weekdayRate + weekendQty * weekendRate;
-      }
-    }
-
-    let allowanceTotal = 0;
-    const mealComponent = assignedComponents.find(item => String(item.name || '').toLowerCase().includes('makan'));
-    if (mealComponent) {
-      const qty = attendances.filter(row => row.clock_in).length;
-      allowanceTotal += qty * Number(mealComponent.value || 0);
-    }
-
-    const overtimeTotal = overtimeRows.reduce((sum, row) => sum + Number(row.total || 0), 0);
-
-    const deductionTotal = assignedComponents.filter(item => item.calc === 'Tetap' && item.type === 'Deduction').reduce((sum, item) => sum + Number(item.value || 0), 0);
-
-    const gross = baseSalary + locationTotal + allowanceTotal + overtimeTotal;
-    const net = Math.max(0, gross - deductionTotal);
-
-    return { gross, deduction: deductionTotal, net, components: assignedComponents };
-  } catch (err) {
-    console.error('Error calculating salary:', err);
-    return { gross: 0, deduction: 0, net: 0, components: [] };
-  }
-}
+const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const getMonthName = month => MONTHS[Number(month) - 1] || '';
 
 export default function Payslips() {
   const [periods, setPeriods] = useState([]);
-  const [employee, setEmployee] = useState(null);
-  const [allComponents, setAllComponents] = useState([]);
-  const [salaryData, setSalaryData] = useState([]);
+  const [payrollItems, setPayrollItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [periodsLoaded, setPeriodsLoaded] = useState(false);
+  const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState(null);
+  const [selectedMonth, setSelectedMonth] = useState('');
+  const initialPeriodId = useRef(null);
 
   useEffect(() => {
-    setLoading(true);
+    let active = true;
     api('/api/salary')
-      .then((salaryData) => {
-        const allPeriods = salaryData.periods || [];
-        const allComps = (salaryData.components || []).filter(item => item.status === 'Aktif');
-        const empData = salaryData.active_employees?.find(e => String(e.id) === String(salaryData.active_employees?.[0]?.id));
+      .then(data => {
+        if (!active) return;
+        const availablePeriods = (data.periods || []).map(period => ({
+          ...period,
+          year: Number(period.year),
+          month: Number(period.month),
+        }));
+        const initialPeriod = availablePeriods.find(period => String(period.id) === String(data.selected))
+          || availablePeriods[0];
 
-        setPeriods(allPeriods);
-        setAllComponents(allComps);
-        setSelectedYear(allPeriods.length > 0 ? allPeriods[0].year : new Date().getFullYear());
-
-        if (empData) {
-          setEmployee(empData);
-          const assignedComponents = allComps.filter(component =>
-            component.payroll_group === groupFor(empData) && component.employee_ids?.some(id => String(id) === String(empData.id))
-          );
-
-          Promise.all(allPeriods.map(period =>
-            calculateSalaryForPeriod(period, empData, allComps, assignedComponents)
-              .then(salaryInfo => ({ period, ...salaryInfo, status: 'Dibayar' }))
-              .catch(() => ({ period, gross: 0, deduction: 0, net: 0, components: [], status: 'Error' }))
-          ))
-            .then(setSalaryData)
-            .finally(() => setLoading(false));
-        } else {
-          setLoading(false);
-        }
+        setPeriods(availablePeriods);
+        setPayrollItems(data.items || []);
+        setSelectedYear(initialPeriod?.year ?? new Date().getFullYear());
+        setSelectedMonth(initialPeriod?.month ?? new Date().getMonth() + 1);
+        initialPeriodId.current = initialPeriod ? String(initialPeriod.id) : null;
       })
-      .catch(err => {
-        console.error('Gagal memuat gaji:', err);
+      .catch(failure => {
+        if (!active) return;
+        console.error('Gagal memuat riwayat gaji:', failure);
+        setError(failure.message || 'Riwayat gaji gagal dimuat.');
+      })
+      .finally(() => {
+        if (!active) return;
+        setPeriodsLoaded(true);
         setLoading(false);
       });
+
+    return () => { active = false; };
   }, []);
 
+  const availableYears = [...new Set(periods.map(period => period.year))].sort((a, b) => b - a);
+  const monthsForYear = periods.filter(period => period.year === Number(selectedYear));
+  const selectedPeriod = monthsForYear.find(period => period.month === Number(selectedMonth));
+
+  useEffect(() => {
+    if (!periodsLoaded) return;
+    if (!selectedPeriod) {
+      setPayrollItems([]);
+      setLoading(false);
+      return;
+    }
+
+    if (initialPeriodId.current === String(selectedPeriod.id)) {
+      initialPeriodId.current = null;
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setError('');
+    api(`/api/salary?period=${encodeURIComponent(selectedPeriod.id)}`)
+      .then(data => {
+        if (active) setPayrollItems(data.items || []);
+      })
+      .catch(failure => {
+        if (!active) return;
+        console.error('Gagal memuat riwayat gaji:', failure);
+        setPayrollItems([]);
+        setError(failure.message || 'Riwayat gaji gagal dimuat.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [periodsLoaded, selectedPeriod?.id]);
+
   if (loading) {
-    return <main className="attendance-today-page"><p style={{ padding: 24 }}>Memuat slip gaji...</p></main>;
+    return <main className="attendance-today-page"><p style={{ padding: 24 }}>Memuat riwayat gaji...</p></main>;
   }
 
-  const availableYears = [...new Set(periods.map(p => p.year))].sort((a, b) => b - a);
-
-  const displayRows = salaryData
-    .filter(item => item.period?.year === selectedYear)
-    .filter(item => [item.period?.name].some(value => String(value ?? '').toLowerCase().includes(query.trim().toLowerCase())));
-
+  const yearsForSelect = availableYears.length ? availableYears : [new Date().getFullYear()];
+  const normalizedQuery = query.trim().toLowerCase();
+  const displayRows = payrollItems.filter(item => {
+    const employee = item.employee || {};
+    return [employee.name, employee.code]
+      .some(value => String(value ?? '').toLowerCase().includes(normalizedQuery));
+  });
   const totalNet = displayRows.reduce((sum, item) => sum + Number(item.net || 0), 0);
 
-  const getMonthName = (month) => {
-    const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-    return months[month - 1] || '';
-  };
+  const selectStyle = { padding: '8px 12px', borderRadius: '4px', border: '1px solid #ddd', fontSize: '14px', cursor: 'pointer' };
 
   return <main className="attendance-today-page">
     <header className="attendance-today-heading">
-      <div><span className="attendance-eyebrow">PAYROLL</span><h1>Slip Gaji</h1><p>Lihat slip gaji Anda.</p></div>
+      <div><span className="attendance-eyebrow">PAYROLL</span><h1>Riwayat Gaji</h1><p>Riwayat gaji karyawan berdasarkan periode.</p></div>
     </header>
     <section className="attendance-summary">
-      <div><span>Total slip tersedia</span><strong>{salaryData.length}</strong></div>
-      <div><span>Total gaji diterima</span><strong>{money(totalNet)}</strong></div>
+      <div><span>Total slip periode ini</span><strong>{payrollItems.length}</strong></div>
+      <div><span>Total gaji bersih</span><strong>{money(totalNet)}</strong></div>
     </section>
     <section className="attendance-card">
       <div className="attendance-card-heading">
-        <div><h2>Daftar slip gaji</h2><p>{displayRows.length} dari {salaryData.length} slip</p></div>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <label className="attendance-search"><span aria-hidden="true">⌕</span><input aria-label="Cari slip gaji" placeholder="Cari periode bulan" value={query} onChange={event => setQuery(event.target.value)} /></label>
+        <div><h2>Riwayat gaji karyawan</h2><p>{displayRows.length} dari {payrollItems.length} karyawan · {selectedPeriod?.name || 'Pilih periode'}</p></div>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <label className="attendance-search"><span aria-hidden="true">⌕</span><input aria-label="Cari nama atau NIK karyawan" placeholder="Cari nama atau NIK karyawan" value={query} onChange={event => setQuery(event.target.value)} /></label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: '14px', fontWeight: '500' }}>Bulan</span>
+            <select aria-label="Periode bulan" value={selectedMonth} onChange={event => setSelectedMonth(Number(event.target.value) || '')} style={selectStyle}>
+              {MONTHS.map((month, index) => <option key={month} value={index + 1}>{month}</option>)}
+            </select>
+          </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap' }}>
             <span style={{ fontSize: '14px', fontWeight: '500' }}>Tahun</span>
-            <select value={selectedYear} onChange={e => setSelectedYear(Number(e.target.value))} style={{ padding: '8px 12px', borderRadius: '4px', border: '1px solid #ddd', fontSize: '14px', cursor: 'pointer' }}>
-              {availableYears.map(year => <option key={year} value={year}>{year}</option>)}
+            <select aria-label="Periode tahun" value={selectedYear ?? ''} onChange={event => setSelectedYear(Number(event.target.value))} style={selectStyle}>
+              {yearsForSelect.map(year => <option key={year} value={year}>{year}</option>)}
             </select>
           </label>
         </div>
       </div>
+      {error && <p role="alert" style={{ color: '#b42318', padding: '12px 16px' }}>{error}</p>}
       <div className="attendance-table-scroll"><table className="attendance-table">
-        <thead><tr><th>Karyawan</th><th>Periode</th><th>Jabatan</th><th>Gaji</th><th>Status</th><th>Aksi</th></tr></thead>
-        <tbody>{displayRows.map((item, index) => {
-          const statusLabel = item.status === 'Dibayar' ? 'Dilihat' : 'Belum Dilihat';
-          const monthName = getMonthName(item.period?.month);
-          const slipHtml = generateSlipHTML(employee, item.period, item.gross, item.deduction, item.net, item.components || []);
-          const fileName = `Slip_Gaji_${employee?.code}_${monthName}_${item.period?.year}.pdf`;
-          return <tr key={index}>
-            <td><strong>{employee?.name || '—'}</strong><small>{employee?.code || ''}</small></td>
-            <td>{monthName || '—'}</td>
-            <td>{employee?.position || '—'}</td>
+        <thead><tr><th>Nama</th><th>Periode</th><th>Jabatan</th><th>Gaji</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody>{displayRows.map(item => {
+          const employee = item.employee || {};
+          const statusLabel = item.payment_status === 'Dibayar' ? 'Dibayar' : 'Belum Dibayar';
+          const monthName = getMonthName(selectedPeriod?.month);
+          const slipHtml = generateSlipHTML(employee, selectedPeriod, item.gross, item.deduction, item.net, item.lines || []);
+          const fileName = `Slip_Gaji_${employee.code || 'Karyawan'}_${monthName}_${selectedPeriod?.year || ''}.pdf`;
+          return <tr key={item.id}>
+            <td><strong>{employee.name || '—'}</strong><small>{employee.code || ''}</small></td>
+            <td>{selectedPeriod?.name || '—'}</td>
+            <td>{employee.position?.title || '—'}</td>
             <td><strong>{money(item.net)}</strong></td>
-            <td><span className={'attendance-status ' + (item.status === 'Dibayar' ? 'attendance-status-ok' : 'attendance-status-wait')}>{statusLabel}</span></td>
+            <td><span className={'attendance-status ' + (item.payment_status === 'Dibayar' ? 'attendance-status-ok' : 'attendance-status-wait')}>{statusLabel}</span></td>
             <td><button className="attendance-row-action attendance-row-action-neutral" onClick={() => previewSlip(slipHtml)}>Preview</button> <button className="attendance-row-action attendance-row-action-neutral" onClick={() => downloadSlip(slipHtml, fileName)}>Download</button></td>
           </tr>;
-        })}{!displayRows.length && <tr><td colSpan="6" className="attendance-empty">{query ? 'Tidak ada slip yang cocok.' : 'Belum ada slip gaji untuk tahun ini.'}</td></tr>}</tbody>
+        })}{!displayRows.length && <tr><td colSpan="6" className="attendance-empty">{query ? 'Tidak ada karyawan yang cocok.' : 'Belum ada data gaji untuk periode ini.'}</td></tr>}</tbody>
       </table></div>
-      <footer className="attendance-card-footer">Slip gaji dihitung berdasarkan data absensi dan komponen gaji Anda.</footer>
+      <footer className="attendance-card-footer">Data riwayat diambil dari hasil payroll untuk periode terpilih.</footer>
     </section>
   </main>;
 }

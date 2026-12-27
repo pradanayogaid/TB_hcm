@@ -39,4 +39,5 @@ class Employee extends Model
     public function manager() { return $this->belongsTo(self::class, 'manager_id'); }
     public function subordinates() { return $this->hasMany(self::class, 'manager_id'); }
     public function profile() { return $this->hasOne(EmployeeProfile::class); }
+    public function salaryComponents() { return $this->belongsToMany(SalaryComponent::class, 'salary_component_employee')->withTimestamps(); }
 }

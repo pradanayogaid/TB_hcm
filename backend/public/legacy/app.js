@@ -483,8 +483,7 @@ const GROUPS = [
     ['salary-adjustments', 'Penyesuaian Gaji', 'sliders'],
     ['salary-approval', 'Persetujuan Gaji', 'check'],
     ['salary-payments', 'Catatan Pembayaran', 'banknote'],
-    ['payslips', 'Slip Gaji', 'file'],
-    ['salary-history', 'Riwayat Gaji', 'history']
+    ['payslips', 'Riwayat Gaji', 'file']
   ] },
   { id: 'recruitment', label: 'RECRUITMENT', icon: 'briefcase', items: [
     ['job-vacancies', 'Lowongan Kerja', 'briefcase'],
@@ -1807,18 +1806,6 @@ Object.assign(LIST_BUILDERS, {
     stats: [{ label: 'Selesai', value: state.payments.filter(p => p.status === 'Selesai').length, sub: 'periode' }, { label: 'Menunggu', value: state.payments.filter(p => p.status === 'Menunggu').length, sub: 'periode' }],
     note: 'Tidak ada integrasi bank. Catatan pembayaran hanya menandai status payroll.'
   }),
-  'salary-history': () => {
-    const rows = [];
-    state.employees.forEach(e => ['November 2026', 'Oktober 2026'].forEach(p => { const d = payrollFor(e, p); rows.push([avatarCell(e), esc(p), FMT(d.gross), FMT(d.deduction), `<b>${FMT(d.net)}</b>`, badge(d.status)]); }));
-    return {
-      title: 'Riwayat Gaji', sub: 'Riwayat pembayaran gaji karyawan per periode (simulasi).',
-      cols: ['Karyawan', 'Periode', 'Bruto', 'Potongan', 'Netto', 'Status'],
-      rows,
-      extraToolbar: `<button class="btn small" data-action="export:salary-history">${icon('download')}CSV</button>`,
-      stats: [{ label: 'Periode Tersedia', value: 2, sub: 'bulan' }, { label: 'Total Baris', value: rows.length, sub: 'catatan' }],
-      note: 'Riwayat menggunakan snapshot payroll demo yang tersimpan.'
-    };
-  }
 });
 
 Object.assign(LIST_BUILDERS, {
@@ -3686,32 +3673,6 @@ window.hcmOpenPayrollProcess = period => { payPeriod = period; processPayroll();
 window.hcmSalaryCalcSnapshot = () => ({ period: payPeriod, periods: state.periods || [], items: (window.__payrollItemsByPeriod && window.__payrollItemsByPeriod[payPeriod]) || [] });
 window.hcmSalaryAdjustmentsSnapshot = () => ({ adjustments: state.adjustments || [], employees: state.employees || [] });
 window.hcmPayslipsSnapshot = () => ({ period: payPeriod, periods: state.periods || [], items: (window.__payrollItemsByPeriod && window.__payrollItemsByPeriod[payPeriod]) || [] });
-window.hcmSalaryHistorySnapshot = () => {
-  if (window.__payrollLive) {
-    const rows = [];
-    (state.periods || []).forEach(period => {
-      ((window.__payrollItemsByPeriod || {})[period.period] || []).forEach(item => {
-        rows.push({
-          id: item.id,
-          employee: item.employee?.name || 'Tanpa Nama',
-          employeeCode: item.employee?.code || '',
-          period: period.period,
-          gross: Number(item.gross || 0),
-          deduction: Number(item.deduction || 0),
-          net: Number(item.net || 0),
-          status: item.payment_status || 'Belum Dibayar'
-        });
-      });
-    });
-    return { rows };
-  }
-  const rows = [];
-  (state.employees || []).forEach(employee => ['November 2026', 'Oktober 2026'].forEach(period => {
-    const payroll = payrollFor(employee, period);
-    rows.push({ id: `${employee.id}-${period}`, employee: employee.name, employeeCode: employee.id, period, gross: payroll.gross, deduction: payroll.deduction, net: payroll.net, status: payroll.status });
-  }));
-  return { rows };
-};
 window.hcmSalaryPaymentsSnapshot = () => {
   if (!window.__payrollLive) return { payments: (state.payments || []).map(payment => ({ ...payment, employee: '' })) };
   const payments = [];

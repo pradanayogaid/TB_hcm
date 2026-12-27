@@ -16,6 +16,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login onLogin={setUser} />} />
+      <Route path="/salary-history" element={<Navigate to="/payslips" replace />} />
       <Route path="/*" element={user ? <Shell user={user} /> : <Navigate to="/login" replace />} />
     </Routes>
   );
