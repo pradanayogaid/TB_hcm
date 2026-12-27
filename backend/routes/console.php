@@ -41,11 +41,11 @@ Artisan::command('hcm:create-admin', function () {
 
     $name = trim((string) $this->ask('Nama admin'));
     $email = strtolower(trim((string) $this->ask('Email admin')));
-    $password = (string) $this->secret('Password awal (minimal 12 karakter)');
+    $password = (string) $this->secret('Password awal (minimal 8 karakter)');
     $confirmation = (string) $this->secret('Ulangi password awal');
 
-    if ($name === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 12 || $password !== $confirmation) {
-        $this->error('Nama/email tidak valid, password kurang dari 12 karakter, atau konfirmasi tidak cocok.');
+    if ($name === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 8 || $password !== $confirmation) {
+        $this->error('Nama/email tidak valid, password kurang dari 8 karakter, atau konfirmasi tidak cocok.');
         return self::FAILURE;
     }
 

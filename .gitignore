@@ -3,6 +3,7 @@ dist/
 vendor/
 .env
 frontend/.env.production
+deploy/hcm-backend/
 point.md
 
 frontend/backup_pre_*/
